@@ -14,7 +14,7 @@ const (
 
 	// allowDelay ignores an allow this soon after the question appears: a click or an Enter
 	// already on its way was meant for something else. A denial always counts.
-	allowDelay = 500 * time.Millisecond
+	allowDelay = AllowDelay
 
 	// A finished reply stays for dwellBase plus dwellPerWord per word, at most
 	// dwellMax. A reply with more words than still fit under the cap
@@ -27,6 +27,10 @@ const (
 	// dwellTimedWords is the most words that still fit under dwellMax.
 	dwellTimedWords = int((dwellMax - dwellBase) / dwellPerWord)
 )
+
+// AllowDelay is how long a new question ignores an allow. The HUD shows Allow dimmed that long;
+// the model alone enforces it.
+const AllowDelay = 500 * time.Millisecond
 
 var noTime time.Time
 

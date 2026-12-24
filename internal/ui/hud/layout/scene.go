@@ -82,8 +82,11 @@ type Scene struct {
 	ReplyTurn  int
 	ReplyFinal bool
 
-	Entry    bool
-	Close    bool
+	Entry bool
+	Close bool
+	// Stop is the busy counterpart of Close, in the same place: it cancels the turn, as Esc
+	// does on a busy turn without a question.
+	Stop     bool
 	Keyboard Keyboard
 }
 
@@ -168,11 +171,19 @@ func Present(v hudmodel.View) Scene {
 	s.TakeoverOff = s.Shape == Panel && v.State.Busy() && v.Health.Takeover != ""
 	// The close control dismisses without cancelling; it belongs to a resting panel only.
 	s.Close = s.Shape == Panel && !v.State.Busy()
+	s.Stop = v.State.Busy()
 	if s.HasApproval && s.Approval.Enabled {
 		s.Keyboard = KeyboardOnDemand
 	}
 	return s
 }
+
+var (
+	classWaiting = style.StateClass(core.StateWaiting)
+	classPaused  = style.StateClass(core.StatePaused)
+	classDone    = style.StateClass(core.StateDone)
+	classError   = style.StateClass(core.StateError)
+)
 
 func stateClass(s core.State) string {
 	if _, ok := style.Accent(s); !ok {

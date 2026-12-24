@@ -289,7 +289,11 @@ func (h *HUD) apply(s layout.Scene) {
 func (h *HUD) resize(prev layout.Scene, fresh bool) {
 	s := h.drawn
 	outW, outH := h.output()
-	width := layout.Width(s.Shape, outW)
+	natural := 0
+	if s.Shape == layout.Island {
+		_, natural, _, _ = h.w.header.Measure(gtk.OrientationHorizontal, -1)
+	}
+	width := layout.FitWidth(s.Shape, natural, outW)
 	inner := width - 2*layout.Border
 	h.w.content.SetSizeRequest(inner, -1)
 	if s.Reply != "" && (!h.expand || !grows(prev, s)) {

@@ -805,7 +805,7 @@ func (l *imeLive) checkApproval() {
 	}
 	t.Logf("fresh question focus: %s (%s)", imeWidgetName(f), cmp.Or(inert, "not inert"))
 	var actionable []string
-	for _, b := range []*gtk.Button{deny, allow, l.h.w.close, l.h.w.stop, l.h.w.resume, l.h.w.expand} {
+	for _, b := range []*gtk.Button{deny, allow, l.h.w.close, l.h.w.halt, l.h.w.stop, l.h.w.resume, l.h.w.expand} {
 		if b.HasFocus() {
 			actionable = append(actionable, imeWidgetName(b))
 		}
