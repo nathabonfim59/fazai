@@ -29,6 +29,7 @@ type Page struct {
 	scroll     *gtk.ScrolledWindow
 	recheck    *gtk.Button
 	summary    *gtk.Label
+	state      *mark // beside the summary, which says the same
 	rows       [numChecks]*checkRow
 	compositor *gtk.Label
 	doctor     *gtk.Label
@@ -109,6 +110,7 @@ func (p *Page) Close() {
 	for _, r := range p.rows {
 		r.mark.area.SetDrawFunc(nil)
 	}
+	p.state.area.SetDrawFunc(nil)
 }
 
 // onRecheck asks the controller to run the checks again, once per activation; the result
@@ -164,6 +166,9 @@ func (p *Page) paint(old, v pageView) {
 	if old.summary != v.summary {
 		p.summary.SetText(v.summary)
 	}
+	if old.state != v.state {
+		p.state.set("", v.state, "")
+	}
 	for i, rv := range v.rows {
 		if old.rows[i] != rv {
 			p.rows[i].show(old.rows[i], rv)
@@ -218,7 +223,9 @@ func (p *Page) build() {
 	content := gtk.NewBox(gtk.OrientationVertical, style.SectionGap)
 	content.SetMarginStart(style.Gutter)
 	content.SetMarginEnd(style.Gutter)
+	content.SetMarginTop(style.Space16) // clear of the header's hairline
 	content.SetMarginBottom(style.Gutter)
+	content.Append(p.summaryCard())
 	content.Append(p.checksSection())
 	content.Append(p.bindsSection())
 	content.Append(p.startupSection())
@@ -233,9 +240,28 @@ func (p *Page) build() {
 	p.root.Append(p.scroll)
 }
 
-func (p *Page) checksSection() *gtk.Box {
-	p.summary = wrapped("", style.ClassDescription)
+// summaryCard answers the page's question first: whether anything needs fixing.
+func (p *Page) summaryCard() *gtk.Box {
+	p.state = newMark()
+	p.state.area.SetVAlign(gtk.AlignStart)
+	p.state.area.SetMarginTop(style.RowMarkTop)
+	p.summary = wrapped("", style.ClassRowTitle)
 	p.summary.AddCSSClass(style.ClassTabular)
+	text := gtk.NewBox(gtk.OrientationVertical, style.Space2)
+	text.SetHExpand(true)
+	text.Append(p.summary)
+	text.Append(wrapped(copybook.Text(copybook.SetupIntro), style.ClassDescription))
+	row := gtk.NewBox(gtk.OrientationHorizontal, markGap)
+	row.AddCSSClass(style.ClassRow)
+	row.Append(p.state.area)
+	row.Append(text)
+	card := gtk.NewBox(gtk.OrientationVertical, 0)
+	card.AddCSSClass(style.ClassCard)
+	card.Append(row)
+	return card
+}
+
+func (p *Page) checksSection() *gtk.Box {
 	card := gtk.NewBox(gtk.OrientationVertical, 0)
 	card.AddCSSClass(style.ClassCard)
 	for i := range p.rows {
@@ -245,13 +271,13 @@ func (p *Page) checksSection() *gtk.Box {
 		p.rows[i] = newCheckRow(CheckID(i) == CheckBrowser)
 		card.Append(p.rows[i].box)
 	}
-	p.compositor = wrapped("", style.ClassDescription)
-	p.doctor = wrapped("", style.ClassDescription)
+	p.compositor = note("")
+	p.doctor = note("")
 	p.compositor.SetVisible(false)
 	p.doctor.SetVisible(false)
 	return section(
-		label(copybook.Text(copybook.SetupIntro), style.ClassTitle),
-		p.summary, card, p.compositor, p.doctor,
+		heading(copybook.SetupChecks),
+		card, p.compositor, p.doctor,
 	)
 }
 
@@ -266,14 +292,15 @@ func (p *Page) bindsSection() *gtk.Box {
 	p.copied.SetVAlign(gtk.AlignCenter)
 	p.copied.SetVisible(false)
 	actions := gtk.NewBox(gtk.OrientationHorizontal, style.LabelGap)
+	actions.SetMarginStart(style.RowInset)
 	actions.Append(p.copy)
 	actions.Append(p.copied)
 	return section(
-		label(copybook.Text(copybook.SetupBindsTitle), style.ClassTitle),
-		wrapped(copybook.Text(copybook.SetupBindsIntro), style.ClassDescription),
+		heading(copybook.SetupBindsTitle),
+		note(copybook.Text(copybook.SetupBindsIntro)),
 		codeCard(p.binds),
-		wrapped(copybook.Text(copybook.SetupBindsTalk), style.ClassDescription),
-		wrapped(copybook.Text(copybook.SetupBindsType), style.ClassDescription),
+		note(copybook.Text(copybook.SetupBindsTalk)),
+		note(copybook.Text(copybook.SetupBindsType)),
 		actions,
 	)
 }
@@ -282,8 +309,8 @@ func (p *Page) bindsSection() *gtk.Box {
 func (p *Page) startupSection() *gtk.Box {
 	p.command = mono(copybook.Text(copybook.SetupStartupCommand))
 	return section(
-		label(copybook.Text(copybook.SetupStartupTitle), style.ClassTitle),
-		wrapped(copybook.Text(copybook.SetupStartupHint), style.ClassDescription),
+		heading(copybook.SetupStartupTitle),
+		note(copybook.Text(copybook.SetupStartupHint)),
 		codeCard(p.command),
 	)
 }
@@ -305,12 +332,28 @@ func label(text, class string) *gtk.Label {
 	return l
 }
 
+// heading names a section, quieter than what it holds.
+func heading(title copybook.Key) *gtk.Label {
+	l := label(copybook.Text(title), style.ClassStrong)
+	l.AddCSSClass(style.ClassMuted)
+	l.SetMarginStart(style.RowInset)
+	return l
+}
+
 // wrapped is a label that wraps at words, or anywhere in a word too long for the line, so
 // long fixes and paths never widen the page.
 func wrapped(text, class string) *gtk.Label {
 	l := label(text, class)
 	l.SetWrap(true)
 	l.SetWrapMode(pango.WrapWordChar)
+	return l
+}
+
+// note is a line of explanation beside a card, level with the text in it.
+func note(text string) *gtk.Label {
+	l := wrapped(text, style.ClassDescription)
+	l.SetMarginStart(style.RowInset)
+	l.SetMarginEnd(style.RowInset)
 	return l
 }
 
@@ -422,7 +465,7 @@ func (r *checkRow) show(old, v rowView) {
 		r.link.SetVisible(v.link)
 	}
 	if old.mark != v.mark || old.markName != v.markName {
-		r.mark.set(old.mark, old.markName, v.mark, v.markName)
+		r.mark.set(old.markName, v.mark, v.markName)
 	}
 	oldShown, shown := old.detail != "", v.detail != ""
 	switch {

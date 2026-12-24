@@ -2,14 +2,14 @@ package setup
 
 import "github.com/nathabonfim59/fazai/internal/ui/copybook"
 
-// markKind is the shape a check row's mark draws. The shape alone tells the states apart,
-// so no hue is needed and the page keeps its single accent.
+// markKind is what a check row's mark says. Each has a shape of its own, so the color it also
+// carries is never the only sign.
 type markKind int
 
 const (
-	markOK        markKind = iota // a check
-	markFailed                    // a required check fails: a circled cross
-	markOptional                  // an optional check fails: a dash
+	markOK        markKind = iota // a circled check
+	markFailed                    // a required check fails: a circled exclamation
+	markOptional                  // an optional check fails: a triangle
 	markUnchecked                 // the agent check hasn't run for the new agent: a small ring
 )
 
@@ -27,6 +27,7 @@ type rowView struct {
 // the page redraws only when an event actually changes what it shows.
 type pageView struct {
 	summary    string
+	state      markKind // the summary's mark
 	rows       [numChecks]rowView
 	compositor string // "" hides the note
 	doctor     string // "" hides the note
@@ -43,9 +44,9 @@ func present(v View) pageView {
 	}
 	switch {
 	case v.Problems > 0:
-		p.summary = copybook.SetupProblems(v.Problems)
+		p.summary, p.state = copybook.SetupProblems(v.Problems), markOptional
 	case v.Checking:
-		p.summary = copybook.Text(copybook.SetupChecking)
+		p.summary, p.state = copybook.Text(copybook.SetupChecking), markUnchecked
 	default:
 		p.summary = copybook.Text(copybook.SetupHealthy)
 	}

@@ -475,6 +475,7 @@ func TestBindsCopyNamesPackagingKeys(t *testing.T) {
 // outside the copybook.
 var englishSetup = map[copybook.Key]string{
 	copybook.SetupIntro:          "What fazai needs to work",
+	copybook.SetupChecks:         "Checks",
 	copybook.SetupCheckClaude:    "Claude Code",
 	copybook.SetupCheckHex:       "Hex",
 	copybook.SetupCheckTakeover:  "Takeover detection",
