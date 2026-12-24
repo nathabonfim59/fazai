@@ -76,6 +76,7 @@ type liveShell struct {
 	coord    *capture.Coordinator
 	w        *Window
 	pages    [pageCount]*livePage
+	agent    string // what the host answers as the saved agent
 }
 
 // TestLiveShell builds the real window with fake pages on the private headless sway and
@@ -134,6 +135,8 @@ func TestLiveShell(t *testing.T) {
 		Conversations: factory(PageConversations),
 		Settings:      factory(PageSettings),
 		Setup:         factory(PageSetup),
+		Version:       "v1.2.3",
+		Agent:         func() string { return s.agent },
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -143,6 +146,7 @@ func TestLiveShell(t *testing.T) {
 
 	s.hiddenUntilPresented()
 	s.firstPresent()
+	s.foot()
 	s.appearances()
 	s.pressThenRelease()
 	s.keyboard()
@@ -202,6 +206,33 @@ func (s *liveShell) firstPresent() {
 		// Evidence of what the checks found; a passing run exports no duplicate frame.
 		s.captureStable("shell-first", func(desktop.Capture) error { return nil })
 	}
+}
+
+// foot: the sidebar ends with the version and the saved agent, and follows a settings change.
+func (s *liveShell) foot() {
+	s.t.Helper()
+	sh := s.w.shell
+	check := func(when, agent string) {
+		s.t.Helper()
+		s.settle()
+		if sh.about.Text() != "v1.2.3" || !sh.about.Mapped() {
+			s.t.Errorf("%s: the version shows %q, mapped %v", when, sh.about.Text(), sh.about.Mapped())
+		}
+		if want := agent != ""; sh.agent.Mapped() != want || want && sh.agent.Text() != copybook.WindowRunsOn(agent) {
+			s.t.Errorf("%s: the agent line shows %q, mapped %v; want %q", when, sh.agent.Text(), sh.agent.Mapped(), agent)
+		}
+		// Without room under it, it would hang in the middle of the sidebar.
+		side, foot := s.sidebar(), s.bounds(sh.foot)
+		if end := s.bounds(side); foot.y+foot.h != end.y+end.h {
+			s.t.Errorf("%s: the foot ends at %v, the sidebar at %v", when, foot.y+foot.h, end.y+end.h)
+		}
+	}
+	check("first present", "")
+	s.agent = "Codex"
+	s.w.Apply(core.Event{Kind: core.EvNotice, Text: "not settings"})
+	check("an event that isn't settings", "")
+	s.w.Apply(core.Event{Kind: core.EvSettings})
+	check("after a settings change", "Codex")
 }
 
 // checkBrandRow reports, without stopping the test, a sidebar that is not SidebarW wide, a

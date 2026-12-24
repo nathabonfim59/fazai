@@ -56,6 +56,12 @@ type Factories struct {
 	Conversations Factory
 	Settings      Factory
 	Setup         Factory
+
+	// Version and Agent fill the sidebar's foot; either may be left out. Agent names the saved
+	// agent. It runs on the GTK main thread, when the window is built and after every settings
+	// change, and must not block.
+	Version string
+	Agent   func() string
 }
 
 func (f Factories) byID() [pageCount]Factory {

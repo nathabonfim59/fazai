@@ -64,6 +64,8 @@ type App struct {
 	surfaces *surfaceOverlay
 	runLoop  mainLoopRunner
 
+	version string // shown in the main window; empty when the host didn't say
+
 	runMu   sync.Mutex
 	running bool
 
@@ -93,14 +95,24 @@ type App struct {
 // NewApp constructs a GTK UI host with a stable Overlay ready before Run. It
 // also limits GLib's diagnostics in the daemon's log (see installGLibLogFilter);
 // the daemon calls it before starting its core and socket workers.
-func NewApp() *App {
+func NewApp(opts ...Option) *App {
 	installGLibLogFilter()
-	return newApp(
+	a := newApp(
 		func(fn func()) { glib.IdleAdd(fn) },
 		defaultDisplaySync,
 		nil,
 	)
+	for _, o := range opts {
+		o(a)
+	}
+	return a
 }
+
+// Option configures NewApp.
+type Option func(*App)
+
+// WithVersion shows v at the foot of the main window's sidebar.
+func WithVersion(v string) Option { return func(a *App) { a.version = v } }
 
 func newApp(schedule mainLoopSchedule, displaySync capture.Sync, runLoop mainLoopRunner) *App {
 	d := newDispatcher(schedule)

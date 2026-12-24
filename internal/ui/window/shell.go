@@ -3,37 +3,44 @@
 package window
 
 import (
+	"math"
+
+	"github.com/diamondburned/gotk4/pkg/cairo"
 	coreglib "github.com/diamondburned/gotk4/pkg/core/glib"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 	"github.com/diamondburned/gotk4/pkg/pango"
 
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
+	"github.com/nathabonfim59/fazai/internal/ui/icon"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
-// navItem is one sidebar entry: its copy and a restrained symbolic icon from the icon theme.
+// navItem is one sidebar entry: its copy and its line icon.
 type navItem struct {
 	label copybook.Key
-	icon  string
+	icon  icon.Icon
 }
 
 var navItems = [pageCount]navItem{
-	PageConversations: {copybook.WindowNavConversations, "document-open-recent-symbolic"},
-	PageSettings:      {copybook.WindowNavSettings, "preferences-system-symbolic"},
-	PageSetup:         {copybook.WindowNavSetup, "applications-utilities-symbolic"},
+	PageConversations: {copybook.WindowNavConversations, icon.Chat},
+	PageSettings:      {copybook.WindowNavSettings, icon.Sliders},
+	PageSetup:         {copybook.WindowNavSetup, icon.Checklist},
 }
 
 // navPressName names the page buttons' press gesture, apart from GtkButton's own.
 const navPressName = "fazai-nav-press"
 
 // shell is the window's widget tree: a SidebarW sidebar with the brand row (which is also
-// the window's drag handle and carries the window controls) and the page buttons, then the
-// raised panel holding the pages. Pages own their header and scrolling; the shell never
+// the window's drag handle and carries the window controls), the page buttons and a foot
+// with the version and the agent, then the raised panel holding the pages. Pages own their header and scrolling; the shell never
 // scrolls, so each page scrolls on its own.
 type shell struct {
 	root   *gtk.Box
 	nav    [pageCount]*gtk.ToggleButton
 	stack  *gtk.Stack
+	about  *gtk.Label // the version, hidden when it isn't known
+	agent  *gtk.Label // the saved agent, hidden when it isn't known
+	foot   *gtk.Box
 	cur    PageID // -1 before the first page is shown
 	closed bool   // set by close: deferred work finds the widgets gone
 }
@@ -48,6 +55,7 @@ func newShell(pressed func(PageID)) *shell {
 	content.SetSizeRequest(style.SidebarW, -1)
 	content.Append(brandRow())
 	content.Append(s.navList(pressed))
+	content.Append(s.footer())
 	// A scrolled window that never scrolls and does not propagate its child's natural size
 	// asks for the child's minimum as its natural size too: the column is SidebarW wide
 	// whatever the labels or the window controls would like, as long as they can shrink to
@@ -109,12 +117,92 @@ func brandRow() gtk.Widgetter {
 	end := gtk.NewWindowControls(gtk.PackEnd)
 	end.SetVAlign(gtk.AlignCenter)
 	row.Append(start)
+	row.Append(brandMark())
 	row.Append(name)
 	row.Append(end)
 
 	handle := gtk.NewWindowHandle()
 	handle.SetChild(row)
 	return handle
+}
+
+// footer says which fazai this is and what it runs on. It keeps to the panel's bottom edge.
+func (s *shell) footer() gtk.Widgetter {
+	line := func(class ...string) *gtk.Label {
+		l := gtk.NewLabel("")
+		l.SetXAlign(0)
+		l.SetEllipsize(pango.EllipsizeEnd)
+		l.SetVisible(false)
+		for _, c := range class {
+			l.AddCSSClass(c)
+		}
+		return l
+	}
+	s.about = line(style.ClassMeta, style.ClassTabular)
+	s.agent = line(style.ClassMeta)
+	s.foot = gtk.NewBox(gtk.OrientationVertical, style.Space4)
+	s.foot.AddCSSClass(style.ClassFooter)
+	s.foot.Append(s.about)
+	s.foot.Append(s.agent)
+	s.foot.SetVisible(false)
+
+	push := gtk.NewBox(gtk.OrientationVertical, 0)
+	push.SetVExpand(true)
+	push.SetVAlign(gtk.AlignFill)
+	s.foot.SetVAlign(gtk.AlignEnd)
+	s.foot.SetVExpand(true)
+	push.Append(s.foot)
+	return push
+}
+
+// setAbout fills the foot; an empty part takes no room.
+func (s *shell) setAbout(version, agent string) {
+	if agent != "" {
+		agent = copybook.WindowRunsOn(agent)
+	}
+	for _, l := range []struct {
+		label *gtk.Label
+		text  string
+	}{{s.about, version}, {s.agent, agent}} {
+		if l.label.Text() != l.text {
+			l.label.SetText(l.text)
+		}
+		l.label.SetVisible(l.text != "")
+	}
+	s.foot.SetVisible(version != "" || agent != "")
+}
+
+// brandMark is fazai's own mark, the capsule with its status dot, as in docs/public/mark.svg.
+func brandMark() gtk.Widgetter {
+	const w, h = 20, 12
+	a := gtk.NewDrawingArea()
+	a.SetContentWidth(w)
+	a.SetContentHeight(h)
+	a.SetVAlign(gtk.AlignCenter)
+	a.SetCanTarget(false)
+	fill := func(cr *cairo.Context, c style.RGB) {
+		cr.SetSourceRGB(float64(c.R)/255, float64(c.G)/255, float64(c.B)/255)
+		cr.Fill()
+	}
+	pill := func(cr *cairo.Context, x, y, w, h float64) {
+		cr.NewPath()
+		cr.Arc(x+w-h/2, y+h/2, h/2, -math.Pi/2, math.Pi/2)
+		cr.Arc(x+h/2, y+h/2, h/2, math.Pi/2, 3*math.Pi/2)
+		cr.ClosePath()
+	}
+	a.SetDrawFunc(func(_ *gtk.DrawingArea, cr *cairo.Context, width, height int) {
+		y := float64(height-h) / 2
+		pill(cr, 0, y, w, h)
+		fill(cr, style.Dark.ButtonEdge)
+		pill(cr, 1, y+1, w-2, h-2)
+		fill(cr, style.HUDPlate)
+		cr.NewPath()
+		cr.Arc(6, y+h/2, 2.25, 0, 2*math.Pi)
+		fill(cr, style.HUDFocus)
+		pill(cr, 10, y+h/2-1, 6, 2)
+		fill(cr, style.HUDLabel)
+	})
+	return a
 }
 
 // navList builds the grouped page buttons. Grouped toggle buttons give assistive
@@ -161,13 +249,11 @@ func (s *shell) navList(pressed func(PageID)) gtk.Widgetter {
 
 func navContent(item navItem) gtk.Widgetter {
 	row := gtk.NewBox(gtk.OrientationHorizontal, style.Space8)
-	icon := gtk.NewImageFromIconName(item.icon)
-	icon.SetPixelSize(style.IconSize)
 	label := gtk.NewLabel(copybook.Text(item.label))
 	label.SetXAlign(0)
 	label.SetEllipsize(pango.EllipsizeEnd)
 	label.SetHExpand(true)
-	row.Append(icon)
+	row.Append(icon.New(item.icon, style.IconSize, style.ClassIcon))
 	row.Append(label)
 	return row
 }
