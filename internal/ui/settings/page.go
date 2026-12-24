@@ -9,6 +9,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
+	"github.com/nathabonfim59/fazai/internal/ui/icon"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
@@ -130,6 +131,7 @@ func (p *Page) build() {
 	p.content = gtk.NewBox(gtk.OrientationVertical, style.SectionGap)
 	p.content.SetMarginStart(style.Gutter)
 	p.content.SetMarginEnd(style.Gutter)
+	p.content.SetMarginTop(style.Space16) // clear of the header's hairline
 	p.content.SetMarginBottom(style.Gutter)
 	p.content.SetSensitive(false) // until Open hydrates the form
 	p.content.Append(p.buildAgent())
@@ -179,12 +181,13 @@ func (p *Page) buildStrips() *gtk.ScrolledWindow {
 	b.SetMarginEnd(style.Gutter)
 
 	p.failure = newWrapped("", style.ClassStrong)
-	p.failure.SetMarginBottom(style.Space8)
+	p.failure.SetMarginTop(style.Space12)
 	b.Append(p.failure)
 
 	p.notice = gtk.NewBox(gtk.OrientationHorizontal, style.Space12)
 	p.notice.AddCSSClass(style.ClassCard)
-	p.notice.SetMarginBottom(style.Space8)
+	p.notice.SetMarginTop(style.Space12)
+	b.SetMarginBottom(style.Space12)
 	p.noticeMsg = newWrapped("", style.ClassBody)
 	p.noticeMsg.SetHExpand(true)
 	p.noticeMsg.SetMarginStart(style.RowInset)
@@ -223,15 +226,15 @@ func (p *Page) buildAgent() *gtk.Box {
 		func(f *Form, v string) { f.Effort = core.Effort(v) })
 
 	g := gtk.NewBox(gtk.OrientationVertical, style.LabelGap)
-	g.Append(newLabel(copybook.Text(copybook.SettingsGroupAgent), style.ClassTitle))
+	g.Append(heading(copybook.SettingsGroupAgent))
 	card := gtk.NewBox(gtk.OrientationVertical, 0)
 	card.AddCSSClass(style.ClassCard)
-	card.Append(stackedRow(copybook.SettingsAgent, copybook.SettingsAgentHint, p.agent.box))
+	card.Append(stackedRow(icon.Agent, copybook.SettingsAgent, copybook.SettingsAgentHint, p.agent.box))
 	card.Append(hairline())
 	card.Append(p.picker.box)
 	p.effortSep = hairline()
 	card.Append(p.effortSep)
-	p.effortRow = stackedRow(copybook.SettingsEffort, copybook.SettingsEffortHint, p.effort.box)
+	p.effortRow = stackedRow(icon.Effort, copybook.SettingsEffort, copybook.SettingsEffortHint, p.effort.box)
 	card.Append(p.effortRow)
 	g.Append(card)
 	return g
@@ -247,8 +250,8 @@ func (p *Page) buildApprovals() *gtk.Box {
 	approvalControl.Append(p.approvals.box)
 	approvalControl.Append(p.approvalWarning)
 	return group(copybook.SettingsGroupApprovals,
-		stackedRow(copybook.SettingsApprovals, copybook.SettingsApprovalsHint, approvalControl),
-		inlineRow(copybook.SettingsTakeover, copybook.SettingsTakeoverHint, p.takeover))
+		stackedRow(icon.Shield, copybook.SettingsApprovals, copybook.SettingsApprovalsHint, approvalControl),
+		inlineRow(icon.Mouse, copybook.SettingsTakeover, copybook.SettingsTakeoverHint, p.takeover))
 }
 
 func (p *Page) buildDictation() *gtk.Box {
@@ -257,8 +260,8 @@ func (p *Page) buildDictation() *gtk.Box {
 	p.followUp = p.newEntry(copybook.SettingsFollowUp, copybook.SettingsFollowUpHint, "", 12,
 		func(f *Form, v string) { f.ContinueWithin = v })
 	return group(copybook.SettingsGroupDictation,
-		inlineRow(copybook.SettingsLanguage, copybook.SettingsLanguageHint, p.language),
-		inlineRow(copybook.SettingsFollowUp, copybook.SettingsFollowUpHint, p.followUp))
+		inlineRow(icon.Mic, copybook.SettingsLanguage, copybook.SettingsLanguageHint, p.language),
+		inlineRow(icon.Clock, copybook.SettingsFollowUp, copybook.SettingsFollowUpHint, p.followUp))
 }
 
 func (p *Page) buildScreen() *gtk.Box {
@@ -267,8 +270,8 @@ func (p *Page) buildScreen() *gtk.Box {
 	p.edge = p.newChoice(copybook.SettingsHUDEdge, copybook.SettingsHUDEdgeHint, EdgeOptions(),
 		func(f *Form, v string) { f.HUDEdge = core.HUDEdge(v) })
 	return group(copybook.SettingsGroupScreen,
-		inlineRow(copybook.SettingsOverlay, copybook.SettingsOverlayHint, p.overlay),
-		inlineRow(copybook.SettingsHUDEdge, copybook.SettingsHUDEdgeHint, p.edge.box))
+		inlineRow(icon.Pointer, copybook.SettingsOverlay, copybook.SettingsOverlayHint, p.overlay),
+		inlineRow(icon.Edge, copybook.SettingsHUDEdge, copybook.SettingsHUDEdgeHint, p.edge.box))
 }
 
 // buildSetup is the link to the Setup page, where Hex, start at login and the key bindings
@@ -280,7 +283,7 @@ func (p *Page) buildSetup() *gtk.Box {
 	text.Append(newWrapped(copybook.Text(copybook.SettingsSetupLink), style.ClassRowTitle))
 	p.setupHint = newWrapped("", style.ClassDescription)
 	text.Append(p.setupHint)
-	p.setup.SetChild(text)
+	p.setup.SetChild(withIcon(icon.Checklist, text))
 	p.setup.ConnectClicked(p.onSetup)
 	card := gtk.NewBox(gtk.OrientationVertical, 0)
 	card.AddCSSClass(style.ClassCard)
@@ -327,20 +330,19 @@ func (p *Page) newSwitch(title, hint copybook.Key, set func(*Form, bool)) *gtk.S
 	return s
 }
 
-// choice is an inline segmented choice for a short enum: a row of grouped toggle buttons,
-// at most one pressed. The pressed segment shows a check mark in a slot every segment
-// reserves, so choosing never shifts the row, plus the selected fill; assistive technology
-// reads the pressed state. Selection lands on press. The mark's slot is the one part of a
-// segment that never shrinks.
+// choice is an inline segmented choice for a short enum: grouped toggle buttons in one track,
+// at most one pressed. The pressed segment is a raised chip with an outline of its own, so
+// choosing never shifts the row; assistive technology reads the pressed state. Selection
+// lands on press.
 type choice struct {
 	box     *gtk.Box
 	buttons []*gtk.ToggleButton
-	marks   []*gtk.Label
 	values  []string
 }
 
 func (p *Page) newChoice(title, hint copybook.Key, opts []Option, set func(*Form, string)) *choice {
 	c := &choice{box: gtk.NewBox(gtk.OrientationHorizontal, style.Space2)}
+	c.box.AddCSSClass(style.ClassSegments)
 	c.box.SetHAlign(gtk.AlignStart)
 	c.box.SetVAlign(gtk.AlignCenter)
 	about := copybook.SettingsAbout(title, hint)
@@ -350,16 +352,11 @@ func (p *Page) newChoice(title, hint copybook.Key, opts []Option, set func(*Form
 		if i > 0 {
 			b.SetGroup(c.buttons[0])
 		}
-		inner := gtk.NewBox(gtk.OrientationHorizontal, style.Space2)
-		mark := newLabel(copybook.Text(copybook.SettingsSelectedMark))
-		mark.UpdateState([]gtk.AccessibleState{gtk.AccessibleStateHidden}, []coreglib.Value{*coreglib.NewValue(true)})
-		inner.Append(mark)
 		// Ellipsized, so a narrow window shrinks the segments instead of widening the
 		// page; the accessible name stays whole.
 		text := newLabel(copybook.Text(o.Label))
 		text.SetEllipsize(pango.EllipsizeEnd)
-		inner.Append(text)
-		b.SetChild(inner)
+		b.SetChild(text)
 		optionAbout := about
 		if o.Detail != "" {
 			optionAbout += " " + copybook.Text(o.Detail)
@@ -389,7 +386,6 @@ func (p *Page) newChoice(title, hint copybook.Key, opts []Option, set func(*Form
 		})
 		c.box.Append(b)
 		c.buttons = append(c.buttons, b)
-		c.marks = append(c.marks, mark)
 		c.values = append(c.values, value)
 	}
 	c.render()
@@ -409,16 +405,13 @@ func (c *choice) set(v string) {
 	}
 }
 
-// render shows the pressed state: the mark keeps its width at zero opacity.
+// render shows the pressed state.
 func (c *choice) render() {
-	for i, b := range c.buttons {
-		on := b.Active()
-		if on {
+	for _, b := range c.buttons {
+		if b.Active() {
 			b.AddCSSClass(style.ClassSelected)
-			c.marks[i].SetOpacity(1)
 		} else {
 			b.RemoveCSSClass(style.ClassSelected)
-			c.marks[i].SetOpacity(0)
 		}
 	}
 }
@@ -612,7 +605,7 @@ func describe(a interface {
 // group is a section title over a card of rows split by hairlines.
 func group(title copybook.Key, rows ...gtk.Widgetter) *gtk.Box {
 	g := gtk.NewBox(gtk.OrientationVertical, style.LabelGap)
-	g.Append(newLabel(copybook.Text(title), style.ClassTitle))
+	g.Append(heading(title))
 	card := gtk.NewBox(gtk.OrientationVertical, 0)
 	card.AddCSSClass(style.ClassCard)
 	for i, r := range rows {
@@ -625,11 +618,16 @@ func group(title copybook.Key, rows ...gtk.Widgetter) *gtk.Box {
 	return g
 }
 
+// heading names a group, quieter than the rows under it.
+func heading(title copybook.Key) *gtk.Label {
+	l := newLabel(copybook.Text(title), style.ClassStrong, style.ClassMuted)
+	l.SetMarginStart(style.RowInset)
+	return l
+}
+
 func hairline() *gtk.Box {
 	line := gtk.NewBox(gtk.OrientationHorizontal, 0)
 	line.AddCSSClass(style.ClassHairline)
-	line.SetMarginStart(style.RowInset)
-	line.SetMarginEnd(style.RowInset)
 	return line
 }
 
@@ -641,22 +639,37 @@ func rowText(title, hint copybook.Key) *gtk.Box {
 	return t
 }
 
+// withIcon puts a row's icon in front of content, level with its first line.
+func withIcon(i icon.Icon, content gtk.Widgetter) *gtk.Box {
+	mark := icon.New(i, style.IconSize, style.ClassIcon)
+	mark.SetVAlign(gtk.AlignStart)
+	mark.SetMarginTop(style.RowMarkTop)
+	b := gtk.NewBox(gtk.OrientationHorizontal, style.Space12)
+	b.Append(mark)
+	gtk.BaseWidget(content).SetHExpand(true)
+	b.Append(content)
+	return b
+}
+
 // inlineRow puts the control at the end of the row, beside its title and description.
-func inlineRow(title, hint copybook.Key, control gtk.Widgetter) *gtk.Box {
+func inlineRow(i icon.Icon, title, hint copybook.Key, control gtk.Widgetter) *gtk.Box {
 	r := gtk.NewBox(gtk.OrientationHorizontal, style.Space16)
 	r.AddCSSClass(style.ClassRow)
-	text := rowText(title, hint)
+	text := withIcon(i, rowText(title, hint))
 	text.SetHExpand(true)
+	text.SetVAlign(gtk.AlignCenter)
 	r.Append(text)
 	r.Append(control)
 	return r
 }
 
 // stackedRow puts a wide control under its title and description.
-func stackedRow(title, hint copybook.Key, control gtk.Widgetter) *gtk.Box {
-	r := gtk.NewBox(gtk.OrientationVertical, style.Space8)
+func stackedRow(i icon.Icon, title, hint copybook.Key, control gtk.Widgetter) *gtk.Box {
+	inner := gtk.NewBox(gtk.OrientationVertical, style.Space8)
+	inner.Append(rowText(title, hint))
+	inner.Append(control)
+	r := gtk.NewBox(gtk.OrientationVertical, 0)
 	r.AddCSSClass(style.ClassRow)
-	r.Append(rowText(title, hint))
-	r.Append(control)
+	r.Append(withIcon(i, inner))
 	return r
 }

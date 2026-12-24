@@ -161,7 +161,7 @@ func TestLiveSettings(t *testing.T) {
 	c := w.Capture("settings-dark")
 	requireFill(t, c, "panel margin", panelPoint(p), style.Dark.Panel)
 	requireSegment(t, c, p, p.agent, string(core.AgentClaude), style.Dark)
-	requireText(t, c, p, "named model option", optionRow.title, style.Dark.Base)
+	requireText(t, c, p, "named model option", optionRow.title, style.Dark.Card)
 	requireButton(t, c, p, "disabled Save", p.save, false) // clean: both disabled
 	requireButton(t, c, p, "disabled Discard", p.discard, false)
 	requireMarkContrast(t, c, p, p.picker.defaultRow, style.Dark.Selected)
@@ -209,7 +209,7 @@ func TestLiveSettings(t *testing.T) {
 	scrollIntoView(t, w, p, &yoloButton.Button, p.approvalWarning)
 	c = w.Capture("settings-yolo-dark")
 	requireSegment(t, c, p, p.approvals, yolo, style.Dark)
-	requireText(t, c, p, "dark Yolo warning", p.approvalWarning, style.Dark.Base)
+	requireText(t, c, p, "dark Yolo warning", p.approvalWarning, style.Dark.Card)
 
 	for _, v := range []string{"low", "medium", "", "max", "max", "high"} {
 		press(t, w, "effort "+v, p.effort, v)
@@ -250,7 +250,7 @@ func TestLiveSettings(t *testing.T) {
 	requireText(t, c, p, "failure line", p.failure, style.Dark.Panel)
 	requireButton(t, c, p, "Save", p.save, true) // dirty: both enabled
 	requireButton(t, c, p, "Discard", p.discard, true)
-	requireText(t, c, p, "notice", p.noticeMsg, style.Dark.Base) // the card is the sunken fill
+	requireText(t, c, p, "notice", p.noticeMsg, style.Dark.Card)
 
 	// ---- reopen keeps drafts and error ----
 	p.Open()
@@ -334,7 +334,7 @@ func TestLiveSettings(t *testing.T) {
 	requireInside(t, p, "Setup hint", p.setupHint, p.scroll)
 	c = w.Capture("settings-bottom-light")
 	requireSegment(t, c, p, p.edge, "bottom", style.Light)
-	requireText(t, c, p, "Setup hint", p.setupHint, style.Light.Base)
+	requireText(t, c, p, "Setup hint", p.setupHint, style.Light.Card)
 	requireButton(t, c, p, "disabled Save", p.save, false) // saved and clean: both disabled
 	requireButton(t, c, p, "disabled Discard", p.discard, false)
 
@@ -409,7 +409,7 @@ func TestLiveSettings(t *testing.T) {
 	scrollIntoView(t, w, p, &yoloButton.Button, p.approvalWarning)
 	c = w.Capture("settings-yolo-light")
 	requireSegment(t, c, p, p.approvals, yolo, style.Light)
-	requireText(t, c, p, "light Yolo warning", p.approvalWarning, style.Light.Base)
+	requireText(t, c, p, "light Yolo warning", p.approvalWarning, style.Light.Card)
 
 	// ---- 540 wide under a very long notice ----
 	p.root.SetMarginEnd(p.root.Width() - maxPageMinW)
@@ -446,7 +446,7 @@ func TestLiveSettings(t *testing.T) {
 	scrollIntoView(t, w, p, &yoloButton.Button, p.approvalWarning)
 	c = w.Capture("settings-yolo-540-light")
 	requireSegment(t, c, p, p.approvals, yolo, style.Light)
-	requireText(t, c, p, "540-wide Yolo warning", p.approvalWarning, style.Light.Base)
+	requireText(t, c, p, "540-wide Yolo warning", p.approvalWarning, style.Light.Card)
 	scrollIntoView(t, w, p, &segment(t, p.effort, "max").Button)
 	c = w.Capture("settings-narrow-light")
 	requireFill(t, c, "panel margin", panelPoint(p), style.Light.Panel)
@@ -582,8 +582,8 @@ func TestLiveSettingsPicker(t *testing.T) {
 	scrollIntoView(t, w, p, p.picker.setupStatus, p.picker.catalogStatus)
 	requireInside(t, p, "dark default row", p.picker.defaultRow.btn, p.scroll, p.picker.scroll)
 	c := w.Capture("settings-picker-dark")
-	requireText(t, c, p, "picker setup status", p.picker.setupStatus, style.Dark.Base)
-	requireText(t, c, p, "picker catalog status", p.picker.catalogStatus, style.Dark.Base)
+	requireText(t, c, p, "picker setup status", p.picker.setupStatus, style.Dark.Card)
+	requireText(t, c, p, "picker catalog status", p.picker.catalogStatus, style.Dark.Card)
 
 	// A catalog that shrinks while the selection has no listed ID still clamps paging into
 	// the new page range instead of keeping a stale page index.
@@ -1025,8 +1025,8 @@ func TestLiveSettingsPicker(t *testing.T) {
 	requirePickerViewportShowsOption(t, w, p)
 	requireSelectionSlots(t, w, p)
 	c = w.Capture("settings-picker-narrow-dark")
-	requireText(t, c, p, "narrow picker setup status", p.picker.setupStatus, style.Dark.Base)
-	requireText(t, c, p, "narrow picker catalog status", p.picker.catalogStatus, style.Dark.Base)
+	requireText(t, c, p, "narrow picker setup status", p.picker.setupStatus, style.Dark.Card)
+	requireText(t, c, p, "narrow picker catalog status", p.picker.catalogStatus, style.Dark.Card)
 	p.root.SetMarginEnd(0)
 	w.Settle()
 
@@ -1097,8 +1097,8 @@ func TestLiveSettingsPicker(t *testing.T) {
 	selectedRow := modelRow(t, p, provider)
 	requireInside(t, p, "light selected option", selectedRow.btn, p.scroll, p.picker.scroll)
 	c = w.Capture("settings-picker-light")
-	requireText(t, c, p, "light picker setup status", p.picker.setupStatus, style.Light.Base)
-	requireText(t, c, p, "light picker catalog status", p.picker.catalogStatus, style.Light.Base)
+	requireText(t, c, p, "light picker setup status", p.picker.setupStatus, style.Light.Card)
+	requireText(t, c, p, "light picker catalog status", p.picker.catalogStatus, style.Light.Card)
 	requireMarkContrast(t, c, p, selectedRow, style.Light.Selected)
 	requireModelPressed(t, p, provider)
 	p.root.SetMarginEnd(0)
@@ -1552,22 +1552,17 @@ func pressGesture(t *testing.T, b *gtk.ToggleButton) *gtk.GestureClick {
 	return found[0]
 }
 
-// segmentText is the label a segment shows: the last child of the button's content.
+// segmentText is the label a segment shows.
 func segmentText(t *testing.T, b *gtk.ToggleButton) *gtk.Label {
 	t.Helper()
-	inner := b.Child()
-	if inner == nil {
-		t.Fatal("segment has no content")
-	}
-	l, ok := gtk.BaseWidget(inner).LastChild().(*gtk.Label)
+	l, ok := b.Child().(*gtk.Label)
 	if !ok {
-		t.Fatalf("segment content ends in %T, want a label", gtk.BaseWidget(inner).LastChild())
+		t.Fatalf("segment shows %T, want a label", b.Child())
 	}
 	return l
 }
 
-// requirePressed: exactly the segment holding v is pressed, carries the selected class and
-// shows its mark; the others keep an invisible mark of the same width.
+// requirePressed: exactly the segment holding v is pressed and carries the selected class.
 func requirePressed(t *testing.T, what string, c *choice, v string) {
 	t.Helper()
 	for i, b := range c.buttons {
@@ -1575,12 +1570,6 @@ func requirePressed(t *testing.T, what string, c *choice, v string) {
 		if b.Active() != on || b.HasCSSClass(style.ClassSelected) != on {
 			t.Errorf("%s segment %q: pressed %v selected class %v, want %v", what, c.values[i], b.Active(),
 				b.HasCSSClass(style.ClassSelected), on)
-		}
-		if op := c.marks[i].Opacity(); (op == 1) != on {
-			t.Errorf("%s segment %q: mark opacity %v", what, c.values[i], op)
-		}
-		if c.marks[i].Width() != c.marks[0].Width() || c.marks[i].Width() == 0 {
-			t.Errorf("%s segment %q: mark slot %d wide, first %d", what, c.values[i], c.marks[i].Width(), c.marks[0].Width())
 		}
 	}
 }
@@ -1742,28 +1731,32 @@ func requireText(t *testing.T, c desktop.Capture, p *Page, what string, l *gtk.L
 	}
 }
 
-// requireSegment checks the frame of a choice with v pressed: the pressed segment has the
-// selected fill and a mark of at least 3:1 against it; every other segment has the button
-// fill and an empty mark slot.
+// requireSegment checks the frame of a choice with v pressed: the pressed segment is a chip
+// with an outline of at least 3:1 against the track around it and the chip inside it; every
+// other segment is bare track.
 func requireSegment(t *testing.T, c desktop.Capture, p *Page, ch *choice, v string, pal style.Palette) {
 	t.Helper()
 	for i, b := range ch.buttons {
 		on := ch.values[i] == v
 		fill := pal.Button
 		if on {
-			fill = pal.Selected
+			fill = pal.Panel
 		}
 		br := boundsIn(t, p, b)
 		requireFill(t, c, "segment "+ch.values[i]+" fill", desktop.Point{X: br.X + 4, Y: br.Y + br.H/2}, fill)
-		mark := strongest(t, c, boundsIn(t, p, ch.marks[i]), rgba(fill))
-		if on {
-			t.Logf("segment %q check mark %.2f:1 on selected fill", ch.values[i], mark)
-		}
-		switch {
-		case on && mark < 3:
-			t.Errorf("segment %q mark reaches %.2f:1 on the selected fill, want 3", ch.values[i], mark)
-		case !on && mark > 1.1:
-			t.Errorf("segment %q is not pressed but its mark slot shows ink (%.2f:1)", ch.values[i], mark)
+		// The left edge, clear of the rounded corners and of the text.
+		edge := desktop.Rect{X: br.X, Y: br.Y + 6, W: 3, H: br.H - 12}
+		for _, side := range []struct {
+			what string
+			bg   style.RGB
+		}{{"track", pal.Button}, {"chip", fill}} {
+			got := strongest(t, c, edge, rgba(side.bg))
+			switch {
+			case on && got < 3:
+				t.Errorf("segment %q outline reaches %.2f:1 on the %s, want 3", ch.values[i], got, side.what)
+			case !on && got > 1.1:
+				t.Errorf("segment %q is not pressed but shows an outline (%.2f:1)", ch.values[i], got)
+			}
 		}
 	}
 }
