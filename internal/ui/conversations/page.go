@@ -34,6 +34,9 @@ type Page struct {
 	clockPaint coreglib.SignalHandle
 	checking   bool // a post-layout check is queued
 	laidOutW   int  // the page width the last check saw
+	listW      int  // the list's width beside the transcript
+
+	minute coreglib.SourceHandle // keeps relative times current while the page is mapped
 
 	root     *gtk.Box
 	back     *gtk.Button
@@ -59,7 +62,7 @@ func New(ctl core.Controller, post func(func()) bool) *Page {
 		})
 	}
 	p.build()
-	p.model = NewModel(ctl, Options{Post: p.post, Notify: p.render, CurrentID: ctl.Status().Conversation.ID})
+	p.model = NewModel(ctl, Options{Post: p.post, Notify: p.render, CurrentID: ctl.Status().Conversation.ID, Previews: true})
 	p.render()
 	return p
 }
@@ -73,6 +76,7 @@ func (p *Page) Open() {
 	if p.closed {
 		return
 	}
+	p.list.retime(p.now())
 	p.model.Refresh()
 }
 
@@ -92,6 +96,27 @@ func (p *Page) Close() {
 	p.closed = true
 	p.model.Close()
 	p.unwatchLayout()
+	p.stopClock()
+}
+
+// retimeEvery is how often the rows' "5m ago" is brought up to date while the page shows.
+const retimeEvery = 30 * time.Second
+
+func (p *Page) startClock() {
+	if p.closed || p.minute != 0 {
+		return
+	}
+	p.minute = coreglib.TimeoutAdd(uint(retimeEvery.Milliseconds()), func() bool {
+		p.list.retime(p.now())
+		return true
+	})
+}
+
+func (p *Page) stopClock() {
+	if p.minute != 0 {
+		coreglib.SourceRemove(p.minute)
+		p.minute = 0
+	}
 }
 
 func (p *Page) build() {
@@ -140,6 +165,8 @@ func (p *Page) build() {
 
 	p.root.ConnectRealize(p.watchLayout)
 	p.root.ConnectUnrealize(p.unwatchLayout)
+	p.root.ConnectMap(p.startClock)
+	p.root.ConnectUnmap(p.stopClock)
 	p.applyLayout()
 }
 
@@ -179,8 +206,9 @@ func (p *Page) unwatchLayout() {
 func (p *Page) afterLayout() {
 	p.checking = false
 	p.laidOutW = p.root.Width()
-	if l := layoutFor(p.laidOutW, p.layout); l != p.layout {
-		p.layout = l
+	l, w := layoutFor(p.laidOutW, p.layout), listWidth(p.laidOutW)
+	if l != p.layout || w != p.listW {
+		p.layout, p.listW = l, w
 		p.applyLayout()
 	}
 	p.detail.followTail()
@@ -199,7 +227,7 @@ func (p *Page) applyLayout() {
 	p.detail.root.SetVisible(split || p.showDetail)
 	p.back.SetVisible(!split && p.showDetail)
 	if split {
-		p.list.root.SetSizeRequest(listPaneW, -1)
+		p.list.root.SetSizeRequest(max(p.listW, listPaneW), -1)
 		p.list.root.SetHExpand(false)
 	} else {
 		p.list.root.SetSizeRequest(-1, -1)

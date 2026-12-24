@@ -10,6 +10,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
+	"github.com/nathabonfim59/fazai/internal/ui/icon"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
@@ -53,6 +54,7 @@ func newDetailPane(p *Page) *detailPane {
 	d.head = gtk.NewBox(gtk.OrientationHorizontal, style.Space12)
 	d.head.SetMarginStart(style.Gutter)
 	d.head.SetMarginEnd(style.Gutter)
+	d.head.SetMarginTop(style.Space16)
 	d.head.SetMarginBottom(style.Space12)
 	col := gtk.NewBox(gtk.OrientationVertical, style.Space2)
 	col.SetHExpand(true)
@@ -298,7 +300,7 @@ func (d *detailPane) focusStart() {
 }
 
 // messageWidget is one transcript entry. Turns are a section gap apart; within a turn the
-// reply and steps sit closer, and steps are indented under the request.
+// reply and steps sit closer, and each step starts with its mark.
 func messageWidget(m core.Message, first bool, now time.Time) gtk.Widgetter {
 	if m.Role == core.RoleStep {
 		return stepWidget(m, first, now)
@@ -317,24 +319,38 @@ func messageWidget(m core.Message, first bool, now time.Time) gtk.Widgetter {
 	return box
 }
 
+// stepGap is between a step's mark and its words.
+const stepGap = style.Space8
+
 func stepWidget(m core.Message, first bool, now time.Time) gtk.Widgetter {
 	t := stepLabels(m.Step)
 	box := gtk.NewBox(gtk.OrientationVertical, style.Space2)
-	box.SetMarginStart(style.RowInset)
 	if !first {
 		box.SetMarginTop(style.Space8)
 	}
-	line := gtk.NewBox(gtk.OrientationHorizontal, style.Space8)
-	title := wrapLabel(t.title, style.ClassRowTitle)
-	title.SetHExpand(true)
+	line := gtk.NewBox(gtk.OrientationHorizontal, stepGap)
 	when := m.At
 	if m.Step != nil && !m.Step.End.IsZero() {
 		when = m.Step.End
 	}
-	outcome := label(copybook.ConversationsJoin(t.outcome, copybook.ConversationsWhen(when, now)), style.ClassMeta, style.ClassTabular)
-	outcome.SetVAlign(gtk.AlignStart)
+	// A step that went as planned needs no word for it; its mark says so, and names the outcome
+	// and the time to a pointer and to assistive technology.
+	shape, class := stepIcon(m.Step)
+	mark := icon.New(shape, style.IconSize, class)
+	mark.SetVAlign(gtk.AlignStart)
+	mark.SetMarginTop(style.RowMarkTop)
+	mark.SetName(t.outcome)
+	title := wrapLabel(t.title, style.ClassRowTitle)
+	title.SetHExpand(true)
+	line.SetTooltipText(copybook.ConversationsJoin(t.outcome, copybook.ConversationsWhen(when, now)))
+	line.Append(mark)
 	line.Append(title)
-	line.Append(outcome)
+	if m.Step != nil && m.Step.Status != core.StepOK {
+		outcome := label(t.outcome, style.ClassMeta)
+		outcome.SetVAlign(gtk.AlignStart)
+		outcome.SetMarginTop(style.RowMarkTop + (style.IconSize-style.TypeMeta.Line)/2)
+		line.Append(outcome)
+	}
 	box.Append(line)
 	if t.note == "" {
 		return box
@@ -344,10 +360,12 @@ func stepWidget(m core.Message, first bool, now time.Time) gtk.Widgetter {
 		cls = style.ClassDescription
 	}
 	note := textLabel(t.note, cls)
+	note.SetMarginStart(style.IconSize + stepGap)
 	box.Append(note)
 	if t.long {
 		more := button(copybook.Text(copybook.ConversationsShowMore))
 		more.SetHAlign(gtk.AlignStart)
+		more.SetMarginStart(style.IconSize + stepGap)
 		more.SetMarginTop(style.Space4)
 		collapse(note, true)
 		more.ConnectClicked(func() {

@@ -6,6 +6,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
+	"github.com/nathabonfim59/fazai/internal/ui/icon"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
@@ -43,21 +44,35 @@ func layoutFor(width int, cur layout) layout {
 	}
 }
 
-// rowText is what one list row says.
+// listWidth is the list's width beside the transcript on a page this wide: a wide page gives
+// it room for longer titles once the transcript has its own.
+func listWidth(page int) int {
+	if page >= splitMinW+2*listExtraW {
+		return listPaneW + listExtraW
+	}
+	return listPaneW
+}
+
+// listExtraW is what the list grows by; the transcript grows by at least as much first.
+const listExtraW = style.Space48 + style.Space16
+
+// rowText is what one list row says: its title and how long ago, then how it ended.
 type rowText struct {
-	title, meta string
-	busy        bool // a delete is waiting; the row doesn't take presses
+	title, when, meta string
+	busy              bool // a delete is waiting; the row doesn't take presses
 }
 
 func rowLabels(r Row, now time.Time) rowText {
-	t := rowText{title: titleOr(r.Title)}
+	t := rowText{title: titleOr(r.Title), when: copybook.ConversationsAgo(r.Updated, now)}
 	switch {
 	case r.Deleting:
 		t.meta, t.busy = copybook.Text(copybook.ConversationsDeleting), true
 	case r.Current:
 		t.meta = copybook.ConversationsJoin(copybook.Text(copybook.ConversationsCurrent), copybook.ConversationsTurns(r.Turns))
+	case r.Preview != "":
+		t.meta = r.Preview
 	default:
-		t.meta = copybook.ConversationsJoin(copybook.ConversationsWhen(r.Updated, now), copybook.ConversationsTurns(r.Turns))
+		t.meta = copybook.ConversationsTurns(r.Turns)
 	}
 	return t
 }
@@ -117,6 +132,22 @@ func stepLabels(s *core.Step) stepText {
 	}
 	t.long = isLong(t.note)
 	return t
+}
+
+// stepIcon is the mark in front of a step and its color class: the shape alone tells how the
+// step ended.
+func stepIcon(s *core.Step) (icon.Icon, string) {
+	if s != nil {
+		switch s.Status {
+		case core.StepOK:
+			return icon.Check, style.ClassIcon
+		case core.StepFailed:
+			return icon.Failed, style.ClassBad
+		case core.StepDenied:
+			return icon.Denied, style.ClassWarn
+		}
+	}
+	return icon.Pending, style.ClassIcon // cut short
 }
 
 // isLong reports whether text may need more than noteLines lines.

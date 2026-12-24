@@ -8,6 +8,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/desktop"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
+	"github.com/nathabonfim59/fazai/internal/ui/icon"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
@@ -46,18 +47,20 @@ func TestRowLabels(t *testing.T) {
 	cases := []struct {
 		row   Row
 		title string
+		when  string
 		meta  string
 		busy  bool
 	}{
-		{Row{ID: "a", Title: "Star fazai", Current: true, Turns: 2, Updated: now}, "Star fazai", "Current conversation · 2 turns", false},
-		{Row{ID: "b", Title: "Old", Turns: 1, Updated: now.Add(-3 * time.Hour)}, "Old", "12:00 · 1 turn", false},
-		{Row{ID: "c", Title: "", Updated: now.AddDate(0, 0, -1)}, "Untitled conversation", "Yesterday 15:00", false},
-		{Row{ID: "d", Title: "Gone", Turns: 4, Deleting: true, Current: true}, "Gone", "Deleting…", true},
+		{Row{ID: "a", Title: "Star fazai", Current: true, Turns: 2, Updated: now}, "Star fazai", "now", "Current conversation · 2 turns", false},
+		{Row{ID: "b", Title: "Old", Turns: 1, Updated: now.Add(-3 * time.Hour)}, "Old", "3h ago", "1 turn", false},
+		{Row{ID: "e", Title: "Read", Turns: 1, Preview: "The first mail is from Ana.", Updated: now.Add(-5 * time.Minute)}, "Read", "5m ago", "The first mail is from Ana.", false},
+		{Row{ID: "c", Title: "", Updated: now.AddDate(0, 0, -1)}, "Untitled conversation", "1d ago", "", false},
+		{Row{ID: "d", Title: "Gone", Turns: 4, Deleting: true, Current: true}, "Gone", "", "Deleting…", true},
 	}
 	for _, c := range cases {
 		got := rowLabels(c.row, now)
-		if got.title != c.title || got.meta != c.meta || got.busy != c.busy {
-			t.Errorf("rowLabels(%+v) = %+v, want %q %q busy=%v", c.row, got, c.title, c.meta, c.busy)
+		if got.title != c.title || got.when != c.when || got.meta != c.meta || got.busy != c.busy {
+			t.Errorf("rowLabels(%+v) = %+v, want %q %q %q busy=%v", c.row, got, c.title, c.when, c.meta, c.busy)
 		}
 	}
 }
@@ -102,6 +105,56 @@ func TestStepLabels(t *testing.T) {
 	}
 	if isLong(strings.Repeat("x", noteLongRunes)) || isLong("a\nb") {
 		t.Error("a note within noteLines is long")
+	}
+}
+
+// Each outcome has a shape of its own, so none rests on color.
+func TestStepIconsDifferByOutcome(t *testing.T) {
+	seen := map[icon.Icon]core.StepStatus{}
+	for _, st := range []core.StepStatus{core.StepOK, core.StepFailed, core.StepDenied, core.StepRunning} {
+		shape, class := stepIcon(&core.Step{Status: st})
+		if other, dup := seen[shape]; dup {
+			t.Errorf("%s and %s share a mark", st, other)
+		}
+		seen[shape] = st
+		if class == "" {
+			t.Errorf("%s has no color class", st)
+		}
+	}
+	if shape, _ := stepIcon(nil); shape != icon.Pending {
+		t.Error("a missing step doesn't show as unfinished")
+	}
+}
+
+func TestListWidthLeavesTheTranscriptItsRoom(t *testing.T) {
+	for w := splitMinW; w < 2*splitMinW; w++ {
+		l := listWidth(w)
+		if l < listPaneW || w-l-1 < readingMinW {
+			t.Fatalf("on a %d page the list is %d wide and leaves %d", w, l, w-l-1)
+		}
+	}
+	if listWidth(splitMinW) != listPaneW || listWidth(752) <= listPaneW {
+		t.Error("the list grows on the default window only, not on the narrowest split")
+	}
+}
+
+func TestConversationsAgo(t *testing.T) {
+	now := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		age  time.Duration
+		want string
+	}{
+		{-time.Hour, "now"}, {0, "now"}, {59 * time.Second, "now"}, {time.Minute, "1m ago"},
+		{59 * time.Minute, "59m ago"}, {time.Hour, "1h ago"}, {23*time.Hour + 59*time.Minute, "23h ago"},
+		{24 * time.Hour, "1d ago"}, {6 * 24 * time.Hour, "6d ago"}, {7 * 24 * time.Hour, "Dec 12"},
+		{365 * 24 * time.Hour, "Dec 19, 2025"},
+	} {
+		if got := copybook.ConversationsAgo(now.Add(-c.age), now); got != c.want {
+			t.Errorf("%v ago = %q, want %q", c.age, got, c.want)
+		}
+	}
+	if got := copybook.ConversationsAgo(time.Time{}, now); got != "" {
+		t.Errorf("the zero time = %q", got)
 	}
 }
 
