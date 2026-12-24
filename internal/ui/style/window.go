@@ -41,6 +41,12 @@ const (
 	ClassSegment     = "fz-segment"  // on a button: one segment of a segmented control
 	ClassFocus       = "fz-focus"    // a custom focusable box that shows the keyboard ring
 	ClassHairline    = "fz-hairline" // decorative separator
+	ClassFooter      = "fz-footer"   // the sidebar's foot: version and agent
+	ClassSegments    = "fz-segments" // the track a segmented control's buttons sit in
+	ClassIcon        = "fz-icon"     // a quiet icon; the current page's takes the accent
+	ClassOK          = "fz-ok"       // status icons: working, needs attention, failed
+	ClassWarn        = "fz-warn"
+	ClassBad         = "fz-bad"
 	// ClassSelectable is selectable text that takes keyboard focus: its padding
 	// (SelectablePad) holds the inset ring; page code takes the padding off its margins.
 	ClassSelectable = "fz-selectable"
@@ -85,21 +91,26 @@ func buildWindowCSS(light bool) string {
 // windowDefines maps every @fazai_window_* name to its color for one appearance. The names
 // are a different namespace from the HUD's @fazai_*: named colors are display-global.
 func windowDefines(light bool) map[string]RGB {
-	p, primaryHover, buttonHover := Dark, HUDPrimaryHover, Dark.Selected
+	p, primaryHover, buttonHover, switchHover := Dark, HUDPrimaryHover, Dark.Selected, mix(HUDFocus, Dark.Text, 0.2)
 	if light {
 		// The light primary is the near-black text color; its hover is the deepest existing
 		// token. Of the two light gray fills, Hover is the one a Button fill can tell apart.
-		p, primaryHover, buttonHover = Light, Dark.Base, Light.Hover
+		p, primaryHover, buttonHover, switchHover = Light, Dark.Base, Light.Hover, mix(HUDFocus, Dark.Base, 0.2)
 	}
 	return map[string]RGB{
 		"fazai_window_base":             p.Base,
 		"fazai_window_panel":            p.Panel,
-		"fazai_window_card":             p.Base, // sunken group inside the raised panel
+		"fazai_window_card":             p.Card,
 		"fazai_window_hover":            p.Hover,
 		"fazai_window_selected":         p.Selected,
 		"fazai_window_nav_selected":     p.Hover,
 		"fazai_window_button":           p.Button,
 		"fazai_window_button_hover":     buttonHover,
+		"fazai_window_button_edge":      p.ButtonEdge,
+		"fazai_window_chip_edge":        p.ChipEdge,
+		"fazai_window_ok":               p.OK,
+		"fazai_window_warn":             p.Warn,
+		"fazai_window_bad":              p.Bad,
 		"fazai_window_hairline":         p.Hairline,
 		"fazai_window_text":             p.Text,
 		"fazai_window_muted":            p.Muted,
@@ -111,9 +122,10 @@ func windowDefines(light bool) map[string]RGB {
 		"fazai_window_entry_border":     p.Muted, // a field's edge is a component, not a hairline
 		"fazai_window_switch_off":       p.Muted,
 		"fazai_window_switch_off_hover": mix(p.Muted, p.Text, 0.35),
-		"fazai_window_switch_on":        p.Text,
-		"fazai_window_switch_on_hover":  primaryHover,
+		"fazai_window_switch_on":        HUDFocus,
+		"fazai_window_switch_on_hover":  switchHover,
 		"fazai_window_knob":             p.Base,
+		"fazai_window_knob_on":          HUDPrimaryHover, // white, on the accent in both themes
 	}
 }
 
@@ -151,7 +163,11 @@ func windowTokens() map[string]string {
 		"@fz_win_row_content_h": px(RowH - 2*rowPadY()),
 		"@fz_win_row_inset":     px(RowInset),
 
-		"@fz_win_control_h":       px(controlH),
+		"@fz_win_control_h":       px(controlH - 2),
+		"@fz_win_segment_h":       px(controlH - 2*segmentInset - 2),
+		"@fz_win_segment_inset":   px(segmentInset),
+		"@fz_win_footer_pad_x":    px(Space8 + Space12), // the nav icons' column
+		"@fz_win_footer_pad_y":    px(Space12),
 		"@fz_win_control_pad_x":   px(Space12),
 		"@fz_win_segment_pad_x":   px(Space8),
 		"@fz_win_entry_content_h": px(controlH - 2),
@@ -167,6 +183,7 @@ func windowTokens() map[string]string {
 		"@fz_win_titlebutton_pad":     px((TitleButton - IconSize) / 2),
 		"@fz_win_titlebutton_gap":     px(Space4),
 
+		"@fz_win_radius_sm": px(RadiusSM),
 		"@fz_win_radius_md": px(RadiusMD),
 		"@fz_win_radius_lg": px(RadiusLG),
 
@@ -210,6 +227,9 @@ func windowTokens() map[string]string {
 // controlH is the height of buttons and entries in the window: the compact end of the
 // 28-32 range.
 const controlH = RowHCompact
+
+// segmentInset is the track showing around a segmented control's buttons, inside controlH.
+const segmentInset = Space2
 
 // DisabledOpacity fades a disabled button as a whole. It is the clearly faded value that
 // still keeps every button label at 4.5:1 on its own fill, composited over the panel, the

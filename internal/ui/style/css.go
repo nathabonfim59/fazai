@@ -41,14 +41,15 @@ func buildHUDCSS() string {
 	return b.String()
 }
 
-// hudDefines maps every @fazai_* name the stylesheet may use to its color. Dot and text
-// are separate names per state even where the values coincide: the roles are distinct.
+// hudDefines maps every @fazai_* name the stylesheet may use to its color. A state colors its
+// mark only, so it has a dot color and no text color here.
 func hudDefines() map[string]RGB {
 	d := map[string]RGB{
 		"fazai_plate":         HUDPlate,
 		"fazai_row":           HUDRow,
 		"fazai_selected":      HUDSelected,
 		"fazai_button":        HUDButton,
+		"fazai_button_edge":   Dark.ButtonEdge,
 		"fazai_hairline":      HUDHairline,
 		"fazai_entry_fill":    HUDEntryFill,
 		"fazai_text":          HUDLabel,
@@ -57,10 +58,10 @@ func hudDefines() map[string]RGB {
 		"fazai_primary_fill":  HUDPrimaryFill,
 		"fazai_primary_text":  HUDPrimaryText,
 		"fazai_primary_hover": HUDPrimaryHover,
+		"fazai_primary_early": HUDPrimaryEarly,
 	}
 	for _, sc := range StateColors {
 		d["fazai_dot_"+string(sc.State)] = sc.Color.Dot
-		d["fazai_text_"+string(sc.State)] = sc.Color.Text
 	}
 	return d
 }
@@ -76,7 +77,10 @@ func substitute(src string) string {
 		{"@fz_dot_size", px(StatusDot)},
 		{"@fz_dot_radius", px(StatusDot / 2)},
 		{"@fz_button_h", px(CloseTarget)},
-		{"@fz_entry_h", px(RowHCompact)},
+		{"@fz_answer_h", px(AnswerH)},
+		{"@fz_radius_key", px(RadiusSM)},
+		{"@fz_pad_key", px(Space4)},
+		{"@fz_entry_h", px(EntryH)},
 		{"@fz_pad_x", px(Space12)},
 		{"@fz_pad_y", px(Space8)},
 		{"@fz_body_size", px(TypeBody.Size)},
@@ -84,6 +88,7 @@ func substitute(src string) string {
 		{"@fz_label_weight", strconv.Itoa(TypeStrong.Weight)},
 		{"@fz_meta_size", px(TypeMeta.Size)},
 		{"@fz_mono_size", px(TypeMono.Size)},
+		{"@fz_note_size", px(TypeDescription.Size)},
 	} {
 		src = strings.ReplaceAll(src, s.token, s.value)
 	}

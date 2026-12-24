@@ -23,6 +23,12 @@ var englishHUD = map[copybook.Key]string{
 	copybook.HUDEntryPrompt:   "Type a request…",
 	copybook.HUDYolo:          "Yolo mode",
 
+	copybook.HUDEntryTitle:    "What should I do?",
+	copybook.HUDEntrySendKey:  "Enter",
+	copybook.HUDEntrySend:     "sends it",
+	copybook.HUDEntryCloseKey: "Esc",
+	copybook.HUDEntryClose:    "closes",
+
 	copybook.HUDAllow:    "Allow",
 	copybook.HUDDeny:     "Deny",
 	copybook.HUDResume:   "Resume",

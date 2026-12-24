@@ -21,12 +21,21 @@ func (c RGB) Hex() string {
 type Palette struct {
 	Base     RGB // window / sidebar background
 	Panel    RGB // raised content panel
+	Card     RGB // a card of rows, one step off the panel
 	Hover    RGB // hovered item and sidebar-selected fill
 	Selected RGB // selected list row fill
 	Button   RGB // secondary button fill
 	Hairline RGB // borders and separators
 	Text     RGB
 	Muted    RGB
+
+	ButtonEdge RGB // the hairline around a secondary button
+	ChipEdge   RGB // the outline of the chosen segment, a component (3:1)
+
+	// Status icons: working, needs attention, failed.
+	OK   RGB
+	Warn RGB
+	Bad  RGB
 }
 
 // The two themes. The window follows system appearance; the HUD always uses Dark.
@@ -34,22 +43,38 @@ var (
 	Dark = Palette{
 		Base:     RGB{0x08, 0x08, 0x08},
 		Panel:    RGB{0x16, 0x16, 0x16},
+		Card:     RGB{0x1c, 0x1c, 0x1c},
 		Hover:    RGB{0x21, 0x21, 0x21},
 		Selected: RGB{0x2e, 0x2e, 0x2e},
 		Button:   RGB{0x24, 0x24, 0x24},
 		Hairline: RGB{0x28, 0x28, 0x28},
 		Text:     RGB{0xfa, 0xfa, 0xfa},
 		Muted:    RGB{0xae, 0xae, 0xae},
+
+		ButtonEdge: RGB{0x44, 0x44, 0x44},
+		ChipEdge:   RGB{0x7a, 0x7a, 0x7a},
+
+		OK:   doneGreen,
+		Warn: waitingAmber,
+		Bad:  RGB{0xff, 0x6b, 0x62},
 	}
 	Light = Palette{
 		Base:     RGB{0xfa, 0xfa, 0xfa},
 		Panel:    RGB{0xff, 0xff, 0xff},
+		Card:     RGB{0xf8, 0xf8, 0xf8},
 		Hover:    RGB{0xe6, 0xe6, 0xe6},
 		Selected: RGB{0xeb, 0xeb, 0xeb},
 		Button:   RGB{0xf0, 0xf0, 0xf0},
 		Hairline: RGB{0xdb, 0xdb, 0xdb},
 		Text:     RGB{0x11, 0x11, 0x11},
 		Muted:    RGB{0x6b, 0x6b, 0x6b},
+
+		ButtonEdge: RGB{0xd2, 0xd2, 0xd2},
+		ChipEdge:   RGB{0x82, 0x82, 0x82},
+
+		OK:   RGB{0x14, 0x83, 0x3b},
+		Warn: RGB{0x9a, 0x5b, 0x00},
+		Bad:  RGB{0xc8, 0x23, 0x2c},
 	}
 )
 
@@ -127,4 +152,5 @@ var (
 	HUDPrimaryFill  = Dark.Text    // the one primary action per screen
 	HUDPrimaryText  = Light.Text
 	HUDPrimaryHover = RGB{0xff, 0xff, 0xff}
+	HUDPrimaryEarly = RGB{0x80, 0x80, 0x80} // the primary action before it takes an answer
 )

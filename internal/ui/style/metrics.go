@@ -27,6 +27,9 @@ const (
 	RowHCompact   = 28 // menu row
 	NavItemH      = 32
 	SidebarW      = 200
+	// RowMarkTop drops an IconSize mark to the middle of a row title's first line, which GTK
+	// lays out a little taller than TypeRowTitle.Line.
+	RowMarkTop = Space4
 )
 
 // Radii. Inner capsule shapes are concentric: their radius is the shell radius minus the
@@ -60,6 +63,8 @@ const (
 	CapsuleHeaderH = 36
 	CapsuleRowH    = 44
 	CloseTarget    = 28
+	AnswerH        = 32 // the buttons that answer a question
+	EntryH         = 32
 	StatusDot      = 8
 	IconSize       = 16
 	IconSpine      = 24

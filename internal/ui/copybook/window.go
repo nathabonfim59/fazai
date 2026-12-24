@@ -1,5 +1,7 @@
 package copybook
 
+import "fmt"
+
 // Main window copy: the product name and the sidebar's navigation. Each page's own
 // headline and text live in that page's file.
 const (
@@ -15,3 +17,8 @@ const (
 	WindowNavSettings      Key = "Settings"
 	WindowNavSetup         Key = "Setup"
 )
+
+const windowRunsOn = "Runs on %s"
+
+// WindowRunsOn names the saved agent at the foot of the sidebar, e.g. "Runs on Codex".
+func WindowRunsOn(agent string) string { return fmt.Sprintf(windowRunsOn, agent) }

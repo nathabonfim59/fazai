@@ -316,7 +316,7 @@ func TestWindowDefinesMatchPalette(t *testing.T) {
 			"base": p.Base, "panel": p.Panel, "hover": p.Hover, "selected": p.Selected,
 			"button": p.Button, "hairline": p.Hairline, "text": p.Text, "muted": p.Muted,
 			"nav_selected": p.Hover, "primary_fill": p.Text, "primary_text": p.Base,
-			"focus": HUDFocus,
+			"focus": HUDFocus, "card": p.Card, "ok": p.OK, "warn": p.Warn, "bad": p.Bad,
 		} {
 			if !strings.Contains(css, "@define-color fazai_window_"+name+" "+want.Hex()+";") {
 				t.Errorf("%s: fazai_window_%s does not carry %s", th.name, name, want.Hex())
@@ -331,7 +331,8 @@ func TestWindowClassNamesMatchStylesheet(t *testing.T) {
 		ClassSidebar, ClassNav, ClassPanel, ClassHeader, ClassHeadline, ClassDisplay, ClassBody,
 		ClassTitle, ClassStrong, ClassRowTitle, ClassDescription, ClassMeta, ClassMono, ClassMuted,
 		ClassTabular, ClassCard, ClassRow, ClassSelected, ClassPrimary, ClassSegment, ClassFocus,
-		ClassHairline, ClassSelectable,
+		ClassHairline, ClassSelectable, ClassFooter, ClassSegments, ClassIcon, ClassOK, ClassWarn,
+		ClassBad,
 	}
 	classRe := regexp.MustCompile(`\.(fz-[a-z-]+)`)
 	used := map[string]bool{}
@@ -518,6 +519,11 @@ func TestWindowInteractionFills(t *testing.T) {
 			{"switch:checked", "switch_on"},
 			{"switch:checked:hover", "switch_on_hover"},
 			{"switch slider", "knob"},
+			{"switch:checked slider", "knob_on"},
+			{".fz-segments", "button"},
+			{".fz-segments button.fz-segment:hover", "button_hover"},
+			{".fz-segments button.fz-segment.fz-selected", "panel"},
+			{".fz-segments button.fz-segment.fz-selected:hover", "panel"},
 		} {
 			if got, want := fill(c.sel), def(t, th.light, c.token); got != want {
 				t.Errorf("%s: %s fill %s, want %s (%s)", th.name, c.sel, got.Hex(), want.Hex(), c.token)
@@ -791,6 +797,20 @@ func TestWindowComponentContrast(t *testing.T) {
 			}
 			requireRatio(t, th.name+" knob on "+track, c("knob"), c(track), min)
 		}
+		for _, track := range []string{"switch_on", "switch_on_hover"} {
+			requireRatio(t, th.name+" white knob on "+track, c("knob_on"), c(track), min)
+		}
+		// Status icons and the current page's icon, on every surface they are drawn on.
+		for _, i := range []string{"ok", "warn", "bad", "muted"} {
+			for _, s := range []string{"panel", "card", "hover"} {
+				requireRatio(t, th.name+" "+i+" icon on "+s, c(i), c(s), min)
+			}
+		}
+		requireRatio(t, th.name+" current page's icon", c("focus"), c("nav_selected"), min)
+		// The chosen segment's outline, against the track around it and the chip inside it.
+		for _, s := range []string{"button", "panel", "card"} {
+			requireRatio(t, th.name+" chosen segment's outline on "+s, c("chip_edge"), c(s), min)
+		}
 		// The two states differ from each other, so the track alone tells on from off.
 		if c("switch_off") == c("switch_on") || c("switch_off_hover") == c("switch_on_hover") {
 			t.Errorf("%s: on and off tracks are the same color", th.name)
@@ -952,6 +972,38 @@ func TestWindowSegmentPadding(t *testing.T) {
 		gc, ge := specificity(".fazai-window button")
 		if sc < gc || sc == gc && se <= ge {
 			t.Errorf("%s (%d,%d) does not outrank .fazai-window button (%d,%d)", sel, sc, se, gc, ge)
+		}
+	}
+}
+
+// A segment in its track fills the track's height, so a choice is as high as any control, and
+// its rules outrank the plain button's.
+func TestWindowSegmentsFillTheirTrack(t *testing.T) {
+	const track, seg = ".fazai-window .fz-segments", ".fazai-window .fz-segments button.fz-segment"
+	for _, th := range themes {
+		_, rules := themeCSS(th.light)
+		p := boxPadding(t, mustDecl(t, rules, track, "padding"))
+		h := parsePx(t, mustDecl(t, rules, seg, "min-height")) + 2*borderWidth(t, mustDecl(t, rules, ".fazai-window button", "border"))
+		if got := h + p[0] + p[2]; got != RowHCompact {
+			t.Errorf("%s: a segmented control is %d high, want %d", th.name, got, RowHCompact)
+		}
+		if got := mustDecl(t, rules, seg, "border-color"); got != "transparent" {
+			t.Errorf("%s: a segment that isn't chosen has the edge %q", th.name, got)
+		}
+		if got, want := declColor(t, th.light, rules, seg+".fz-selected", "border-color"), def(t, th.light, "chip_edge"); got != want {
+			t.Errorf("%s: the chosen segment's edge is %s, want %s", th.name, got.Hex(), want.Hex())
+		}
+	}
+	for _, c := range []struct{ specific, generic string }{
+		{seg, ".fazai-window button"},
+		{seg + ":hover", ".fazai-window button:hover"},
+		{seg + ".fz-selected:hover", seg + ":hover"},
+		{seg + ".fz-selected", ".fazai-window .fz-selected"},
+	} {
+		sc, se := specificity(c.specific)
+		gc, ge := specificity(c.generic)
+		if sc < gc || sc == gc && se <= ge {
+			t.Errorf("%s does not outrank %s", c.specific, c.generic)
 		}
 	}
 }

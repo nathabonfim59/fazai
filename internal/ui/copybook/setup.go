@@ -13,6 +13,9 @@ const (
 	// SetupIntro leads the page above the checks.
 	SetupIntro Key = "What fazai needs to work"
 
+	// SetupChecks heads the list of checks.
+	SetupChecks Key = "Checks"
+
 	// SetupOptional tags the checks fazai works without.
 	SetupOptional Key = "Optional"
 	// Accessible names of a check row's mark; the shape alone carries the state on screen.

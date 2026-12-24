@@ -25,6 +25,13 @@ const (
 	HUDEntryPrompt Key = "Type a request…"
 	HUDYolo        Key = "Yolo mode"
 
+	// HUDEntryTitle heads the text entry, and the keys below say what they do in it.
+	HUDEntryTitle    Key = "What should I do?"
+	HUDEntrySendKey  Key = "Enter"
+	HUDEntrySend     Key = "sends it"
+	HUDEntryCloseKey Key = "Esc"
+	HUDEntryClose    Key = "closes"
+
 	// Action names on buttons. HUDClose doubles as the close button's accessible name.
 	HUDAllow    Key = "Allow"
 	HUDDeny     Key = "Deny"
