@@ -19,6 +19,7 @@ Change settings on the Settings page of the fazai window (`fazai ctl show window
 | **Follow-up window** | 3m | Requests within this time continue the same conversation. Write it like `3m` or `90s`; `0s` makes every request a new conversation. |
 | **Show markers and annotations** | on | The ring before each click, and the circles, arrows and labels the agent draws to point things out. |
 | **HUD position** | Top | The edge of the screen the capsule appears on. |
+| **Theme** | System | How the fazai window looks: like your desktop, always light or always dark. The capsule is always dark. On Linux only. |
 
 ## Agent, model and effort
 
@@ -62,7 +63,7 @@ These are the Linux paths. [Windows](./windows.md#settings-and-data) and [macOS]
 
 History holds your requests, the agent's answers and a one-line summary of each step. It never holds screenshots or audio. Delete conversations from the Conversations page, or remove the folder.
 
-`settings.json` is written by the window; you rarely need to edit it. If you do, stop the daemon first. Fields you leave out keep their defaults, and if fazai can't read the file it reports the problem and runs with the defaults. The field names are `agent` (`claude`, `codex` or `opencode`, with empty meaning `claude`), `model`, `effort`, `approvals` (`consequential`, `everything`, `nothing` or `yolo`), `need_takeover`, `language`, `continue_within` (in nanoseconds), `show_overlay` and `hud_edge` (`top` or `bottom`).
+`settings.json` is written by the window; you rarely need to edit it. If you do, stop the daemon first. Fields you leave out keep their defaults, and if fazai can't read the file it reports the problem and runs with the defaults. The field names are `agent` (`claude`, `codex` or `opencode`, with empty meaning `claude`), `model`, `effort`, `approvals` (`consequential`, `everything`, `nothing` or `yolo`), `need_takeover`, `language`, `continue_within` (in nanoseconds), `show_overlay`, `hud_edge` (`top` or `bottom`) and `theme` (`light` or `dark`, with empty following the desktop).
 
 ## Environment
 

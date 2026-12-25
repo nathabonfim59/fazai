@@ -3,7 +3,7 @@
 // Package window is fazai's main window: a normal GTK toplevel with a sidebar of pages
 // (conversations, settings, setup) beside a raised content panel. It builds pages lazily
 // from factories the host supplies and never imports them. The window follows the
-// desktop's light or dark appearance and takes part in capture hiding like every other
+// desktop's light or dark appearance unless the settings pick one, and takes part in capture hiding like every other
 // fazai surface.
 package window
 
@@ -38,7 +38,8 @@ type Window struct {
 	pointer *pointergtk.Participant
 
 	version string
-	agent   func() string // names the saved agent; nil when the host doesn't
+	agent   func() string     // names the saved agent; nil when the host doesn't
+	choice  func() core.Theme // the saved look; nil follows the desktop
 
 	raise  bool        // the next map was asked for by the user: present and raise
 	last   monitorSize // the size at the last unmap; zero before the first map
@@ -62,7 +63,7 @@ func New(app *gtk.Application, coord *capture.Coordinator, pages Factories) (*Wi
 	}
 	w.router = r
 	w.shell = newShell(w.navigate)
-	w.version, w.agent = pages.Version, pages.Agent
+	w.version, w.agent, w.choice = pages.Version, pages.Agent, pages.Theme
 	w.refreshAbout()
 
 	w.win = gtk.NewWindow()
@@ -91,6 +92,7 @@ func New(app *gtk.Application, coord *capture.Coordinator, pages Factories) (*Wi
 		return nil, err
 	}
 	w.theme = theme
+	w.refreshTheme()
 
 	surface, err := coord.RegisterSurface(w.setMapped)
 	if err != nil {
@@ -142,6 +144,7 @@ func (w *Window) Apply(ev core.Event) {
 	}
 	if ev.Kind == core.EvSettings {
 		w.refreshAbout()
+		w.refreshTheme()
 	}
 	w.router.apply(ev)
 }
@@ -153,6 +156,13 @@ func (w *Window) refreshAbout() {
 		agent = w.agent()
 	}
 	w.shell.setAbout(w.version, agent)
+}
+
+// refreshTheme gives the window its saved look.
+func (w *Window) refreshTheme() {
+	if w.choice != nil {
+		w.theme.choose(w.choice())
+	}
 }
 
 // Close destroys the window for good: the capture coordinator forgets it, every built page

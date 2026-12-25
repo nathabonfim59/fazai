@@ -124,8 +124,9 @@ in place (timers, counts).
 
 Open it with `fazai ctl show window`.
 
-- **Appearance.** The window follows the desktop and the HUD never does. An explicit dark or
-  light color scheme wins. Without one, a dark preference or a theme name ending in "-dark"
+- **Appearance.** The Theme setting picks light or dark; on System, the default, the window
+  follows the desktop. The HUD is always dark. For the desktop, an explicit dark or light color
+  scheme wins. Without one, a dark preference or a theme name ending in "-dark"
   or ":dark" means dark, and anything else means light. Each setting is read and watched only
   where this GTK provides it. Both stylesheets are parsed when the window is built, so a change
   while it is open swaps them without an unstyled frame.

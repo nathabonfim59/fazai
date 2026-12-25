@@ -53,3 +53,12 @@ func EdgeOptions() []Option {
 		{Value: string(core.HUDBottom), Label: copybook.SettingsEdgeBottom},
 	}
 }
+
+// ThemeOptions are the looks of the window; "" follows the desktop.
+func ThemeOptions() []Option {
+	return []Option{
+		{Value: string(core.ThemeSystem), Label: copybook.SettingsThemeSystem},
+		{Value: string(core.ThemeLight), Label: copybook.SettingsThemeLight},
+		{Value: string(core.ThemeDark), Label: copybook.SettingsThemeDark},
+	}
+}

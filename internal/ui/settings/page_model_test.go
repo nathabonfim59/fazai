@@ -69,6 +69,7 @@ func seeded() core.Settings {
 		ShowOverlay:    false,
 		HUDEdge:        "bottom",
 		SpeakReplies:   true,
+		Theme:          core.ThemeLight,
 	}
 }
 
@@ -325,6 +326,7 @@ func TestOutOfOrderEditsSaveTheSame(t *testing.T) {
 	edits := []func(*Form){
 		func(f *Form) { f.Effort = "low" },
 		func(f *Form) { f.HUDEdge = "bottom" },
+		func(f *Form) { f.Theme = core.ThemeDark },
 		func(f *Form) { f.ShowOverlay = false },
 		func(f *Form) { f.ContinueWithin = "1m" },
 		func(f *Form) { f.Effort = "medium" }, // later edit of the same field wins
@@ -342,8 +344,8 @@ func TestOutOfOrderEditsSaveTheSame(t *testing.T) {
 		}
 		return ctl.Controller.Settings()
 	}
-	a := run([]int{0, 1, 2, 3, 4})
-	b := run([]int{3, 2, 0, 1, 4})
+	a := run([]int{0, 1, 2, 3, 4, 5})
+	b := run([]int{4, 3, 2, 0, 1, 5})
 	if a != b || a.Effort != "medium" {
 		t.Errorf("orders saved %+v and %+v", a, b)
 	}
@@ -452,6 +454,8 @@ func TestSettingsCopy(t *testing.T) {
 		copybook.SettingsFollowUp, copybook.SettingsFollowUpHint, copybook.SettingsGroupScreen,
 		copybook.SettingsOverlay, copybook.SettingsOverlayHint, copybook.SettingsHUDEdge,
 		copybook.SettingsHUDEdgeHint, copybook.SettingsEdgeTop, copybook.SettingsEdgeBottom,
+		copybook.SettingsTheme, copybook.SettingsThemeHint, copybook.SettingsThemeSystem,
+		copybook.SettingsThemeLight, copybook.SettingsThemeDark,
 		copybook.SettingsSetupLink, copybook.SettingsSetupLinkHint, copybook.SettingsDismiss,
 	}
 	for _, k := range keys {
