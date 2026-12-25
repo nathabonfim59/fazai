@@ -27,10 +27,11 @@ const (
 	Capture  Check = "capture"
 	A11y     Check = "a11y"
 	Browser  Check = "browser"
+	Speech   Check = "speech"
 )
 
 // order is how reports list checks.
-var order = []Check{Claude, Hex, Takeover, Input, Capture, A11y, Browser}
+var order = []Check{Claude, Hex, Takeover, Input, Capture, A11y, Browser, Speech}
 
 // Title is the check's name in plain words.
 func (c Check) Title() string {
@@ -49,6 +50,8 @@ func (c Check) Title() string {
 		return platformA11yTitle
 	case Browser:
 		return "Browser extension"
+	case Speech:
+		return "Speaking aloud"
 	}
 	return string(c)
 }
@@ -162,6 +165,8 @@ func (r Report) Merge(prev core.Health) core.Health {
 			h.A11y = text
 		case Browser:
 			h.Browser = text
+		case Speech:
+			h.Speech = text
 		}
 	}
 	return h
@@ -273,7 +278,7 @@ func failAll(p Probe, summary, fix string) []Result {
 	return rs
 }
 
-func requiredByDefault(c Check) bool { return c != A11y && c != Browser }
+func requiredByDefault(c Check) bool { return c != A11y && c != Browser && c != Speech }
 
 // finish sanitizes, de-duplicates (the first result per check wins) and orders results.
 func finish(in []Result) []Result {

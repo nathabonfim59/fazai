@@ -21,6 +21,22 @@ Change settings on the Settings page of the fazai window (`fazai ctl show window
 | **HUD position** | Top | The edge of the screen the capsule appears on. |
 | **Theme** | System | How the fazai window looks: like your desktop, always light or always dark. The capsule is always dark. On Linux only. |
 | **Custom HTML screens** | off | Lets plugins and the agent show pages they wrote themselves. Needs WebKitGTK 6, and works on Linux only. See [Plugins](./plugins.md). |
+| **Say what fazai is doing** | off | Reads the capsule's steps aloud, in English. See [Speaking aloud](#speaking-aloud). |
+| **Read the start of the answer** | off | Reads the first sentence of each answer aloud, in English or Portuguese. |
+| **Voice engine** | Not chosen | What speaks: the local model or the voices of your system. |
+| **English voice**, **Portuguese voice** | The engine's default | Which voice reads each language. |
+| **Speed**, **Volume** | 100%, 80% | How fast (50 to 200%) and how loud (1 to 100%) fazai speaks. |
+
+## Speaking aloud
+
+fazai can say what it is doing and read the start of its answers. Both are off by default, each has its own switch, and everything stays on this computer. Nothing is spoken until you choose a voice engine.
+
+- Speech never falls behind the screen: when steps come quickly, fazai skips to the newest one. It says that it is looking at the screen once per request, and an approval interrupts everything else.
+- An answer is read only when fazai can tell that it is in English or Portuguese and the engine has a voice for that language. The language hint decides when the words don't.
+- fazai never switches to another engine by itself. If yours stops working, fazai restarts it once, then says so in the capsule and stays silent until your next request.
+- The engine is unloaded 30 seconds after a request ends.
+
+[Safety and privacy](./safety.md#what-can-be-heard) lists what is never read aloud.
 
 ## Agent, model and effort
 
@@ -65,7 +81,7 @@ These are the Linux paths. [Windows](./windows.md#settings-and-data) and [macOS]
 
 History holds your requests, the agent's answers and a one-line summary of each step. It never holds screenshots or audio. Delete conversations from the Conversations page, or remove the folder.
 
-`settings.json` is written by the window; you rarely need to edit it. If you do, stop the daemon first. Fields you leave out keep their defaults, and if fazai can't read the file it reports the problem and runs with the defaults. The field names are `agent` (`claude`, `codex` or `opencode`, with empty meaning `claude`), `model`, `effort`, `approvals` (`consequential`, `everything`, `nothing` or `yolo`), `need_takeover`, `language`, `continue_within` (in nanoseconds), `show_overlay`, `hud_edge` (`top` or `bottom`), `theme` (`light` or `dark`, with empty following the desktop) and `allow_html`.
+`settings.json` is written by the window; you rarely need to edit it. If you do, stop the daemon first. Fields you leave out keep their defaults, and if fazai can't read the file it reports the problem and runs with the defaults. The field names are `agent` (`claude`, `codex` or `opencode`, with empty meaning `claude`), `model`, `effort`, `approvals` (`consequential`, `everything`, `nothing` or `yolo`), `need_takeover`, `language`, `continue_within` (in nanoseconds), `show_overlay`, `hud_edge` (`top` or `bottom`), `theme` (`light` or `dark`, with empty following the desktop), `allow_html`, `speak_steps`, `speak_replies`, `speak_engine` (`local` or `system`, with empty meaning not chosen), `speak_voice_en`, `speak_voice_pt`, `speak_speed` (50 to 200, with 0 meaning 100) and `speak_volume` (1 to 100, with 0 meaning 80).
 
 ## Environment
 

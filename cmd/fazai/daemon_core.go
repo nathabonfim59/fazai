@@ -27,6 +27,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/mcp"
 	"github.com/nathabonfim59/fazai/internal/orchestrator"
 	"github.com/nathabonfim59/fazai/internal/plugin"
+	"github.com/nathabonfim59/fazai/internal/speech"
 	"github.com/nathabonfim59/fazai/internal/takeover"
 	"github.com/nathabonfim59/fazai/internal/tools"
 )
@@ -113,6 +114,8 @@ type coreDeps struct {
 	// filled in here.
 	Plugins *plugin.Options
 	Timing  orchestrator.Timing
+	// Speech makes the voice engines; nil runs without speech.
+	Speech speechEngines
 
 	// The zero values take production defaults.
 	WatcherRetry time.Duration
@@ -159,6 +162,7 @@ func newCore(ctx context.Context, overlay core.Overlay, opts daemonOptions) (cor
 		Agent:       agent.Options{Socket: ipc.SocketPath()},
 		Watcher:     takeover.New(),
 		Plugins:     daemonPlugins(opts.Stage),
+		Speech:      newSpeechEngine,
 	})
 }
 
@@ -255,16 +259,17 @@ func buildCore(ctx context.Context, d coreDeps) (_ *daemonCore, err error) {
 	if r, ok := d.Watcher.(rearmer); ok {
 		turnStarted = r.Rearm
 	}
+	speaker := newSpeaker(d.Speech, &ctlRef)
 	life, cancel := context.WithCancel(ctx)
 	ctl, err := orchestrator.New(life, orchestrator.Dependencies{
 		NewAgent:      d.NewAgent,
 		Agent:         d.Agent,
-		StartVoice:    d.Voice,
+		StartVoice:    quietVoice(speaker, d.Voice),
 		Tools:         reg,
 		Input:         d.Input,
 		Overlay:       overlay,
 		Store:         d.Store,
-		CheckHealth:   d.CheckHealth,
+		CheckHealth:   speechHealth(speaker, d.CheckHealth),
 		BrowserStatus: bridge.Status,
 		ListModels:    d.ListModels,
 		Timing:        d.Timing,
@@ -280,8 +285,12 @@ func buildCore(ctx context.Context, d coreDeps) (_ *daemonCore, err error) {
 		slog.Warn("history: some saved conversations couldn't be read", "err", lerr)
 	}
 	ctlRef.Store(ctl)
+	if speaker != nil {
+		// Subscribed before anything can drive the controller, so no event is missed.
+		speaker.Start(ctl.Subscribe())
+	}
 	c := &daemonCore{
-		ctl: ctl, watcher: d.Watcher, life: life, cancel: cancel, screen: screenCloser, a11y: closer, browser: bridge, plugins: host,
+		ctl: ctl, watcher: d.Watcher, life: life, cancel: cancel, screen: screenCloser, a11y: closer, browser: bridge, plugins: host, speaker: speaker,
 		retry: d.WatcherRetry, faultEvery: d.FaultEvery, closeTimeout: d.CloseTimeout,
 	}
 	if c.retry <= 0 {
@@ -302,6 +311,7 @@ type daemonCore struct {
 	watcher watcher
 	browser *browser.Bridge
 	plugins *plugin.Manager // nil without plugins
+	speaker *speech.Speaker // nil without speech
 
 	life   context.Context // ends at Close or when the daemon's context ends
 	cancel context.CancelFunc
@@ -442,6 +452,11 @@ func (c *daemonCore) Close() error {
 	c.mu.Unlock()
 
 	var errs []error
+	if c.speaker != nil { // first: it must not talk while the rest shuts down
+		if err := c.speaker.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("core: closing speech: %w", err))
+		}
+	}
 	if err := c.ctl.Close(); err != nil {
 		errs = append(errs, err)
 	}

@@ -29,7 +29,20 @@ The [browser extension](./browser.md) is optional. When it is connected, page sn
 - **Requests and answers are sent the same way.**
 - **The OpenCode model list may fetch the public models.dev catalog.** That fixed metadata request sends no cookies, authentication, chosen model, account or task data.
 
+**What fazai says aloud stays on this computer too.** Speech is off by default, and every voice engine fazai uses works without a server.
+
 fazai hides its own capsule and markers before each desktop capture. Everything goes through the selected agent CLI under that account or provider's data terms. fazai itself has no server, no telemetry and no account of its own.
+
+## What can be heard
+
+With **Say what fazai is doing** on, anyone near you hears the capsule's steps, including the names of buttons, windows, files and websites. So fazai leaves things out:
+
+- Text it types is never read: you hear “Typing”. For a command you hear “Running a command”. Details, reasons and error messages stay on the screen.
+- A name that is long, or looks like an email address, a password, a key, a path or a long number, is dropped. This is a guess from its shape: a short secret that looks like a word can't be recognized.
+- An approval is read as “I need your answer” and one of fazai's fixed questions, never what will happen. Read that on the screen before you answer.
+- With **Read the start of the answer** on, you hear the first sentence of the agent's answer, which can hold anything the agent found. It is cleaned in the same way.
+
+fazai goes silent before it asks Hex to record, and stays silent until you stop dictating, so it doesn't dictate to itself. A dictation you start in Hex itself, outside fazai, isn't covered. Taking over, pausing, cancelling and starting a new conversation silence it at once.
 
 ## What stays on disk
 
