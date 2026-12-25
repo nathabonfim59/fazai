@@ -99,3 +99,27 @@ func TestLive(t *testing.T) {
 	e.Rest()
 	speak(100, 100)
 }
+
+// TestLiveDownload fetches the real model into FAZAI_VOICE_DIR, which it leaves there for TestLive.
+func TestLiveDownload(t *testing.T) {
+	if os.Getenv("FAZAI_LIVE_DOWNLOAD") != "1" {
+		t.Skip("set FAZAI_LIVE_DOWNLOAD=1 to download the real model")
+	}
+	voices := os.Getenv("FAZAI_VOICE_DIR")
+	if voices == "" {
+		t.Fatal("FAZAI_VOICE_DIR must be set")
+	}
+	model, err := NewModel(voices)
+	if err != nil {
+		t.Fatal(err)
+	}
+	begin := time.Now()
+	var last, total int64
+	if err := model.Download(t.Context(), func(d, all int64) { last, total = d, all }); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%d of %d bytes in %v", last, total, time.Since(begin))
+	if last != total || model.Status() != nil {
+		t.Errorf("not complete: %d of %d, %v", last, total, model.Status())
+	}
+}

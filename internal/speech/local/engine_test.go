@@ -324,3 +324,31 @@ func TestFindHelper(t *testing.T) {
 		t.Errorf("found %q in the current folder", got)
 	}
 }
+
+// A Stop between the helper being ready and the line being handed to it: the line must not reach
+// the helper, or it would play after Stop said that nothing can be heard.
+func TestStopRightBeforeTheHelperGetsTheLine(t *testing.T) {
+	f := newFixture(t, "")
+	if err := f.Speak(t.Context(), line("first")); err != nil {
+		t.Fatal(err)
+	}
+	// What Speak does, with the Stop in the one place a test can't hit by timing.
+	e := f.engine
+	j := &job{id: 99, started: make(chan struct{}), done: make(chan struct{})}
+	e.mu.Lock()
+	e.cur = j
+	e.mu.Unlock()
+	p, err := e.running(t.Context(), j)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.give(p, j, line("second")); !errors.Is(err, speech.ErrStopped) {
+		t.Errorf("give after a stop: %v", err)
+	}
+	if err := f.Speak(t.Context(), line("third")); err != nil {
+		t.Errorf("the next line: %v", err)
+	}
+}
