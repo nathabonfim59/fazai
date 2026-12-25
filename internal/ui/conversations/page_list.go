@@ -37,7 +37,9 @@ type rowWidget struct {
 	id    string
 	btn   *gtk.Button
 	title *gtk.Label
+	when  *gtk.Label
 	meta  *gtk.Label
+	row   Row // what it shows, for retime
 }
 
 func newListPane(p *Page) *listPane {
@@ -47,7 +49,7 @@ func newListPane(p *Page) *listPane {
 	l.status = gtk.NewBox(gtk.OrientationVertical, style.Space4)
 	l.status.SetMarginStart(style.Gutter)
 	l.status.SetMarginEnd(style.Gutter)
-	l.status.SetMarginTop(style.Space8)
+	l.status.SetMarginTop(style.Space4)
 	l.statusTitle = wrapLabel("", style.ClassTitle)
 	l.statusReason = textLabel("", style.ClassDescription)
 	l.retry = button(copybook.Text(copybook.ConversationsRetry))
@@ -72,6 +74,7 @@ func newListPane(p *Page) *listPane {
 	l.rowBox.AddController(keys)
 	// The status scrolls with the rows, so a long failure never pushes Try again out of reach.
 	content := gtk.NewBox(gtk.OrientationVertical, 0)
+	content.SetMarginTop(style.Space12)
 	content.Append(l.status)
 	content.Append(l.rowBox)
 	l.scroll = gtk.NewScrolledWindow()
@@ -138,8 +141,13 @@ func (l *listPane) newRow(id string) *rowWidget {
 	col := gtk.NewBox(gtk.OrientationVertical, style.Space2)
 	col.SetVAlign(gtk.AlignCenter)
 	w.title = lineLabel("", style.ClassRowTitle)
+	w.title.SetHExpand(true)
+	w.when = label("", style.ClassMeta, style.ClassTabular)
 	w.meta = lineLabel("", style.ClassMeta, style.ClassTabular)
-	col.Append(w.title)
+	top := gtk.NewBox(gtk.OrientationHorizontal, style.Space8)
+	top.Append(w.title)
+	top.Append(w.when)
+	col.Append(top)
 	col.Append(w.meta)
 	w.btn.SetChild(col)
 	// Selection lands on press; the click (release, Enter or Space) opens a compact transcript.
@@ -154,11 +162,20 @@ func (l *listPane) newRow(id string) *rowWidget {
 }
 
 func (w *rowWidget) update(r Row, now time.Time) {
+	w.row = r
 	t := rowLabels(r, now)
 	setText(w.title, t.title)
+	setText(w.when, t.when)
 	setText(w.meta, t.meta)
 	setClass(w.btn, style.ClassSelected, r.Selected)
 	w.btn.SetSensitive(!t.busy)
+}
+
+// retime brings every row's relative time up to date.
+func (l *listPane) retime(now time.Time) {
+	for _, w := range l.rows {
+		setText(w.when, copybook.ConversationsAgo(w.row.Updated, now))
+	}
 }
 
 func (l *listPane) pressRow(id string) {

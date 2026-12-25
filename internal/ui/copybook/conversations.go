@@ -54,6 +54,10 @@ const (
 	conversationsClock           = "15:04"
 	conversationsDay             = "Jan 2"
 	conversationsDayYear         = "Jan 2, 2006"
+	conversationsNow             = "now"
+	conversationsMinutes         = "%dm ago"
+	conversationsHours           = "%dh ago"
+	conversationsDays            = "%dd ago"
 )
 
 // ConversationsJoin joins the non-empty parts of a meta line with a middle dot.
@@ -98,6 +102,30 @@ func ConversationsStarted(t, now time.Time) string {
 		return ""
 	}
 	return fmt.Sprintf(conversationsStarted, w)
+}
+
+// ConversationsAgo is how long ago t was, short enough for the end of a list row: "now",
+// "5m ago", "3h ago", "6d ago", then the day. A time ahead of now, from a clock that moved,
+// is "now". The zero time says nothing.
+func ConversationsAgo(t, now time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	switch d := now.Sub(t); {
+	case d < time.Minute:
+		return conversationsNow
+	case d < time.Hour:
+		return fmt.Sprintf(conversationsMinutes, int(d/time.Minute))
+	case d < 24*time.Hour:
+		return fmt.Sprintf(conversationsHours, int(d/time.Hour))
+	case d < 7*24*time.Hour:
+		return fmt.Sprintf(conversationsDays, int(d/(24*time.Hour)))
+	}
+	t = t.In(now.Location())
+	if t.Year() == now.Year() {
+		return t.Format(conversationsDay)
+	}
+	return t.Format(conversationsDayYear)
 }
 
 // ConversationsWhen is a short timestamp relative to now in now's location: the time today,

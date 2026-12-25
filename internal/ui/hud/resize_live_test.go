@@ -141,7 +141,7 @@ func (l *liveHUD) checkYoloNarrow() {
 		name string
 		wd   gtk.Widgetter
 	}{
-		{"status label", w.label}, {"live words", w.words}, {"counter", w.count}, {"close", w.close},
+		{"status label", w.label}, {"live words", w.words}, {"counter", w.count}, {"stop", w.halt}, {"close", w.close},
 	} {
 		if gtk.BaseWidget(c.wd).Visible() {
 			l.t.Errorf("empty idle: %s is shown", c.name)
@@ -196,7 +196,7 @@ func (l *liveHUD) checkHeaderFits(scene string) {
 		wd   gtk.Widgetter
 	}{
 		{"lead mark", w.field}, {"status label", w.label}, {"live words", w.words},
-		{"yolo marker", w.yolo}, {"counter", w.count}, {"close", w.close},
+		{"yolo marker", w.yolo}, {"counter", w.count}, {"stop", w.halt}, {"close", w.close},
 	} {
 		wd := gtk.BaseWidget(c.wd)
 		if !wd.Visible() {

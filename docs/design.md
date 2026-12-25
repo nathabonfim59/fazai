@@ -33,14 +33,25 @@ system and goldens (MIT); part B owns this file and may refine it.
 |---|---|---|
 | window / sidebar background | `#080808` | `#fafafa` |
 | content panel | `#161616` | `#ffffff` |
+| card of rows | `#1c1c1c` | `#f8f8f8` |
 | sidebar item selected | `#212121` | `#e6e6e6` |
 | list row selected | `#2e2e2e` | `#ebebeb` |
-| secondary button fill | `#242424` | `#f0f0f0` |
+| secondary button and segment track fill | `#242424` | `#f0f0f0` |
+| secondary button edge | `#444444` | `#d2d2d2` |
+| chosen segment outline | `#7a7a7a` | `#828282` |
 | hairline | `#282828` | `#dbdbdb` |
 | text | `#fafafa` | `#111111` |
-| muted text | `#aeaeae` | `#6b6b6b` |
+| muted text and quiet icons | `#aeaeae` | `#6b6b6b` |
+| status icon: working | `#30d158` | `#14833b` |
+| status icon: needs attention | `#f5a524` | `#9a5b00` |
+| status icon: failed | `#ff6b62` | `#c8232c` |
 
-State accents (HUD dot / glow, from Hex's shader). Each accent exists in three roles:
+The readable blue `#3b6cff` is the one accent of the window: the focus ring, the current page's
+icon and a switch that is on. A status icon always has a shape of its own, so color is never the
+only sign.
+
+State accents (HUD mark / glow, from Hex's shader). In the Linux HUD the mark carries the
+state's color and every word stays neutral. Each accent exists in three roles:
 `Glow` for the decorative dot field (no contrast requirement), `Dot` for status dots, icons
 and rings (≥ 3:1 against the surface it adjoins), and `Text` for colored words on the plate
 (≥ 4.5:1).
@@ -57,9 +68,10 @@ and rings (≥ 3:1 against the surface it adjoins), and `Text` for colored words
 | HUD label | `rgb(235,235,240)` |
 
 Approved accessible foreground adjustments: the deep blue `rgb(10,46,173)` stays as glow
-only; the status dot and state-colored words use the lifted `#3b6cff`. State-colored words
-sit on the plate, not on row fills. Targets — normal text ≥ 4.5:1 against its fill, dots,
-icons and rings ≥ 3:1 against adjoining surfaces — are verified on captures, not here.
+only; the status dot, icons and state-colored words use the lifted `#3b6cff`. Only the Windows and
+macOS HUD (`internal/ui/winhud`) still draws state-colored words, on the plate and not on row
+fills. Targets — normal text ≥ 4.5:1 against its fill, dots, icons and rings ≥ 3:1 against
+adjoining surfaces — are verified on captures, not here.
 
 ## Type
 
@@ -83,8 +95,30 @@ in place (timers, counts).
   gap 8, header 56, row 44 (60 with description), nav item 32.
 - Radii: xs 2, sm 4, md 6 (buttons, fields), lg 8 (cards, panels), xl 10 (modals).
   Capsule 14 with concentric insides (chip 10, row 8, button 6).
-- Capsule grammar: island 40 high, banner 44, expanded panel ~360–420 wide, header 36, rows 44,
-  close box 28, status dot 8.
+- Capsule grammar: island 40 high and as wide as its header, banner 44, expanded panel ~360–420
+  wide, header 36, rows 44, close box 28, answer buttons and the entry 32, status dot 8.
+
+## Capsule
+
+- **Mark.** The dot field shows while fazai listens or works. States that hold still show a line
+  icon in the state's color: a hand while waiting, bars in a circle when paused, a circled check
+  when done and a circled exclamation after an error. The entry has a pencil and a lone notice an
+  "i". The idle Yolo marker is a bolt and its words, with nothing else.
+- **Words.** The state's name, the step and the settled words use the label color. Words that may
+  still change are muted, in the same upright type.
+- **Corner button.** One cross at the right end. At rest it is Close, which dismisses and never
+  cancels. While a turn runs it is Stop, which cancels the turn as the Stop button does. They are
+  two buttons in one place, so a press on one never lands as the other. Stop is for the pointer
+  only and never takes keyboard focus: Esc does the keyboard's part.
+- **Approval.** The question, then the exact text in a box, then why fazai asks, then Deny and
+  Allow sharing the width equally. The model ignores an allow for the first 500 ms, and Allow is
+  dimmed that long. The dimming is only a look. A denial always counts.
+- **Entry.** "What should I do?", the field, and what Enter and Esc do in it.
+
+## Icons
+
+`internal/ui/icon` holds every icon as an outline on a 24 by 24 field, stroked 1.5 px wide at
+16 px in the widget's CSS color. None comes from the icon theme except GTK's own window controls.
 
 ## Main window
 
@@ -107,10 +141,19 @@ Open it with `fazai ctl show window`.
   compositor. A window closed during a capture stays closed, and a show during a capture waits
   for it to end.
 - **Layout.** The sidebar holds the brand row, which is also the drag handle, and the page
-  buttons (32 px, selected on press). The panel stays 8 px clear of the window edge on its free
-  sides and clips its pages to its corners. Each page has its own 56 px header, 32 px gutters
-  and scrolling, and navigation is instant. Conversations shows the list beside the transcript
-  from a page width of about 600 px and one pane at a time below that. Delete asks for one
+  buttons (32 px, selected on press). Its foot shows the version and the saved agent. The panel
+  has a hairline edge, stays 8 px clear of the window edge on its free sides and clips its pages
+  to its corners. Each page has its own 56 px header with a hairline under it, 32 px gutters
+  and scrolling, and navigation is instant. Settings and Setup are cards of rows under muted
+  headings. A row starts with its icon, and a short choice is a track of segments whose chosen
+  one is an outlined chip.
+- **Conversations.** The list is beside the transcript from a page width of about 600 px and one
+  pane at a time below that. It is 224 px wide, or 288 px where the transcript keeps its room. A
+  row has the title, how long ago ("5m ago", then the day after a week) and the start of the last
+  reply. The current conversation says so instead. The last replies of the 50 newest are read one
+  at a time, off the main thread. In the transcript each step starts with its mark: a check,
+  a circled exclamation (failed), a barred circle (denied) or a small ring (didn't finish). A step
+  that worked needs no word, and its outcome and time are in the tooltip. Delete asks for one
   confirmation.
 - **Settings.** Controls edit a draft. The draft is saved only by Save or by Enter in the
   language or follow-up field. Save and Discard changes are enabled only while it differs from
@@ -143,7 +186,9 @@ Open it with `fazai ctl show window`.
   approval. Esc dismisses an open entry. Without an open entry, it denies a live approval,
   cancels a busy turn, or closes the resting HUD. Key repeats do nothing. Closing the resting
   HUD leaves the Yolo idle marker while Yolo is on.
-- **Setup.** Seven checks in fixed order. The first six match `fazai doctor`. They are the saved
+- **Setup.** A card on top says whether anything needs fixing. Then seven checks in fixed order,
+  each with a mark: a circled check, a circled exclamation, a triangle for an optional check that
+  fails, or a small ring while unchecked. The first six match `fazai doctor`. They are the saved
   agent, Hex, takeover detection, virtual input, screen capture and accessibility. Browser
   extension follows. Accessibility and browser extension are optional and never count in the
   problem summary. The first row uses the saved agent's name. When the saved agent changes, that
@@ -205,13 +250,14 @@ window. The capsule is always dark: no media queries, all fills from the dark pa
 Classes on the root: `.fazai-hud` plus at most one state class — `.fazai-listening`,
 `.fazai-transcribing`, `.fazai-thinking`, `.fazai-acting`, `.fazai-waiting`, `.fazai-paused`,
 `.fazai-done`, `.fazai-error` (idle carries none). The state class recolors `.fazai-status-dot`
-(component contrast) and `.fazai-state-label` (text contrast on the plate).
+(component contrast) only. `.fazai-state-label` keeps the label color in every state.
 
 Element classes: `.fazai-label`, `.fazai-tentative` (unstable words, still ≥ 4.5:1),
 `.fazai-meta`, `.fazai-tabular` (numbers that change in place), `.fazai-command`,
-`.fazai-approval-title`, `.fazai-approval-risk`, `.fazai-approval-detail` (exact text on a
-raised fill, with hidden characters shown as U+FFFD), `button` (+`.fazai-primary` for the one
-primary action), `entry.fazai-entry`.
+`.fazai-approval-title`, `.fazai-approval-risk`, `.fazai-approval-box` and `.fazai-approval-detail`
+in it (exact text, with hidden characters shown as U+FFFD), `button` (+`.fazai-primary` for the one
+primary action, `.fazai-answer` for a button that answers, `.fazai-early` for a dimmed Allow,
+`.fazai-close` for the corner button), `.fazai-key` (a key in a hint), `entry.fazai-entry`.
 Focus is a 2 px `@fazai_focus` ring on interactive children only.
 
 ## Copy

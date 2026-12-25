@@ -326,7 +326,7 @@ func requireHUDAwayFromControls(t *testing.T, h *HUD, x, y int, diag string) {
 		name string
 		b    *gtk.Button
 	}{
-		{"deny", h.w.deny}, {"allow", h.w.allow}, {"close", h.w.close},
+		{"deny", h.w.deny}, {"allow", h.w.allow}, {"close", h.w.close}, {"halt", h.w.halt},
 		{"stop", h.w.stop}, {"resume", h.w.resume}, {"expand", h.w.expand},
 	} {
 		if c.b == nil || !c.b.Mapped() {

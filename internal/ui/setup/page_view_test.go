@@ -35,6 +35,24 @@ func TestPresentHealthy(t *testing.T) {
 	}
 }
 
+// TestPresentSummaryMark: the summary's mark follows the same order as its words.
+func TestPresentSummaryMark(t *testing.T) {
+	if got := viewOf(core.Health{}).state; got != markOK {
+		t.Errorf("healthy summary mark = %d", got)
+	}
+	if got := viewOf(core.Health{A11y: "bus unavailable"}).state; got != markOK {
+		t.Errorf("summary mark with only an optional failure = %d, want working", got)
+	}
+	if got := viewOf(core.Health{Hex: "Hex isn't running"}).state; got != markOptional {
+		t.Errorf("summary mark with a problem = %d, want the warning", got)
+	}
+	m := NewModel(core.Status{})
+	m.SetAgent(core.AgentCodex)
+	if got := present(m.View()).state; got != markUnchecked {
+		t.Errorf("summary mark while checking = %d, want unchecked", got)
+	}
+}
+
 // TestPresentFailures: a required failure is a circled cross with its text verbatim and
 // counts in the summary; the optional failure is a dash that still shows its reason but
 // leaves the summary healthy.

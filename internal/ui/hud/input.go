@@ -35,6 +35,7 @@ func (h *HUD) connect() {
 	w.capsule.AddController(hover)
 
 	w.close.ConnectClicked(func() { h.act(h.model.Close) })
+	w.halt.ConnectClicked(func() { h.act(func() { h.model.Stop() }) })
 	w.stop.ConnectClicked(func() { h.act(func() { h.model.Stop() }) })
 	w.resume.ConnectClicked(func() { h.act(func() { h.model.Resume() }) })
 	w.expand.ConnectClicked(func() { h.act(func() { h.model.SetExpanded(!h.scene.Expanded) }) })

@@ -10,6 +10,8 @@ import (
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 	"github.com/nathabonfim59/fazai/internal/ui/hud/dots"
 	"github.com/nathabonfim59/fazai/internal/ui/hud/layout"
+	"github.com/nathabonfim59/fazai/internal/ui/hudmodel"
+	"github.com/nathabonfim59/fazai/internal/ui/icon"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
@@ -45,9 +47,13 @@ type widgets struct {
 	words     *gtk.Box
 	stable    *gtk.Label
 	tentative *gtk.Label
+	yoloIcon  *icon.Widget
 	yolo      *gtk.Label
 	count     *gtk.Label
+	halt      *gtk.Button // stops a busy turn, where close dismisses a resting one
 	close     *gtk.Button
+	lead      layout.Lead
+	leadBox   *gtk.Box
 
 	rows     *gtk.Box
 	notice   *gtk.Label
@@ -78,6 +84,7 @@ type widgets struct {
 	replyScrolls bool
 
 	entry *gtk.Entry
+	hints *gtk.Box // what Enter and Esc do in the entry
 }
 
 func newLabel(classes ...string) *gtk.Label {
@@ -117,14 +124,45 @@ func button(text string, primary bool) *gtk.Button {
 	return b
 }
 
-// buttonRow right-aligns its buttons, primary last.
-func buttonRow(buttons ...*gtk.Button) *gtk.Box {
+// answerRow shares its width equally between its buttons, primary last.
+func answerRow(buttons ...*gtk.Button) *gtk.Box {
 	row := gtk.NewBox(gtk.OrientationHorizontal, rowGap)
-	row.SetHAlign(gtk.AlignEnd)
+	row.SetHomogeneous(true)
+	row.SetMarginTop(style.Space4)
 	for _, b := range buttons {
-		row.Append(b)
+		appendAnswer(row, b)
 	}
 	return row
+}
+
+func appendAnswer(row *gtk.Box, b *gtk.Button) {
+	b.AddCSSClass("fazai-answer")
+	b.SetHExpand(true)
+	row.Append(b)
+}
+
+// cornerButton is the header's icon-only button, one square target.
+func cornerButton(name copybook.Key) *gtk.Button {
+	b := gtk.NewButton()
+	b.SetChild(icon.New(icon.Cross, style.IconSize))
+	b.AddCSSClass("fazai-close")
+	b.SetSizeRequest(style.CloseTarget, style.CloseTarget)
+	b.SetVAlign(gtk.AlignCenter)
+	b.SetTooltipText(copybook.Text(name))
+	accessibleLabel(&b.Widget.Accessible, copybook.Text(name))
+	return b
+}
+
+// keyHint is a key and what it does.
+func keyHint(key, does copybook.Key) *gtk.Box {
+	b := gtk.NewBox(gtk.OrientationHorizontal, style.Space8)
+	k := newLabel("fazai-key")
+	k.SetText(copybook.Text(key))
+	d := newLabel("fazai-meta")
+	d.SetText(copybook.Text(does))
+	b.Append(k)
+	b.Append(d)
+	return b
 }
 
 func accessibleLabel(a interface {
@@ -192,25 +230,25 @@ func (w *widgets) buildHeader() {
 	w.stable = newLabel("fazai-label")
 	w.stable.SetEllipsize(pango.EllipsizeStart)
 	w.stable.SetSingleLineMode(true)
-	w.tentative = newLabel("fazai-tentative")
+	w.tentative = newLabel("fazai-label", "fazai-tentative")
 	w.tentative.SetEllipsize(pango.EllipsizeEnd)
 	w.tentative.SetSingleLineMode(true)
 	w.tentative.SetHExpand(true)
 	w.words.Append(w.stable)
 	w.words.Append(w.tentative)
 
+	w.yoloIcon = icon.New(icon.Bolt, yoloIconSize, "fazai-yolo-icon")
 	w.yolo = newLabel("fazai-meta")
 	w.yolo.SetText(copybook.Text(copybook.HUDYolo))
 	w.yolo.SetSingleLineMode(true)
 
 	w.count = newLabel("fazai-meta", "fazai-tabular")
 
-	w.close = gtk.NewButtonFromIconName("window-close-symbolic")
-	w.close.AddCSSClass("fazai-close")
-	w.close.SetSizeRequest(style.CloseTarget, style.CloseTarget)
-	w.close.SetVAlign(gtk.AlignCenter)
-	w.close.SetTooltipText(copybook.Text(copybook.HUDClose))
-	accessibleLabel(&w.close.Widget.Accessible, copybook.Text(copybook.HUDClose))
+	w.close = cornerButton(copybook.HUDClose)
+	// Stopping is for the pointer: the keyboard already has Esc, and Tab from a new question
+	// must reach Deny first.
+	w.halt = cornerButton(copybook.HUDStop)
+	w.halt.SetCanFocus(false)
 
 	// The lead (mark, then label or words) takes the spare width, so the counter and the
 	// close button end the header on the right whether or not any text is shown.
@@ -219,7 +257,12 @@ func (w *widgets) buildHeader() {
 	for _, c := range []gtk.Widgetter{w.field, w.label, w.words} {
 		lead.Append(c)
 	}
-	for _, c := range []gtk.Widgetter{lead, w.yolo, w.count, w.close} {
+	w.leadBox = lead
+	yolo := gtk.NewBox(gtk.OrientationHorizontal, style.Space4)
+	yolo.SetHAlign(gtk.AlignEnd)
+	yolo.Append(w.yoloIcon)
+	yolo.Append(w.yolo)
+	for _, c := range []gtk.Widgetter{lead, yolo, w.count, w.halt, w.close} {
 		w.header.Append(c)
 	}
 	w.content.Append(w.header)
@@ -241,7 +284,7 @@ func (w *widgets) buildRows() {
 	w.stop = button(copybook.Text(copybook.HUDStop), false)
 	w.resume = button(copybook.Text(copybook.HUDResume), true)
 	w.paused.Append(w.reason)
-	w.paused.Append(buttonRow(w.stop, w.resume))
+	w.paused.Append(answerRow(w.stop, w.resume))
 
 	w.approval = gtk.NewBox(gtk.OrientationVertical, rowGap)
 	w.approvalTitle = boundedLabel(titleLines, "fazai-approval-title")
@@ -255,14 +298,15 @@ func (w *widgets) buildRows() {
 	w.detail.SetEllipsize(pango.EllipsizeNone)
 	w.detail.SetYAlign(0)
 	w.detailScroll = gtk.NewScrolledWindow()
+	w.detailScroll.AddCSSClass("fazai-approval-box")
 	w.detailScroll.SetPolicy(gtk.PolicyAutomatic, gtk.PolicyAutomatic)
 	w.detailScroll.SetPropagateNaturalHeight(true)
 	w.detailScroll.SetMaxContentHeight(detailMax)
 	w.detailScroll.SetChild(w.detail)
-	w.answer = buttonRow()
+	w.answer = answerRow()
 	w.approval.Append(w.approvalTitle)
-	w.approval.Append(w.risk)
 	w.approval.Append(w.detailScroll)
+	w.approval.Append(w.risk)
 	w.approval.Append(w.answer)
 
 	w.replyBox = gtk.NewBox(gtk.OrientationVertical, style.Space4)
@@ -284,7 +328,11 @@ func (w *widgets) buildRows() {
 	w.entry.SetPlaceholderText(copybook.Text(copybook.HUDEntryPrompt))
 	accessibleLabel(&w.entry.Widget.Accessible, copybook.Text(copybook.HUDA11yEntry))
 
-	for _, c := range []gtk.Widgetter{w.notice, w.takeover, w.errText, w.paused, w.approval, w.replyBox, w.entry} {
+	w.hints = gtk.NewBox(gtk.OrientationHorizontal, style.Space16)
+	w.hints.Append(keyHint(copybook.HUDEntrySendKey, copybook.HUDEntrySend))
+	w.hints.Append(keyHint(copybook.HUDEntryCloseKey, copybook.HUDEntryClose))
+
+	for _, c := range []gtk.Widgetter{w.notice, w.takeover, w.errText, w.paused, w.approval, w.replyBox, w.entry, w.hints} {
 		w.rows.Append(c)
 	}
 	w.content.Append(w.rows)
@@ -367,14 +415,18 @@ func (w *widgets) show(prev, s layout.Scene) {
 
 	words := s.Stable != "" || s.Tentative != ""
 	prevWords := prev.Stable != "" || prev.Tentative != ""
-	setVisible(w.label, !prevWords && prev.Label != "", !words && s.Label != "")
+	prevTitle, title := layout.Title(prev), layout.Title(s)
+	setVisible(w.label, !prevWords && prevTitle != "", !words && title != "")
 	setVisible(w.words, prevWords, words)
-	setText(w.label, prev.Label, s.Label)
+	setText(w.label, prevTitle, title)
+	w.setLead(layout.LeadFor(s))
 	setText(w.stable, prev.Stable, s.Stable)
 	setText(w.tentative, prev.Tentative, s.Tentative)
 	setVisible(w.yolo, prev.Yolo, s.Yolo)
+	setVisible(w.yoloIcon, prev.Yolo, s.Yolo)
 	setVisible(w.count, prev.Count != "", s.Count != "")
 	setText(w.count, prev.Count, s.Count)
+	setVisible(w.halt, prev.Stop, s.Stop)
 	setVisible(w.close, prev.Close, s.Close)
 
 	setVisible(w.rows, prev.Shape == layout.Panel, s.Shape == layout.Panel)
@@ -403,6 +455,7 @@ func (w *widgets) show(prev, s layout.Scene) {
 	setVisible(w.detailScroll, pa.Detail != "", a.Detail != "")
 	if pa.Detail != a.Detail {
 		w.detail.SetText(layout.VisibleCommand(a.Detail))
+		w.fitDetail()
 	}
 	if pa.ID != a.ID {
 		w.rebuildAnswer(a.ID)
@@ -424,6 +477,43 @@ func (w *widgets) show(prev, s layout.Scene) {
 	}
 
 	setVisible(w.entry, prev.Entry, s.Entry)
+	setVisible(w.hints, prev.Entry, s.Entry)
+}
+
+// yoloIconSize is a little under the text it stands beside.
+const yoloIconSize = style.Space12
+
+// setLead shows the dot field or an icon in the same drawing area, sized for the one it shows,
+// so an icon sits on the rail the rows below start at.
+func (w *widgets) setLead(l layout.Lead) {
+	if l == w.lead {
+		return
+	}
+	w.lead = l
+	if l.Icon != "" {
+		w.field.SetContentWidth(style.IconSize)
+	} else {
+		w.field.SetContentWidth(int(dots.Width))
+	}
+	// Without a mark there is no text either: the marker stands alone, evenly inset.
+	w.leadBox.SetVisible(!l.None)
+	if l.None {
+		w.header.SetMarginEnd(style.RowInset)
+	} else {
+		w.header.SetMarginEnd(style.Space8)
+	}
+	w.field.QueueDraw()
+}
+
+// fitDetail lets the command's box show its vertical scrollbar only when the command is taller
+// than the box: like the reply's, the scrollbar would hold a short one open (setReplyScrolls).
+func (w *widgets) fitDetail() {
+	_, natural, _, _ := w.detail.Measure(gtk.OrientationVertical, -1)
+	policy := gtk.PolicyExternal
+	if natural > detailMax {
+		policy = gtk.PolicyAutomatic
+	}
+	w.detailScroll.SetPolicy(gtk.PolicyAutomatic, policy)
 }
 
 // rebuildAnswer gives each question its own Deny and Allow, bound to its ID. A press that
@@ -446,8 +536,19 @@ func (w *widgets) rebuildAnswer(id string) {
 	w.allow = button(copybook.Text(copybook.HUDAllow), true)
 	w.deny.ConnectClicked(func() { w.onAnswer(id, false) })
 	w.allow.ConnectClicked(func() { w.onAnswer(id, true) })
-	w.answer.Append(w.deny)
-	w.answer.Append(w.allow)
+	appendAnswer(w.answer, w.deny)
+	appendAnswer(w.answer, w.allow)
+	w.dimEarly(w.allow)
+}
+
+// dimEarly shows allow dimmed while the model still ignores an allow. It is only a look: the
+// button takes the press and the model decides, so Enter and the click behave alike.
+func (w *widgets) dimEarly(allow *gtk.Button) {
+	allow.AddCSSClass("fazai-early")
+	coreglib.TimeoutAdd(uint(hudmodel.AllowDelay.Milliseconds()), func() bool {
+		allow.RemoveCSSClass("fazai-early")
+		return false
+	})
 }
 
 func (w *widgets) setExpanded(expanded bool) {
@@ -463,8 +564,8 @@ func (w *widgets) setExpanded(expanded bool) {
 // hideAll puts every optional widget in the state the zero scene implies.
 func (w *widgets) hideAll() {
 	for _, c := range []interface{ SetVisible(bool) }{
-		w.label, w.words, w.yolo, w.count, w.close, w.rows, w.notice, w.takeover, w.errText,
-		w.paused, w.approval, w.risk, w.detailScroll, w.answer, w.replyBox, w.expand, w.entry,
+		w.label, w.words, w.yolo, w.yoloIcon, w.count, w.halt, w.close, w.rows, w.notice, w.takeover, w.errText,
+		w.paused, w.approval, w.risk, w.detailScroll, w.answer, w.replyBox, w.expand, w.entry, w.hints,
 	} {
 		c.SetVisible(false)
 	}

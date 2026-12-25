@@ -301,3 +301,24 @@ func TestAnswerableOnlyForTheLiveQuestionItWasBuiltFor(t *testing.T) {
 		t.Fatal("answerable with no question")
 	}
 }
+
+func TestBusyScenesStopAndRestingOnesClose(t *testing.T) {
+	for _, state := range []core.State{core.StateListening, core.StateTranscribing, core.StateThinking, core.StateActing, core.StateWaiting, core.StatePaused} {
+		if s := layout.Present(visible(state)); !s.Stop || s.Close {
+			t.Errorf("%s: stop %v close %v, want only stop", state, s.Stop, s.Close)
+		}
+	}
+	done := visible(core.StateDone)
+	done.AssistantMessage = "Done."
+	entry := visible(core.StateIdle)
+	entry.EntryOpen = true
+	for name, v := range map[string]hudmodel.View{"done": done, "entry": entry} {
+		if s := layout.Present(v); s.Stop || !s.Close {
+			t.Errorf("%s: stop %v close %v, want only close", name, s.Stop, s.Close)
+		}
+	}
+	idle := hudmodel.View{State: core.StateIdle, Yolo: true}
+	if s := layout.Present(idle); s.Stop || s.Close {
+		t.Errorf("the idle marker has a control: stop %v close %v", s.Stop, s.Close)
+	}
+}

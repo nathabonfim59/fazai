@@ -37,6 +37,9 @@ type Window struct {
 	surface *capture.Surface
 	pointer *pointergtk.Participant
 
+	version string
+	agent   func() string // names the saved agent; nil when the host doesn't
+
 	raise  bool        // the next map was asked for by the user: present and raise
 	last   monitorSize // the size at the last unmap; zero before the first map
 	tick   uint        // the tick callback that releases the fixed size, or 0
@@ -59,6 +62,8 @@ func New(app *gtk.Application, coord *capture.Coordinator, pages Factories) (*Wi
 	}
 	w.router = r
 	w.shell = newShell(w.navigate)
+	w.version, w.agent = pages.Version, pages.Agent
+	w.refreshAbout()
 
 	w.win = gtk.NewWindow()
 	w.win.SetApplication(app)
@@ -135,7 +140,19 @@ func (w *Window) Apply(ev core.Event) {
 	if w.closed {
 		return
 	}
+	if ev.Kind == core.EvSettings {
+		w.refreshAbout()
+	}
 	w.router.apply(ev)
+}
+
+// refreshAbout brings the sidebar's foot in line with the saved agent.
+func (w *Window) refreshAbout() {
+	agent := ""
+	if w.agent != nil {
+		agent = w.agent()
+	}
+	w.shell.setAbout(w.version, agent)
 }
 
 // Close destroys the window for good: the capture coordinator forgets it, every built page

@@ -2,9 +2,9 @@
 
 ## Asking
 
-**By voice.** Press your talk key (`Mod+Alt+Space` in the suggested bindings). The capsule appears with a red dot and shows your words as Hex hears them. Press the key again to send, or Esc to drop it. If nothing was heard, fazai says so and sends nothing.
+**By voice.** Press your talk key (`Mod+Alt+Space` in the suggested bindings). The capsule appears with red dots and shows your words as Hex hears them. Press the key again to send, or Esc to drop it. If nothing was heard, fazai says so and sends nothing.
 
-![The capsule while listening, showing the words heard so far](./images/listening.webp "Listening. The word in italics is still a guess.")
+![The capsule while listening, showing the words heard so far](./images/listening.webp "Listening. The gray words are still a guess.")
 
 **By typing.** Press your type key (`Mod+Alt+Return`) to open the capsule's text field, write the request and press Enter. From a terminal or a script, `fazai ctl ask "rename these screenshots by date"` does the same.
 
@@ -14,9 +14,9 @@
 
 ## The capsule
 
-The capsule sits at the top center of the screen you're working on (or the bottom, if you choose). It never takes keyboard focus unless you open the text field or it asks you something. The color of its dots tells you what is happening:
+The capsule sits at the top center of the screen you're working on (or the bottom, if you choose). It never takes keyboard focus unless you open the text field or it asks you something. The color of its dots, or of the icon that replaces them, tells you what is happening:
 
-| dot | state | what it means |
+| color | state | what it means |
 |---|---|---|
 | <span class="fz-dot-inline fz-state-listening"></span> red | listening | Hex is recording. Your words appear as you speak. |
 | <span class="fz-dot-inline fz-state-thinking"></span> blue | transcribing, thinking | The request is being written out, or Claude is reading the screen and planning. |
@@ -27,11 +27,11 @@ The capsule sits at the top center of the screen you're working on (or the botto
 
 <div class="fz-strip">
 
-![The capsule in blue, saying Thinking](./images/thinking.webp "Thinking")
+![The capsule with blue dots, saying Thinking](./images/thinking.webp "Thinking")
 
-![The capsule in violet, saying Looking at the screen, step 1](./images/acting.webp "Acting, with the step it is on")
+![The capsule with violet dots, saying Looking at the screen, step 1](./images/acting.webp "Acting, with the step it is on")
 
-![The capsule in green, saying Done, with a short answer](./images/done.webp "Done")
+![The capsule with a green check mark, saying Done, with a short answer](./images/done.webp "Done")
 
 ![The idle capsule with the words Yolo mode](./images/yolo.webp "Idle, while Yolo mode is on")
 
@@ -41,7 +41,7 @@ A moment before every click, a ring grows on screen where the click will land, s
 
 ## Approvals
 
-Some steps wait for you. The capsule turns amber, takes keyboard focus and shows exactly what will happen: the message to send, the file to delete, the command to run with its folder and time limit. Press Enter or **Allow** to let it happen, Esc or **Deny** to refuse. From a terminal: `fazai ctl approve` or `fazai ctl deny`.
+Some steps wait for you. The capsule shows an amber hand, takes keyboard focus and shows exactly what will happen: the message to send, the file to delete, the command to run with its folder and time limit. Press Enter or **Allow** to let it happen, Esc or **Deny** to refuse. From a terminal: `fazai ctl approve` or `fazai ctl deny`.
 
 ![An approval: Star this repository, the exact step, and the buttons Deny and Allow](./images/approval.webp "An approval in the demo, which runs with takeover detection off.")
 
@@ -57,7 +57,9 @@ Shell commands always ask, whatever the setting — unless you turn on [yolo](./
 
 ## Taking over
 
-Move the mouse or press a key on your real keyboard and fazai pauses at once, before its next step. The capsule turns gray. **Resume** continues, **Stop** ends the turn (or `fazai ctl resume` and `fazai ctl cancel`). Esc in the capsule cancels at any time.
+Move the mouse or press a key on your real keyboard and fazai pauses at once, before its next step. The capsule shows a gray pause sign. **Resume** continues, **Stop** ends the turn (or `fazai ctl resume` and `fazai ctl cancel`). Esc in the capsule cancels at any time.
+
+The cross in the corner stops the whole turn, also while fazai is asking you something. Once the turn is over, it closes the capsule.
 
 ## The window
 

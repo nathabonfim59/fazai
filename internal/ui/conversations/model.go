@@ -25,6 +25,8 @@ type Options struct {
 	Notify func()
 	// CurrentID is the active conversation's id (Status().Conversation.ID). A reset event changes it.
 	CurrentID string
+	// Previews also reads each listed conversation's last reply, one at a time, for Row.Preview.
+	Previews bool
 }
 
 // ListState is the history list's loading state.
@@ -56,7 +58,8 @@ type Row struct {
 	Turns    int
 	Current  bool // the active conversation (found by id, not by position)
 	Selected bool
-	Deleting bool // a delete is waiting for the controller's answer
+	Deleting bool   // a delete is waiting for the controller's answer
+	Preview  string // how it ended, on one line; "" until read, and without a reply
 }
 
 // Detail is the selected conversation. Messages is shared between views until it changes and must
@@ -137,6 +140,9 @@ type Model struct {
 	armed   string
 	pending string
 	deleted []deletedEntry
+
+	previews    map[string]preview // nil unless the host asked for them
+	previewBusy bool
 }
 
 // NewModel returns a model reading from src; blocking calls run on goroutines.
@@ -146,6 +152,9 @@ func NewModel(src Source, opts Options) *Model {
 
 func newModel(src Source, opts Options, spawn func(func())) *Model {
 	m := &Model{src: src, post: opts.Post, notify: opts.Notify, spawn: spawn, current: opts.CurrentID, parts: partRows | partDetail}
+	if opts.Previews {
+		m.previews = map[string]preview{}
+	}
 	m.sync()
 	return m
 }
@@ -325,6 +334,7 @@ func (m *Model) listDone(gen int, rows []core.ConversationInfo, err error) {
 		m.listDirt = true
 	} else {
 		m.applyList(rows, err)
+		m.startPreviews()
 	}
 	if m.listDirt && m.pending == "" {
 		m.startList()
@@ -454,6 +464,7 @@ func (m *Model) deleteDone(id, title string, err error) {
 			m.deleted = m.deleted[len(m.deleted)-maxDeleted:]
 		}
 	}
+	m.startPreviews()
 	m.startList() // restores a row that failed to delete, and drops one that was already gone
 }
 
@@ -493,6 +504,7 @@ func (m *Model) sync() bool {
 			rows[i] = Row{
 				ID: r.ID, Title: r.Title, Started: r.Started, Updated: r.Updated, Turns: r.Turns,
 				Current: r.ID == m.current, Selected: r.ID == m.selected, Deleting: r.ID == m.pending,
+				Preview: m.previews[r.ID].text,
 			}
 		}
 		v.Rows = rows

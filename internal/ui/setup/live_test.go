@@ -269,7 +269,7 @@ func testLiveAgent(t *testing.T) {
 	w.Settle()
 	c := w.Capture("setup-pending-dark")
 	requireMark(t, c, p, CheckClaude, style.Dark.Muted, style.Dark)
-	requireMark(t, c, p, CheckHex, style.Dark.Text, style.Dark)
+	requireMark(t, c, p, CheckHex, style.Dark.Bad, style.Dark)
 
 	// The fresh report covers the new agent: its failure lands verbatim under the new name.
 	fresh := core.Health{Claude: "codex isn't logged in. Run codex login.", Hex: seed.Hex}
@@ -289,7 +289,7 @@ func testLiveAgent(t *testing.T) {
 	w.Style(style.WindowCSS(true))
 	w.Settle()
 	c = w.Capture("setup-agent-light")
-	requireMark(t, c, p, CheckClaude, style.Light.Text, style.Light)
+	requireMark(t, c, p, CheckClaude, style.Light.Bad, style.Light)
 
 	// A recovery under the new agent is a plain working row.
 	recovered := core.Health{}
@@ -473,8 +473,13 @@ func testLiveUpdates(t *testing.T) {
 			if r.mark.kind != w.mark {
 				t.Errorf("%s: row %d mark %d, want %d", step, id, r.mark.kind, w.mark)
 			}
-			if muted := r.mark.area.HasCSSClass(style.ClassMuted); muted != (w.mark != markFailed) {
-				t.Errorf("%s: row %d mark muted=%v for mark %d", step, id, muted, w.mark)
+			for k, m := range marks {
+				if on := r.mark.area.HasCSSClass(m.class); on != (k == w.mark) {
+					t.Errorf("%s: row %d mark has class %s=%v for mark %d", step, id, m.class, on, w.mark)
+				}
+			}
+			if got := r.mark.area.Icon(); got != marks[w.mark].icon {
+				t.Errorf("%s: row %d shows the icon %q for mark %d", step, id, got, w.mark)
 			}
 			if r.link != nil && r.link.Visible() != w.link {
 				t.Errorf("%s: browser link visible=%v, want %v", step, r.link.Visible(), w.link)
@@ -839,10 +844,10 @@ const nearTol = 6
 func checkFailingPixels(t *testing.T, p *Page, c desktop.Capture, pal style.Palette) {
 	t.Helper()
 	requireNear(t, c, "the primary button fill", fill(t, c, p.recheck, p), pal.Text, true)
-	requireMark(t, c, p, CheckHex, pal.Text, pal)
-	requireMark(t, c, p, CheckClaude, pal.Muted, pal)
-	requireText(t, c, "the takeover fix", rect(t, c, p.rows[CheckTakeover].detail, p), pal.Base)
-	requireText(t, c, "the summary", rect(t, c, p.summary, p), pal.Panel)
+	requireMark(t, c, p, CheckHex, pal.Bad, pal)
+	requireMark(t, c, p, CheckClaude, pal.OK, pal)
+	requireText(t, c, "the takeover fix", rect(t, c, p.rows[CheckTakeover].detail, p), pal.Card)
+	requireText(t, c, "the summary", rect(t, c, p.summary, p), pal.Card)
 }
 
 // checkNarrowPixels: the narrow frame, scrolled to the optional row, which keeps its
@@ -850,22 +855,22 @@ func checkFailingPixels(t *testing.T, p *Page, c desktop.Capture, pal style.Pale
 func checkNarrowPixels(t *testing.T, p *Page, c desktop.Capture, pal style.Palette) {
 	t.Helper()
 	requireNear(t, c, "the primary button fill", fill(t, c, p.recheck, p), pal.Text, true)
-	requireMark(t, c, p, CheckInput, pal.Text, pal)
-	requireMark(t, c, p, CheckA11y, pal.Muted, pal)
-	requireText(t, c, "the optional reason", rect(t, c, p.rows[CheckA11y].detail, p), pal.Base)
+	requireMark(t, c, p, CheckInput, pal.Bad, pal)
+	requireMark(t, c, p, CheckA11y, pal.Warn, pal)
+	requireText(t, c, "the optional reason", rect(t, c, p.rows[CheckA11y].detail, p), pal.Card)
 }
 
 func checkHealthyPixels(t *testing.T, p *Page, c desktop.Capture, pal style.Palette) {
 	t.Helper()
 	for id := range p.rows {
-		requireMark(t, c, p, CheckID(id), pal.Muted, pal)
+		requireMark(t, c, p, CheckID(id), pal.OK, pal)
 	}
-	requireText(t, c, "the healthy summary", rect(t, c, p.summary, p), pal.Panel)
+	requireText(t, c, "the healthy summary", rect(t, c, p.summary, p), pal.Card)
 }
 
 func checkBindsPixels(t *testing.T, p *Page, c desktop.Capture, pal style.Palette) {
 	t.Helper()
-	requireText(t, c, "the bindings", rect(t, c, p.binds, p), pal.Base)
+	requireText(t, c, "the bindings", rect(t, c, p.binds, p), pal.Card)
 	requireText(t, c, "the copy feedback", rect(t, c, p.copied, p), pal.Panel)
 	requireNear(t, c, "the copy button fill", fill(t, c, p.copy, p), pal.Button, true)
 }
@@ -906,8 +911,8 @@ func requireMark(t *testing.T, c desktop.Capture, p *Page, id CheckID, col style
 		return
 	}
 	bg := average(c, br)
-	if !uitest.Near(rgba(nrgb(bg)), rgba(pal.Base), nearTol) {
-		t.Errorf("%s: row background sampled %v, want the card %v", what, bg, pal.Base)
+	if !uitest.Near(rgba(nrgb(bg)), rgba(pal.Card), nearTol) {
+		t.Errorf("%s: row background sampled %v, want the card %v", what, bg, pal.Card)
 	}
 	best := 1.0
 	for py := mr.Min.Y; py < mr.Max.Y; py++ {
@@ -920,9 +925,11 @@ func requireMark(t *testing.T, c desktop.Capture, p *Page, id CheckID, col style
 		t.Errorf("%s: best contrast %.2f against its row background %v, want %.1f", what, best, bg,
 			uitest.MinComponentContrast)
 	}
-	// A muted mark never reaches the text color, so the failing mark is the one that does.
-	if col == pal.Muted && hasNear(c, rect(t, c, p.rows[id].mark.area, p), pal.Text) {
-		t.Errorf("%s has pixels of the text color %v, want muted only", what, pal.Text)
+	// Each state keeps to its own color.
+	for _, other := range []style.RGB{pal.OK, pal.Warn, pal.Bad} {
+		if other != col && hasNear(c, rect(t, c, p.rows[id].mark.area, p), other) {
+			t.Errorf("%s has pixels of %v, want only %v", what, other, col)
+		}
 	}
 }
 

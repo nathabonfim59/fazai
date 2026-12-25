@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/uitest"
 )
 
@@ -109,14 +110,19 @@ func TestHUDCSSDefinesMatchTokens(t *testing.T) {
 	for _, sc := range StateColors {
 		for _, want := range []string{
 			"@define-color fazai_dot_" + string(sc.State) + " " + sc.Color.Dot.Hex(),
-			"@define-color fazai_text_" + string(sc.State) + " " + sc.Color.Text.Hex(),
 			".fazai-hud." + StateClass(sc.State) + " .fazai-status-dot",
-			".fazai-hud." + StateClass(sc.State) + " .fazai-state-label",
 		} {
 			if !strings.Contains(css, want) {
 				t.Errorf("stylesheet is missing %q", want)
 			}
 		}
+		// The state's name is never colored: the mark carries the state.
+		if bad := StateClass(sc.State) + " .fazai-state-label"; strings.Contains(css, bad) {
+			t.Errorf("stylesheet recolors the label with %q", bad)
+		}
+	}
+	if rule, ok := cssRule(css, ".fazai-hud .fazai-state-label"); !ok || !strings.Contains(rule, "color: @fazai_text;") {
+		t.Errorf("the state label is not the neutral text color: {%s}", rule)
 	}
 	// The status dot rule specifically: diameter StatusDot, radius StatusDot/2.
 	if !strings.Contains(css, "min-width: 8px;\n  min-height: 8px;\n  border-radius: 4px;") {
@@ -218,6 +224,30 @@ func TestHUDFocusRingContrast(t *testing.T) {
 		if r := uitest.ContrastRatio(nrgba(HUDFocus), nrgba(bg)); r < uitest.MinComponentContrast {
 			t.Errorf("focus %s vs %s %s: %.2f:1, want >= %.1f:1", HUDFocus.Hex(), name, bg.Hex(), r, uitest.MinComponentContrast)
 		}
+	}
+}
+
+// What the redesign put on the plate keeps its contrast: quiet words, the cross, the bolt, and
+// Allow's own label while it is dimmed.
+func TestHUDQuietColorsStayReadable(t *testing.T) {
+	waiting, _ := Accent(core.StateWaiting)
+	for _, c := range []struct {
+		what   string
+		fg, bg RGB
+		min    float64
+	}{
+		{"muted words on the plate", HUDMuted, HUDPlate, uitest.MinTextContrast},
+		{"key on its cap", HUDLabel, HUDButton, uitest.MinTextContrast},
+		{"dimmed allow", HUDPrimaryText, HUDPrimaryEarly, uitest.MinTextContrast},
+		{"dimmed allow against the plate", HUDPrimaryEarly, HUDPlate, uitest.MinComponentContrast},
+		{"yolo bolt", waiting.Dot, HUDPlate, uitest.MinComponentContrast},
+	} {
+		if r := uitest.ContrastRatio(nrgba(c.fg), nrgba(c.bg)); r < c.min {
+			t.Errorf("%s: %s on %s is %.2f:1, want >= %.1f:1", c.what, c.fg.Hex(), c.bg.Hex(), r, c.min)
+		}
+	}
+	if HUDPrimaryEarly == HUDPrimaryFill {
+		t.Error("a dimmed Allow looks like a live one")
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/ui/hud/dots"
 	"github.com/nathabonfim59/fazai/internal/ui/hud/layout"
+	"github.com/nathabonfim59/fazai/internal/ui/icon"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
@@ -148,9 +149,15 @@ func (h *HUD) syncRegion() {
 	h.locate(surface, r)
 }
 
-// draw paints the dot field from the read-only simulation output.
+// draw paints the header's mark: the state's icon, or the dot field from the read-only
+// simulation output, both in the state's color.
 func (h *HUD) draw(_ *gtk.DrawingArea, cr *cairo.Context, width, height int) {
 	gr, gg, gb := unit(h.tint.Color())
+	if i := h.w.lead.Icon; i != "" {
+		cr.SetSourceRGB(gr, gg, gb)
+		icon.Draw(cr, i, float64(width-style.IconSize)/2, float64(height-style.IconSize)/2, style.IconSize)
+		return
+	}
 	wr, wg, wb := unit(style.HUDLabel)
 	ox := (float64(width) - dots.Width) / 2
 	oy := (float64(height) - dots.Height) / 2

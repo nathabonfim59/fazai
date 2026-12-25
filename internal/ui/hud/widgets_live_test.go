@@ -47,6 +47,7 @@ func TestLiveWidgets(t *testing.T) {
 	l.checkFixedHeights()
 	l.checkOverflow()
 	l.checkCloseRail()
+	l.checkStop()
 	l.checkReplyCard()
 	l.checkOutputResize() // puts the output back as it was
 	l.checkReducedSwitch()
@@ -262,6 +263,39 @@ func (l *liveHUD) checkCloseRail() {
 	}
 	if d := right["entry"] - right["result"]; d < -0.5 || d > 0.5 {
 		l.t.Errorf("entry close right edge %.1f, result %.1f: want the same rail", right["entry"], right["result"])
+	}
+}
+
+// While a turn runs, the cross in the close button's place stops it, once per click, and stays
+// out of the keyboard's way: Tab from a new question must reach Deny first.
+func (l *liveHUD) checkStop() {
+	w := l.h.w
+	l.show(layout.Scene{Shape: layout.Panel, StateClass: "fazai-done", Label: "Done", Close: true, Reply: "Done.", ReplyFinal: true}, nil)
+	rest, ok := w.close.ComputeBounds(w.capsule)
+	if !ok || w.halt.Visible() {
+		l.t.Fatalf("result: close has bounds %v, stop is shown %v; want close alone", ok, w.halt.Visible())
+	}
+	restGap := float32(l.h.sizeW) - rest.X() - rest.Width()
+
+	spy := &imeSpy{}
+	idle := l.h.model
+	l.h.model = hudmodel.New(core.Status{State: core.StateThinking}, spy, nil)
+	defer func() { l.h.model = idle; l.h.Refresh() }()
+	l.h.Refresh()
+	l.settle(nil)
+	busy, ok := w.halt.ComputeBounds(w.capsule)
+	if !ok || !w.halt.Mapped() || w.close.Visible() {
+		l.t.Fatalf("busy: stop mapped %v, close shown %v; want stop alone", w.halt.Mapped(), w.close.Visible())
+	}
+	if d := float32(l.h.sizeW) - busy.X() - busy.Width() - restGap; d < -0.5 || d > 0.5 {
+		l.t.Errorf("busy: stop is %.1f px off the place close has at rest", d)
+	}
+	if w.halt.CanFocus() {
+		l.t.Error("stop takes keyboard focus")
+	}
+	w.halt.Emit("clicked")
+	if spy.cancels != 1 || len(spy.answers) != 0 || spy.resumes != 0 {
+		l.t.Errorf("one click on stop: %d cancels, answers %v, %d resumes; want one cancel", spy.cancels, spy.answers, spy.resumes)
 	}
 }
 

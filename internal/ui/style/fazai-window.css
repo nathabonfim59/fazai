@@ -9,15 +9,19 @@
  * content box, so each rule below subtracts its own padding and border):
  *   .fz-sidebar  owns its width (SidebarW). Page Go code sets inner margins.
  *   .fz-nav      owns its height (NavItemH) and its horizontal padding.
- *   .fz-header   owns its height (HeaderH) and the horizontal Gutter. The headline sits in it.
- *   .fz-panel    owns fill and radius only: no padding. Page Go code sets the Gutter margins
+ *   .fz-header   owns its height (HeaderH), the horizontal Gutter and the hairline under it,
+ *                drawn inside. The headline sits in it.
+ *   .fz-panel    owns fill, radius and a hairline drawn just inside it: no padding. Page Go
+ *                code sets the Gutter margins
  *                and the SectionGap between groups, so each page scrolls independently.
  *   .fz-row      owns min height (RowH; a title + description row reaches RowHDescribed from
  *                its content) and the RowInset horizontal padding. It only washes on hover
  *                and press as button.fz-row or .fz-row.fz-focus; a plain row is static.
  *   .fz-card     owns fill, border and radius only: no padding.
  *   buttons      28 high, entries 28 high (26 + 1px border each side), radius md.
- *   button.fz-segment  a button with Space8 side padding instead of Space12.
+ *   button.fz-segment  a button with Space8 side padding instead of Space12. In a .fz-segments
+ *                track, 28 high with its inset, the buttons are as high as what is left.
+ *   .fz-footer   owns its padding and the hairline over it.
  *   windowcontrols button  24 square (16 icon + 4 padding each side), 4 apart.
  * Selected and current: .fz-nav.fz-selected is the current page; .fz-row.fz-selected is the
  * selected list row. Both also paint on :active so selection lands on press, not release.
@@ -48,6 +52,7 @@
   border-radius: @fz_win_radius_lg;
   padding: 0;
   border: none;
+  box-shadow: inset 0 0 0 1px @fazai_window_hairline;
 }
 
 .fazai-window .fz-header {
@@ -55,6 +60,12 @@
   padding: 0 @fz_win_gutter;
   border: none;
   background-color: transparent;
+  box-shadow: inset 0 -1px @fazai_window_hairline;
+}
+
+.fazai-window .fz-footer {
+  padding: @fz_win_footer_pad_y @fz_win_footer_pad_x;
+  border-top: 1px solid @fazai_window_hairline;
 }
 
 .fazai-window scrolledwindow,
@@ -150,6 +161,26 @@
   color: @fazai_window_muted;
 }
 
+/* ---- Icons ---- */
+
+/* Icons draw in their foreground color. A status is told by its shape first; these colors
+ * only make it quicker to find. */
+.fazai-window .fz-icon {
+  color: @fazai_window_muted;
+}
+
+.fazai-window .fz-ok {
+  color: @fazai_window_ok;
+}
+
+.fazai-window .fz-warn {
+  color: @fazai_window_warn;
+}
+
+.fazai-window .fz-bad {
+  color: @fazai_window_bad;
+}
+
 /* Numbers that change in place: timers, counts. Combine with another type class. */
 .fazai-window .fz-tabular {
   font-feature-settings: "tnum" 1;
@@ -180,9 +211,13 @@
 }
 
 /* Hover and current share the fill (design.md: sidebar item selected); the current page is
- * told apart by the strong weight. */
+ * told apart by the strong weight and the accent on its icon. */
 .fazai-window .fz-nav.fz-selected {
   font-weight: @fz_label_weight;
+}
+
+.fazai-window .fz-nav.fz-selected .fz-icon {
+  color: @fazai_window_focus;
 }
 
 /* ---- Rows ---- */
@@ -252,7 +287,7 @@
 .fazai-window button {
   min-height: @fz_win_control_h;
   padding: 0 @fz_win_control_pad_x;
-  border: none;
+  border: 1px solid @fazai_window_button_edge;
   border-radius: @fz_win_radius_md;
   background-image: none;
   background-color: @fazai_window_button;
@@ -278,6 +313,7 @@
 
 /* The one primary action per page. */
 .fazai-window button.fz-primary {
+  border-color: @fazai_window_primary_fill;
   background-color: @fazai_window_primary_fill;
   color: @fazai_window_primary_text;
 }
@@ -294,6 +330,35 @@
   padding-right: @fz_win_segment_pad_x;
 }
 
+/* The track a choice's segments sit in. The chosen one is a raised chip with an outline a
+ * component's contrast from the track, so it never rests on a small shift of gray. */
+.fazai-window .fz-segments {
+  padding: @fz_win_segment_inset;
+  border-radius: @fz_win_radius_md;
+  background-color: @fazai_window_button;
+}
+
+.fazai-window .fz-segments button.fz-segment {
+  min-height: @fz_win_segment_h;
+  border-color: transparent;
+  border-radius: @fz_win_radius_sm;
+  background-color: transparent;
+  color: @fazai_window_muted;
+}
+
+.fazai-window .fz-segments button.fz-segment:hover,
+.fazai-window .fz-segments button.fz-segment:active {
+  background-color: @fazai_window_button_hover;
+  color: @fazai_window_text;
+}
+
+.fazai-window .fz-segments button.fz-segment.fz-selected,
+.fazai-window .fz-segments button.fz-segment.fz-selected:hover {
+  border-color: @fazai_window_chip_edge;
+  background-color: @fazai_window_panel;
+  color: @fazai_window_text;
+}
+
 /* ---- Window controls ---- */
 
 /* The window has no titlebar: its controls sit in the sidebar's brand row beside the name
@@ -308,6 +373,7 @@
 .fazai-window windowcontrols button {
   min-width: @fz_win_titlebutton_content;
   min-height: @fz_win_titlebutton_content;
+  border: none;
   padding: @fz_win_titlebutton_pad;
   border-radius: @fz_win_radius_md;
   background-color: transparent;
@@ -405,6 +471,11 @@
 
 .fazai-window switch:checked:hover {
   background-color: @fazai_window_switch_on_hover;
+}
+
+/* On, the track is the accent and the knob is white in both appearances. */
+.fazai-window switch:checked slider {
+  background-color: @fazai_window_knob_on;
 }
 
 .fazai-window switch:disabled {

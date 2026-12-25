@@ -19,10 +19,10 @@
   font-weight: @fz_label_weight;
 }
 
-/* Words that may still change read dimmer. */
+/* Words that may still change read dimmer, and keep their shape when they settle. */
 .fazai-hud .fazai-tentative {
   color: @fazai_muted;
-  font-style: italic;
+  font-size: @fz_label_size;
 }
 
 .fazai-hud .fazai-meta {
@@ -47,24 +47,20 @@
   border-radius: @fz_dot_radius;
 }
 
-/* One state class on the root recolors the dot (a component) and .fazai-state-label
- * (words on the plate). */
+/* The state's name reads like any other label: only the mark beside it carries the color. */
+.fazai-hud .fazai-state-label {
+  color: @fazai_text;
+}
+
+/* One state class on the root recolors the dot (a component). */
 .fazai-hud.fazai-listening .fazai-status-dot { background-color: @fazai_dot_listening; }
-.fazai-hud.fazai-listening .fazai-state-label { color: @fazai_text_listening; }
 .fazai-hud.fazai-transcribing .fazai-status-dot { background-color: @fazai_dot_transcribing; }
-.fazai-hud.fazai-transcribing .fazai-state-label { color: @fazai_text_transcribing; }
 .fazai-hud.fazai-thinking .fazai-status-dot { background-color: @fazai_dot_thinking; }
-.fazai-hud.fazai-thinking .fazai-state-label { color: @fazai_text_thinking; }
 .fazai-hud.fazai-acting .fazai-status-dot { background-color: @fazai_dot_acting; }
-.fazai-hud.fazai-acting .fazai-state-label { color: @fazai_text_acting; }
 .fazai-hud.fazai-waiting .fazai-status-dot { background-color: @fazai_dot_waiting; }
-.fazai-hud.fazai-waiting .fazai-state-label { color: @fazai_text_waiting; }
 .fazai-hud.fazai-paused .fazai-status-dot { background-color: @fazai_dot_paused; }
-.fazai-hud.fazai-paused .fazai-state-label { color: @fazai_text_paused; }
 .fazai-hud.fazai-done .fazai-status-dot { background-color: @fazai_dot_done; }
-.fazai-hud.fazai-done .fazai-state-label { color: @fazai_text_done; }
 .fazai-hud.fazai-error .fazai-status-dot { background-color: @fazai_dot_error; }
-.fazai-hud.fazai-error .fazai-state-label { color: @fazai_text_error; }
 
 .fazai-hud .fazai-approval-title {
   color: @fazai_text;
@@ -72,16 +68,22 @@
   font-weight: @fz_label_weight;
 }
 
+/* Why fazai asks, under what it asks about. */
 .fazai-hud .fazai-approval-risk {
-  color: @fazai_text_waiting;
-  font-size: @fz_meta_size;
+  color: @fazai_muted;
+  font-size: @fz_note_size;
 }
 
-/* The exact command or payload, on a raised fill. */
-.fazai-hud .fazai-approval-detail {
+/* The exact command or payload, in its own box. The box is the scroller, so its edge stays put
+ * while a long command scrolls inside it. */
+.fazai-hud .fazai-approval-box {
   background-color: @fazai_entry_fill;
+  border: 1px solid @fazai_hairline;
   border-radius: @fz_radius_button;
-  padding: @fz_pad_y @fz_pad_x;
+}
+
+.fazai-hud .fazai-approval-detail {
+  padding: @fz_pad_y;
   font-family: monospace;
   font-size: @fz_mono_size;
   color: @fazai_text;
@@ -93,6 +95,7 @@
   min-height: @fz_button_h;
   border-radius: @fz_radius_button;
   padding: 0 @fz_pad_x;
+  border: 1px solid @fazai_button_edge;
   background-image: none;
   background-color: @fazai_button;
   color: @fazai_text;
@@ -107,12 +110,51 @@
 
 /* The one primary action per screen (e.g. Allow). Deny stays secondary. */
 .fazai-hud button.fazai-primary {
+  border-color: transparent;
   background-color: @fazai_primary_fill;
   color: @fazai_primary_text;
 }
 
 .fazai-hud button.fazai-primary:hover {
   background-color: @fazai_primary_hover;
+}
+
+/* Allow while a new question still ignores it. */
+.fazai-hud button.fazai-primary.fazai-early,
+.fazai-hud button.fazai-primary.fazai-early:hover {
+  background-color: @fazai_primary_early;
+}
+
+/* The buttons that answer a question share a row and are easier to hit. */
+.fazai-hud button.fazai-answer {
+  min-height: @fz_answer_h;
+}
+
+/* Close and stop: only the cross until the pointer is there. */
+.fazai-hud button.fazai-close {
+  border: none;
+  background-color: transparent;
+  color: @fazai_muted;
+}
+
+.fazai-hud button.fazai-close:hover {
+  background-color: @fazai_selected;
+  color: @fazai_text;
+}
+
+/* The Yolo marker's bolt. The words beside it stay quiet. */
+.fazai-hud .fazai-yolo-icon {
+  color: @fazai_dot_waiting;
+}
+
+/* A key named in a hint. */
+.fazai-hud .fazai-key {
+  background-color: @fazai_button;
+  border: 1px solid @fazai_hairline;
+  border-radius: @fz_radius_key;
+  padding: 1px @fz_pad_key;
+  color: @fazai_text;
+  font-size: @fz_meta_size;
 }
 
 /* Focus ring on interactive children only. */
