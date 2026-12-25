@@ -279,8 +279,8 @@ func (s *state) close() {
 // drafts still equal the old snapshot's selection they both take the fresh selection; if
 // either was edited the draft selection stays together, so a model never pairs with the
 // wrong agent. Other fields whose draft still equals the old snapshot take the fresh value;
-// edited ones keep the draft. Fields the form does not edit (SpeakReplies) come from the
-// fresh snapshot.
+// edited ones keep the draft. The voice engine and its voices are one selection too. Fields the
+// form does not edit come from the fresh snapshot.
 func (f *Form) rebase(fresh core.Settings) {
 	old := f.base
 	if effectiveAgent(f.Agent) == effectiveAgent(old.Agent) && f.Model == old.Model {
@@ -315,6 +315,22 @@ func (f *Form) rebase(fresh core.Settings) {
 	}
 	if f.AllowHTML == old.AllowHTML {
 		f.AllowHTML = fresh.AllowHTML
+	}
+	if f.SpeakSteps == old.SpeakSteps {
+		f.SpeakSteps = fresh.SpeakSteps
+	}
+	if f.SpeakReplies == old.SpeakReplies {
+		f.SpeakReplies = fresh.SpeakReplies
+	}
+	if f.SpeakEngine == old.SpeakEngine && f.SpeakVoiceEN == old.SpeakVoiceEN && f.SpeakVoicePT == old.SpeakVoicePT {
+		f.SpeakEngine = fresh.SpeakEngine
+		f.SpeakVoiceEN, f.SpeakVoicePT = fresh.SpeakVoiceEN, fresh.SpeakVoicePT
+	}
+	if f.SpeakSpeed == old.SpeakSpeed {
+		f.SpeakSpeed = fresh.SpeakSpeed
+	}
+	if f.SpeakVolume == old.SpeakVolume {
+		f.SpeakVolume = fresh.SpeakVolume
 	}
 	f.base = fresh
 }

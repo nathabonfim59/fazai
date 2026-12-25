@@ -171,7 +171,7 @@ var macKinds = map[ctlKind]cocoa.ControlKind{
 func mutedText(id ctlID) bool {
 	switch id {
 	case ctlApplied, ctlAgentHint, ctlEffortHint, ctlApprovalsHint, ctlTakeoverHint, ctlLanguageHint, ctlFollowUpHint,
-		ctlOverlayHint, ctlEdgeHint, ctlSetupIntro, ctlPermissionHint:
+		ctlSpeakStepsHint, ctlSpeakRepliesHint, ctlSpeakEngineHint, ctlOverlayHint, ctlEdgeHint, ctlSetupIntro, ctlPermissionHint:
 		return true
 	}
 	return false

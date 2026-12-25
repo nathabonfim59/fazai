@@ -11,6 +11,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 	"github.com/nathabonfim59/fazai/internal/ui/icon"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
+	"github.com/nathabonfim59/fazai/internal/ui/voice"
 )
 
 // hintChars bounds the natural width of wrapped descriptions so a row never asks for more
@@ -53,6 +54,7 @@ type Page struct {
 	takeover, overlay, html               *gtk.Switch
 	htmlMissing                           *gtk.Label
 	htmlStatus                            func() string // nil leaves the switch out
+	speak                                 *speakGroup   // nil without a voice host
 	picker                                *modelPicker
 	approvalWarning                       *gtk.Label
 	approvalWarningShown                  bool // cached by refresh: the draft is Yolo
@@ -66,13 +68,17 @@ type Page struct {
 // New builds the page on the GTK thread without reading or writing anything; Open hydrates
 // it. applied runs once per successful save with exactly the saved settings (the HUD edge and
 // overlay follow it); openSetup navigates to the Setup page. post is the window's main-loop
-// dispatch; only the look for WebKitGTK needs it, because every Controller call answers from
-// memory.
+// dispatch; only the look for WebKitGTK and the voices need it, because every Controller call
+// answers from memory.
 //
 // htmlStatus says why plugins' own pages can't be shown here, "" when they can; it may look at
-// the disk. Without it the page has no switch for them.
-func New(ctl core.Controller, post func(func()) bool, applied func(core.Settings), openSetup func(), htmlStatus func() string) *Page {
+// the disk. Without it the page has no switch for them. voices is what reads aloud; nil leaves the
+// Voice group out.
+func New(ctl core.Controller, post func(func()) bool, applied func(core.Settings), openSetup func(), htmlStatus func() string, voices voice.Host) *Page {
 	p := &Page{st: state{ctl: ctl, applied: applied}, post: post, openSetup: openSetup, htmlStatus: htmlStatus}
+	if voices != nil {
+		p.speak = newSpeakGroup(p, voices)
+	}
 	p.build()
 	p.render()
 	return p
@@ -123,6 +129,9 @@ func (p *Page) Apply(ev core.Event) {
 func (p *Page) Close() {
 	p.st.close()
 	p.openSetup = nil
+	if p.speak != nil {
+		p.speak.panel.Close()
+	}
 	p.root.SetSensitive(false)
 }
 
@@ -144,6 +153,9 @@ func (p *Page) build() {
 	p.content.Append(p.buildAgent())
 	p.content.Append(p.buildApprovals())
 	p.content.Append(p.buildDictation())
+	if p.speak != nil {
+		p.content.Append(p.speak.box)
+	}
 	p.content.Append(p.buildScreen())
 	p.content.Append(p.buildSetup())
 
@@ -531,6 +543,9 @@ func (p *Page) load() {
 	if p.html != nil {
 		p.html.SetActive(f.AllowHTML)
 	}
+	if p.speak != nil {
+		p.speak.load(f)
+	}
 }
 
 func setText(e *gtk.Entry, v string) {
@@ -559,6 +574,9 @@ func (p *Page) render() {
 		describe(p.setup, copybook.Text(copybook.SettingsSetupLink), hint)
 	}
 	p.renderAgent()
+	if p.speak != nil {
+		p.speak.render()
+	}
 }
 
 // renderStrips applies the failure line, the notice text and the one rule for strip
@@ -585,6 +603,9 @@ func (p *Page) refresh() {
 	}
 	p.approvalWarningShown = p.st.form != nil && p.st.form.Approvals == core.ApproveYolo
 	p.effortShown = p.st.effortVisible()
+	if p.speak != nil {
+		p.speak.refresh()
+	}
 	if !p.effortShown {
 		for _, b := range p.effort.buttons {
 			if b.IsFocus() && len(p.agent.buttons) > 0 {

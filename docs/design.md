@@ -186,6 +186,21 @@ Open it with `fazai ctl show window`.
   pages of their own. When WebKitGTK 6 or its sandbox can't be used, the row says why; the check
   runs off the main thread each time the page opens. Only Linux has the switch, and the other
   systems keep the saved value. Turning it off closes open pages.
+- **Voice.** Two switches, both off by default: "Say what fazai is doing" and "Read the start of the
+  answer". The first one's description is the privacy promise, so it is always in sight: names of
+  buttons and windows are said, typed text and commands never are, and all of it stays on this
+  computer. The other rows show only while a switch is on. "Voice engine" says what the local model
+  and the system voice bring before either is chosen. Neither is pressed until the user chooses,
+  and the page never changes it, also when it fails: the reason shows beside it, with "Look again"
+  and, for the local model, "Use the system voice". The local model's row shows size, source and
+  licence, then Download with a progress bar and Cancel, then Test and "Remove the model". Nothing
+  is fetched before Download is pressed. The system voice has a list each for English and Portuguese,
+  "Default voice" first, four rows high at most, and says how many voices it leaves out because they
+  may not work offline. Switching engines clears the chosen voices, since they belong to an engine.
+  Test uses the draft and becomes Stop while it is heard. Downloading, removing and testing act at
+  once; the rest waits for Save. The engine is asked off the main thread, and never while both
+  switches are off. The Windows and macOS windows have the switches, engine, speed and volume, but no
+  download, voice lists or Test.
 - **Approvals.** The choices are "Important steps", "Every change", "Commands only" and "Yolo".
   Commands only still asks before shell commands. Yolo asks for nothing and warns that even
   shell commands run without asking. "Require takeover detection" means fazai acts only while
@@ -202,12 +217,12 @@ Open it with `fazai ctl show window`.
   plugins have no Remove. A plugin that is on but failed shows its error. With none installed the
   page shows `fazai plugin install file.zip`. Every call to the plugin host runs off the main
   thread, and text from a plugin has its hidden characters made visible.
-- **Setup.** A card on top says whether anything needs fixing. Then seven checks in fixed order,
+- **Setup.** A card on top says whether anything needs fixing. Then eight checks in fixed order,
   each with a mark: a circled check, a circled exclamation, a triangle for an optional check that
   fails, or a small ring while unchecked. The first six match `fazai doctor`. They are the saved
   agent, Hex, takeover detection, virtual input, screen capture and accessibility. Browser
-  extension follows. Accessibility and browser extension are optional and never count in the
-  problem summary. The first row uses the saved agent's name. When the saved agent changes, that
+  extension and speaking aloud follow. These two and accessibility are optional and never count in
+  the problem summary. Speaking aloud passes while it is off. The first row uses the saved agent's name. When the saved agent changes, that
   row is unchecked until the next report. The page shows the backend's text as written, and Check
   again asks the controller to run them again. It never probes or runs anything itself. Detail
   text is selectable and keyboard-focusable while shown. If hiding a detail or the browser link

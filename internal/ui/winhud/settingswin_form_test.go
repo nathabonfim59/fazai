@@ -245,3 +245,36 @@ func TestSettingsScrollAndReveal(t *testing.T) {
 		t.Error("reveal does not bring the control into view")
 	}
 }
+
+func TestSettingsVoiceRowsFollowTheSwitches(t *testing.T) {
+	c, m, _ := newForm(t)
+	rest := []ctlID{ctlSpeakEngineLabel, ctlSpeakEngineHint, ctlSpeakEngine0, ctlSpeakEngine2, ctlSpeakNotChosen, ctlSpeedLabel, ctlSpeed0, ctlVolumeLabel, ctlVolume3}
+	st := settingsStates(m.View())
+	if st[ctlSpeakSteps].checked || st[ctlSpeakReplies].checked {
+		t.Fatal("reading aloud is on by default")
+	}
+	for _, id := range rest {
+		if !st[id].hidden {
+			t.Errorf("control %d shows while nothing is read aloud", id)
+		}
+	}
+	settingsClick(m, ctlSpeakReplies, true)
+	st = settingsStates(m.View())
+	for _, id := range rest {
+		if st[id].hidden {
+			t.Errorf("control %d is hidden", id)
+		}
+	}
+	if !st[ctlSpeakEngine0].checked || !st[ctlSpeed1].checked || !st[ctlVolume2].checked {
+		t.Error("an engine is chosen by itself, or the defaults aren't shown")
+	}
+	settingsClick(m, ctlSpeakEngine2, true)
+	settingsClick(m, ctlVolume0, true)
+	if st = settingsStates(m.View()); !st[ctlSpeakNotChosen].hidden {
+		t.Error("still asks for an engine")
+	}
+	settingsClick(m, ctlSave, false)
+	if got := c.Settings(); !got.SpeakReplies || got.SpeakSteps || got.SpeakEngine != core.SpeakSystem || got.SpeakVolume != 40 || got.SpeakSpeed != 0 {
+		t.Errorf("saved %+v", got)
+	}
+}

@@ -71,6 +71,60 @@ const (
 	SettingsFollowUp            Key = "Follow-up window"
 	SettingsFollowUpHint        Key = "Requests within this time continue the same conversation, like 3m or 90s."
 
+	// Voice group. The first hint is the promise about privacy, so it is always in sight.
+	SettingsGroupVoice       Key = "Voice"
+	SettingsSpeakSteps       Key = "Say what fazai is doing"
+	SettingsSpeakStepsHint   Key = "Reads the capsule's steps aloud, with the names of buttons and windows. Text it types and commands are never read. All of it stays on this computer."
+	SettingsSpeakReplies     Key = "Read the start of the answer"
+	SettingsSpeakRepliesHint Key = "The first sentence only. The whole answer is on the screen."
+	SettingsSpeakEngine      Key = "Voice engine"
+	SettingsSpeakEngineHint  Key = "fazai never changes this by itself."
+	SettingsSpeakLocal       Key = "Local model"
+	SettingsSpeakSystem      Key = "System voice"
+	SettingsSpeakSystemMeans Key = "System voice: the voices this computer already has, in English and Portuguese."
+	SettingsSpeakNotChosen   Key = "Choose one. fazai stays silent until then."
+	SettingsSpeakNone        Key = "Not chosen"
+	SettingsSpeakLooking     Key = "Looking for voices…"
+	SettingsSpeakUseSystem   Key = "Use the system voice"
+	SettingsSpeakLookAgain   Key = "Look again"
+	SettingsSpeakInstall     Key = "The system voice needs speech-dispatcher and a voice such as espeak-ng or RHVoice. Install them with your package manager, then look again."
+	SettingsSpeakReady       Key = "On this computer. English only: answers in Portuguese aren't read."
+	SettingsSpeakRemoving    Key = "Removing the model…"
+	SettingsSpeakCancelling  Key = "Cancelling…"
+	SettingsSpeakDownload    Key = "Download"
+	SettingsSpeakCancel      Key = "Cancel"
+	SettingsSpeakRemove      Key = "Remove the model"
+	SettingsSpeakProgress    Key = "Download progress"
+	SettingsVoiceEnglish     Key = "English voice"
+	SettingsVoiceEnglishHint Key = "Reads the steps, and answers in English."
+	SettingsVoicePortuguese  Key = "Portuguese voice"
+	SettingsVoicePortHint    Key = "Reads answers in Portuguese."
+	SettingsVoiceDefault     Key = "Default voice"
+	SettingsVoiceNoEnglish   Key = "No English voice was found, so the steps aren't read. espeak-ng and RHVoice have English voices."
+	SettingsVoiceNoPort      Key = "No Portuguese voice was found, so answers in Portuguese aren't read. espeak-ng and RHVoice have Portuguese voices."
+	SettingsVoiceGone        Key = "The chosen voice isn't on this computer any more. Choose another."
+	SettingsVoiceTest        Key = "Test"
+	SettingsVoiceStop        Key = "Stop"
+	SettingsSpeed            Key = "Speed"
+	SettingsSpeedHint        Key = "How fast it reads."
+	SettingsSpeedSlow        Key = "Slow"
+	SettingsSpeedNormal      Key = "Normal"
+	SettingsSpeedFast        Key = "Fast"
+	SettingsSpeedFaster      Key = "Faster"
+	SettingsVolume           Key = "Volume"
+	SettingsVolumeHint       Key = "Beside the system's own volume."
+	SettingsVolume40         Key = "40%"
+	SettingsVolume60         Key = "60%"
+	SettingsVolume80         Key = "80%"
+	SettingsVolume100        Key = "100%"
+
+	// What a test says, in the language it tests.
+	SettingsTestEnglish    Key = "This is how fazai reads its steps to you."
+	SettingsTestPortuguese Key = "É assim que o fazai lê as respostas para você."
+
+	// The Windows and macOS windows have no download button and no voice list.
+	SettingsSpeakNativeHint Key = "Local model: English only, downloaded with “fazai voice download”. System voice (suggested): the voices this computer already has. fazai never changes this by itself."
+
 	// Screen group.
 	SettingsGroupScreen Key = "Screen"
 	SettingsOverlay     Key = "Show markers and annotations"
@@ -164,3 +218,44 @@ func SettingsAbout(title, hint Key) string {
 
 // SettingsHTMLMissing says what keeps custom HTML screens from working here.
 func SettingsHTMLMissing(why string) string { return why + "." }
+
+// megabytes is a download's size as people read it.
+func megabytes(bytes int64) int64 { return (bytes + 500_000) / 1_000_000 }
+
+// SettingsSpeakLocalMeans says what choosing the local model brings, before it is chosen. It is
+// the suggested engine on Linux, where most computers have no voice of their own.
+func SettingsSpeakLocalMeans(size int64, source string) string {
+	return fmt.Sprintf("Local model (suggested): English only, %d MB, downloaded once from %s.", megabytes(size), source)
+}
+
+// SettingsSpeakOffer is what the user agrees to with Download.
+func SettingsSpeakOffer(size int64, source, licence string) string {
+	return fmt.Sprintf("%d MB from %s. English only. %s licence.", megabytes(size), source, licence)
+}
+
+// SettingsSpeakReadyWith adds the licence to a model that is on this computer.
+func SettingsSpeakReadyWith(licence string) string {
+	return Text(SettingsSpeakReady) + " " + licence + " licence."
+}
+
+// SettingsSpeakDone is how far a download is.
+func SettingsSpeakDone(done, total int64) string {
+	return fmt.Sprintf("%d of %d MB", megabytes(done), megabytes(total))
+}
+
+// SettingsSpeakProblem says why the chosen engine is silent; why is the engine's own text.
+func SettingsSpeakProblem(why string) string { return "It can't speak: " + why + "." }
+
+// SettingsSpeakModelFailed says why a download or a removal didn't work.
+func SettingsSpeakModelFailed(why string) string { return "That didn't work: " + why + "." }
+
+// SettingsVoiceTestFailed says why a test wasn't heard.
+func SettingsVoiceTestFailed(why string) string { return "The test didn't work: " + why + "." }
+
+// SettingsVoicesHidden counts the voices left out of the lists.
+func SettingsVoicesHidden(n int) string {
+	if n == 1 {
+		return "1 voice isn't listed because fazai can't tell that it works offline."
+	}
+	return fmt.Sprintf("%d voices aren't listed because fazai can't tell that they work offline.", n)
+}

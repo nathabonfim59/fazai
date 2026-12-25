@@ -73,7 +73,7 @@ func TestLiveSettings(t *testing.T) {
 	ctl := newPickerCtl(t, base)
 	var log appliedLog
 	setups := 0
-	p := New(ctl, w.Post, log.fn, func() { setups++ }, nil)
+	p := New(ctl, w.Post, log.fn, func() { setups++ }, nil, nil)
 	t.Cleanup(p.Close)
 	p.Open()
 	if len(ctl.requests) != 1 || ctl.requests[0] != core.AgentClaude {
@@ -521,7 +521,7 @@ func TestLiveSettingsPicker(t *testing.T) {
 	base.Effort = "high"
 	ctl := newPickerCtl(t, base)
 	ctl.health = core.Health{Claude: "Claude Code isn't logged in"}
-	p := New(ctl, w.Post, nil, nil, nil)
+	p := New(ctl, w.Post, nil, nil, nil, nil)
 	t.Cleanup(p.Close)
 	p.Open()
 

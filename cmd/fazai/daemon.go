@@ -106,6 +106,7 @@ func runDaemon(args []string) (retErr error) {
 		}
 	}()
 	showPlugins(ui, c)
+	showVoice(ui, c)
 	return ui.Run(ctx, c.Controller())
 }
 

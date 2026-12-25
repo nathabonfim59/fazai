@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"sync"
 	"sync/atomic"
 
 	"github.com/nathabonfim59/fazai/internal/core"
@@ -44,12 +45,18 @@ func newSpeaker(engines speechEngines, ctl *atomic.Pointer[orchestrator.Controll
 
 // quietVoice makes every dictation wait until fazai is silent, so Hex never hears its voice. The
 // controller calls a VoiceStarter on a worker and without its lock, so nothing else waits.
-func quietVoice(s *speech.Speaker, start orchestrator.VoiceStarter) orchestrator.VoiceStarter {
+func quietVoice(s *speech.Speaker, h *voiceHost, start orchestrator.VoiceStarter) orchestrator.VoiceStarter {
 	if s == nil || start == nil {
 		return start
 	}
 	return func(ctx context.Context, language string) (orchestrator.Dictation, error) {
+		// Both at once: each may take most of what the user can wait.
+		var wg sync.WaitGroup
+		if h != nil {
+			wg.Go(func() { h.quiet(ctx) })
+		}
 		s.Quiet(ctx)
+		wg.Wait()
 		if err := ctx.Err(); err != nil {
 			return nil, err // cancelled while waiting, maybe before it was silent
 		}

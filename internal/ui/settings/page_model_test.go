@@ -57,7 +57,7 @@ func (c *stubCtl) Status() core.Status {
 func (c *stubCtl) Recheck() { c.rechecks++ }
 
 // seeded is a fully populated snapshot that differs from the defaults in every field the
-// form edits, with the reserved SpeakReplies set.
+// form edits, except the voice's.
 func seeded() core.Settings {
 	return core.Settings{
 		Model:          "claude-opus-4-7",
@@ -457,6 +457,12 @@ func TestSettingsCopy(t *testing.T) {
 		copybook.SettingsTheme, copybook.SettingsThemeHint, copybook.SettingsThemeSystem,
 		copybook.SettingsThemeLight, copybook.SettingsThemeDark,
 		copybook.SettingsSetupLink, copybook.SettingsSetupLinkHint, copybook.SettingsDismiss,
+		copybook.SettingsGroupVoice, copybook.SettingsSpeakSteps, copybook.SettingsSpeakStepsHint,
+		copybook.SettingsSpeakReplies, copybook.SettingsSpeakRepliesHint, copybook.SettingsSpeakEngine,
+		copybook.SettingsSpeakEngineHint, copybook.SettingsSpeakSystemMeans, copybook.SettingsSpeakNotChosen,
+		copybook.SettingsSpeakNone, copybook.SettingsSpeakInstall, copybook.SettingsSpeakReady,
+		copybook.SettingsSpeakNativeHint, copybook.SettingsVoiceNoEnglish, copybook.SettingsVoiceNoPort,
+		copybook.SettingsVoiceGone, copybook.SettingsTestEnglish, copybook.SettingsTestPortuguese,
 	}
 	for _, k := range keys {
 		s := copybook.Text(k)

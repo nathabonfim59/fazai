@@ -224,7 +224,7 @@ func TestLiveInteraction(t *testing.T) {
 	win, err := window.New(app, coord, window.Factories{
 		Conversations: func() window.Page { x.conv = conversations.New(ctl, x.post); return x.conv },
 		Settings: func() window.Page {
-			x.set = settings.New(ctl, x.post, func(core.Settings) {}, func() { x.win.OpenSetup() }, nil)
+			x.set = settings.New(ctl, x.post, func(core.Settings) {}, func() { x.win.OpenSetup() }, nil, nil)
 			return x.set
 		},
 		Setup: func() window.Page { x.stp = setup.New(ctl, x.post); return x.stp },

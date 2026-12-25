@@ -125,14 +125,14 @@ func TestSpeaksAgainAfterHexFailed(t *testing.T) {
 func TestQuietVoiceSkipsCancelledDictation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	start := quietVoice(speech.New(speech.Options{}), func(context.Context, string) (orchestrator.Dictation, error) {
+	start := quietVoice(speech.New(speech.Options{}), nil, func(context.Context, string) (orchestrator.Dictation, error) {
 		t.Error("Hex was started for a cancelled dictation")
 		return nil, nil
 	})
 	if _, err := start(ctx, ""); !errors.Is(err, context.Canceled) {
 		t.Errorf("err = %v", err)
 	}
-	if quietVoice(nil, nil) != nil {
+	if quietVoice(nil, nil, nil) != nil {
 		t.Error("a missing VoiceStarter was hidden from the controller")
 	}
 }

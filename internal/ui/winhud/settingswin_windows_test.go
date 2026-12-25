@@ -172,7 +172,7 @@ func TestSettingsWindowIsBuiltHiddenWithStandardControls(t *testing.T) {
 				break
 			}
 		}
-		want := []ctlID{ctlAgent0, ctlSearch, ctlModels, ctlEffort0, ctlApprove0, ctlTakeover, ctlLanguage, ctlFollowUp, ctlOverlay, ctlEdge0}
+		want := []ctlID{ctlAgent0, ctlSearch, ctlModels, ctlEffort0, ctlApprove0, ctlTakeover, ctlLanguage, ctlFollowUp, ctlSpeakSteps, ctlSpeakReplies, ctlOverlay, ctlEdge0}
 		if !slices.Equal(order, want) {
 			t.Errorf("tab order %v, want %v", order, want)
 		}

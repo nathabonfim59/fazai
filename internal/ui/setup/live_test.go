@@ -49,6 +49,7 @@ var liveFailing = core.Health{
 	Input:   "compositor has no virtual input (<b>zwlr_virtual_pointer_v1</b> & zwp_virtual_keyboard_v1)",
 	A11y:    "accessibility bus unavailable. Install at-spi2-core so fazai can read widget names.",
 	Browser: "the fazai browser extension isn't connected. Install it in your browser, then check again.",
+	Speech:  "The voice model isn't downloaded",
 }
 
 // TestLiveSetup is the page's live suite: the harness's anchored regex matches the parent,
@@ -644,7 +645,7 @@ func testLiveUpdates(t *testing.T) {
 func checkStructure(t *testing.T, p *Page) {
 	t.Helper()
 	titles := []copybook.Key{copybook.SetupCheckClaude, copybook.SetupCheckHex, copybook.SetupCheckTakeover,
-		copybook.SetupCheckInput, copybook.SetupCheckCapture, copybook.SetupCheckA11y, copybook.SetupCheckBrowser}
+		copybook.SetupCheckInput, copybook.SetupCheckCapture, copybook.SetupCheckA11y, copybook.SetupCheckBrowser, copybook.SetupCheckSpeech}
 	var markX, lastY float64
 	for i, r := range p.rows {
 		if got := r.title.Text(); got != copybook.Text(titles[i]) {
@@ -722,6 +723,7 @@ func checkFailing(t *testing.T, p *Page) {
 		CheckCapture:  {"", markOK},
 		CheckA11y:     {liveFailing.A11y, markOptional},
 		CheckBrowser:  {liveFailing.Browser, markOptional},
+		CheckSpeech:   {liveFailing.Speech, markOptional},
 	}
 	for id, wr := range want {
 		r := p.rows[id]
@@ -734,7 +736,7 @@ func checkFailing(t *testing.T, p *Page) {
 		if wr.detail != "" && (!r.detail.Wrap() || !r.detail.Selectable()) {
 			t.Errorf("row %d detail wrap=%v selectable=%v, want both", id, r.detail.Wrap(), r.detail.Selectable())
 		}
-		if r.tag.Visible() != (id == CheckA11y || id == CheckBrowser) {
+		if r.tag.Visible() != (id == CheckA11y || id == CheckBrowser || id == CheckSpeech) {
 			t.Errorf("row %d optional tag visible=%v", id, r.tag.Visible())
 		}
 	}

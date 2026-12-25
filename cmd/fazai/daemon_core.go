@@ -260,11 +260,12 @@ func buildCore(ctx context.Context, d coreDeps) (_ *daemonCore, err error) {
 		turnStarted = r.Rearm
 	}
 	speaker := newSpeaker(d.Speech, &ctlRef)
+	voices := newVoiceHost(d.Speech, &ctlRef)
 	life, cancel := context.WithCancel(ctx)
 	ctl, err := orchestrator.New(life, orchestrator.Dependencies{
 		NewAgent:      d.NewAgent,
 		Agent:         d.Agent,
-		StartVoice:    quietVoice(speaker, d.Voice),
+		StartVoice:    quietVoice(speaker, voices, d.Voice),
 		Tools:         reg,
 		Input:         d.Input,
 		Overlay:       overlay,
@@ -290,7 +291,7 @@ func buildCore(ctx context.Context, d coreDeps) (_ *daemonCore, err error) {
 		speaker.Start(ctl.Subscribe())
 	}
 	c := &daemonCore{
-		ctl: ctl, watcher: d.Watcher, life: life, cancel: cancel, screen: screenCloser, a11y: closer, browser: bridge, plugins: host, speaker: speaker,
+		ctl: ctl, watcher: d.Watcher, life: life, cancel: cancel, screen: screenCloser, a11y: closer, browser: bridge, plugins: host, speaker: speaker, voices: voices,
 		retry: d.WatcherRetry, faultEvery: d.FaultEvery, closeTimeout: d.CloseTimeout,
 	}
 	if c.retry <= 0 {
@@ -312,6 +313,7 @@ type daemonCore struct {
 	browser *browser.Bridge
 	plugins *plugin.Manager // nil without plugins
 	speaker *speech.Speaker // nil without speech
+	voices  *voiceHost      // nil without speech
 
 	life   context.Context // ends at Close or when the daemon's context ends
 	cancel context.CancelFunc

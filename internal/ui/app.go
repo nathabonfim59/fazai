@@ -25,6 +25,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/ui/layershell"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 	"github.com/nathabonfim59/fazai/internal/ui/tray"
+	"github.com/nathabonfim59/fazai/internal/ui/voice"
 )
 
 const appID = "io.github.nathabonfim59.fazai"
@@ -71,6 +72,8 @@ type App struct {
 
 	version string       // shown in the main window; empty when the host didn't say
 	plugins core.Plugins // what the Plugins page shows; nil leaves the page out
+
+	voices voice.Host // what the Settings page's Voice group shows; nil leaves the group out
 
 	runMu   sync.Mutex
 	running bool
@@ -126,6 +129,13 @@ func WithPlugins(p core.Plugins) Option { return func(a *App) { a.SetPlugins(p) 
 
 // SetPlugins is WithPlugins for a host that has its plugins only later. Call it before Run.
 func (a *App) SetPlugins(p core.Plugins) { a.plugins = p }
+
+// WithVoice adds the Voice group to the Settings page, working through h. A nil h leaves the group
+// out. Nothing is asked of h before the user turns on reading aloud, except its Model.
+func WithVoice(h voice.Host) Option { return func(a *App) { a.SetVoice(h) } }
+
+// SetVoice is WithVoice for a host that has its voices only later. Call it before Run.
+func (a *App) SetVoice(h voice.Host) { a.voices = h }
 
 func newApp(schedule mainLoopSchedule, displaySync capture.Sync, runLoop mainLoopRunner) *App {
 	d := newDispatcher(schedule)

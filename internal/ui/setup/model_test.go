@@ -12,7 +12,7 @@ import (
 
 // wantRows pins each check to its title key and optionality, in the fixed row order: the
 // six shared with `fazai doctor` — agent, Hex, takeover, virtual input, screen capture,
-// accessibility — then the browser extension. The agent row's title is the shared name
+// accessibility — then the browser extension and speaking aloud. The agent row's title is the shared name
 // mapping's, which reuses the doctor's key for Claude.
 var wantRows = []struct {
 	id       setup.CheckID
@@ -27,6 +27,7 @@ var wantRows = []struct {
 	{setup.CheckCapture, copybook.SetupCheckCapture, false, func(h *core.Health, s string) { h.Capture = s }},
 	{setup.CheckA11y, copybook.SetupCheckA11y, true, func(h *core.Health, s string) { h.A11y = s }},
 	{setup.CheckBrowser, copybook.SetupCheckBrowser, true, func(h *core.Health, s string) { h.Browser = s }},
+	{setup.CheckSpeech, copybook.SetupCheckSpeech, true, func(h *core.Health, s string) { h.Speech = s }},
 }
 
 func TestHealthy(t *testing.T) {
@@ -483,6 +484,7 @@ var englishSetup = map[copybook.Key]string{
 	copybook.SetupCheckCapture:   "Screen capture",
 	copybook.SetupCheckA11y:      "Accessibility bus",
 	copybook.SetupCheckBrowser:   "Browser extension",
+	copybook.SetupCheckSpeech:    "Speaking aloud",
 	copybook.SetupBrowserInstall: "Install the browser extension",
 	copybook.SetupBrowserGuide:   "https://nathabonfim59.github.io/fazai/browser",
 	copybook.SetupMarkUnchecked:  "Not checked yet",

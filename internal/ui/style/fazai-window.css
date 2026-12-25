@@ -513,6 +513,27 @@
   outline-offset: -2px;
 }
 
+/* A download's progress. Shape and length tell it; the text beside it has the numbers. */
+.fazai-window progressbar.fz-meter trough,
+.fazai-window progressbar.fz-meter progress {
+  min-width: 0;
+  min-height: 6px;
+  margin: 0;
+  border: none;
+  border-radius: 3px;
+  background-image: none;
+  box-shadow: none;
+  transition: none;
+}
+
+.fazai-window progressbar.fz-meter trough {
+  background-color: @fazai_window_button;
+}
+
+.fazai-window progressbar.fz-meter progress {
+  background-color: @fazai_window_primary_fill;
+}
+
 /* ---- Keyboard focus ---- */
 
 /* Inset, so scrolled and clipped containers never cut the ring. .fz-focus is for custom

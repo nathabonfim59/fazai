@@ -65,6 +65,27 @@ const (
 	ctlFollowUpLabel
 	ctlFollowUpHint
 	ctlFollowUp
+	ctlVoiceHeading
+	ctlSpeakSteps
+	ctlSpeakStepsHint
+	ctlSpeakReplies
+	ctlSpeakRepliesHint
+	ctlSpeakEngineLabel
+	ctlSpeakEngineHint
+	ctlSpeakEngine0
+	ctlSpeakEngine1
+	ctlSpeakEngine2
+	ctlSpeakNotChosen
+	ctlSpeedLabel
+	ctlSpeed0
+	ctlSpeed1
+	ctlSpeed2
+	ctlSpeed3
+	ctlVolumeLabel
+	ctlVolume0
+	ctlVolume1
+	ctlVolume2
+	ctlVolume3
 	ctlScreenHeading
 	ctlOverlay
 	ctlOverlayHint
@@ -106,6 +127,12 @@ type choiceGroup struct {
 	pick    func(*settings.Model, string)
 }
 
+// speakEngineOptions has a choice for "nothing chosen": Windows checks the first radio of a group
+// without a checked one as soon as Tab reaches it, and no engine may be chosen that way.
+func speakEngineOptions() []settings.Option {
+	return append([]settings.Option{{Label: copybook.SettingsSpeakNone}}, settings.SpeakEngineOptions()...)
+}
+
 func choiceGroups() []choiceGroup {
 	return []choiceGroup{
 		{ctlAgent0, settings.AgentOptions(),
@@ -119,6 +146,17 @@ func choiceGroups() []choiceGroup {
 			func(m *settings.Model, s string) {
 				m.Edit(func(f *settings.Form) { f.Approvals = core.ApprovalMode(s) })
 			}},
+		{ctlSpeakEngine0, speakEngineOptions(),
+			func(v settings.View) string { return string(v.Form.SpeakEngine) },
+			func(m *settings.Model, s string) {
+				m.Edit(func(f *settings.Form) { f.SetSpeakEngine(core.SpeakEngine(s)) })
+			}},
+		{ctlSpeed0, settings.SpeedOptions(),
+			func(v settings.View) string { return v.Form.Speed() },
+			func(m *settings.Model, s string) { m.Edit(func(f *settings.Form) { f.SetSpeed(s) }) }},
+		{ctlVolume0, settings.VolumeOptions(),
+			func(v settings.View) string { return v.Form.Volume() },
+			func(m *settings.Model, s string) { m.Edit(func(f *settings.Form) { f.SetVolume(s) }) }},
 		{ctlEdge0, settings.EdgeOptions(),
 			func(v settings.View) string { return string(v.Form.HUDEdge) },
 			func(m *settings.Model, s string) { m.Edit(func(f *settings.Form) { f.HUDEdge = core.HUDEdge(s) }) }},
@@ -191,6 +229,20 @@ func settingsControls() []ctlSpec {
 	add(ctlFollowUpLabel, kindText, mnemonic(text(copybook.SettingsFollowUp), 'F'))
 	add(ctlFollowUpHint, kindText, text(copybook.SettingsFollowUpHint))
 	add(ctlFollowUp, kindEdit, "")
+
+	add(ctlVoiceHeading, kindHeading, text(copybook.SettingsGroupVoice))
+	add(ctlSpeakSteps, kindCheck, mnemonic(text(copybook.SettingsSpeakSteps), 'w'))
+	add(ctlSpeakStepsHint, kindText, text(copybook.SettingsSpeakStepsHint))
+	add(ctlSpeakReplies, kindCheck, mnemonic(text(copybook.SettingsSpeakReplies), 'h'))
+	add(ctlSpeakRepliesHint, kindText, text(copybook.SettingsSpeakRepliesHint))
+	add(ctlSpeakEngineLabel, kindText, mnemonic(text(copybook.SettingsSpeakEngine), 'n'))
+	add(ctlSpeakEngineHint, kindText, text(copybook.SettingsSpeakNativeHint))
+	radios(ctlSpeakEngine0)
+	add(ctlSpeakNotChosen, kindText, text(copybook.SettingsSpeakNotChosen))
+	add(ctlSpeedLabel, kindText, text(copybook.SettingsSpeed))
+	radios(ctlSpeed0)
+	add(ctlVolumeLabel, kindText, mnemonic(text(copybook.SettingsVolume), 'u'))
+	radios(ctlVolume0)
 
 	add(ctlScreenHeading, kindHeading, text(copybook.SettingsGroupScreen))
 	add(ctlOverlay, kindCheck, mnemonic(text(copybook.SettingsOverlay), 'k'))
@@ -272,18 +324,27 @@ func settingsStates(v settings.View) map[ctlID]ctlState {
 	effortHidden := v.Ready && !v.EffortVisible
 	m[ctlEffortLabel] = ctlState{hidden: effortHidden}
 	m[ctlEffortHint] = ctlState{hidden: effortHidden}
+	// Until something is read aloud, how it is read is left out.
+	silent := v.Ready && !v.Form.Speaks()
+	for _, id := range []ctlID{ctlSpeakEngineLabel, ctlSpeakEngineHint, ctlSpeedLabel, ctlVolumeLabel} {
+		m[id] = ctlState{hidden: silent}
+	}
+	m[ctlSpeakNotChosen] = ctlState{hidden: !v.Ready || silent || v.Form.SpeakEngine != core.SpeakNone}
 	for _, g := range choiceGroups() {
+		speaking := g.first == ctlSpeakEngine0 || g.first == ctlSpeed0 || g.first == ctlVolume0
 		for i, o := range g.options {
 			id := g.first + ctlID(i)
 			m[id] = ctlState{
 				disabled: !v.Ready,
 				checked:  v.Ready && g.value(v) == o.Value,
-				hidden:   g.first == ctlEffort0 && effortHidden,
+				hidden:   (g.first == ctlEffort0 && effortHidden) || (speaking && silent),
 			}
 		}
 	}
 	m[ctlTakeover] = ctlState{disabled: !v.Ready, checked: v.Form.NeedTakeover}
 	m[ctlOverlay] = ctlState{disabled: !v.Ready, checked: v.Form.ShowOverlay}
+	m[ctlSpeakSteps] = ctlState{disabled: !v.Ready, checked: v.Form.SpeakSteps}
+	m[ctlSpeakReplies] = ctlState{disabled: !v.Ready, checked: v.Form.SpeakReplies}
 	m[ctlSearch] = ctlState{disabled: !v.Ready, text: v.Catalog.Query, setText: true}
 	m[ctlModels] = ctlState{disabled: !v.Ready}
 	m[ctlLanguage] = ctlState{disabled: !v.Ready, text: v.Form.Language, setText: true}
@@ -306,6 +367,10 @@ func settingsClick(m *settings.Model, id ctlID, checked bool) {
 		m.Edit(func(f *settings.Form) { f.NeedTakeover = checked })
 	case ctlOverlay:
 		m.Edit(func(f *settings.Form) { f.ShowOverlay = checked })
+	case ctlSpeakSteps:
+		m.Edit(func(f *settings.Form) { f.SpeakSteps = checked })
+	case ctlSpeakReplies:
+		m.Edit(func(f *settings.Form) { f.SpeakReplies = checked })
 	default:
 		for _, g := range choiceGroups() {
 			if i := int(id - g.first); i >= 0 && i < len(g.options) {

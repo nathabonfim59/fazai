@@ -46,6 +46,34 @@ func ApprovalOptions() []Option {
 	}
 }
 
+// SpeakEngineOptions are what can read aloud. Neither is pressed until the user chooses.
+func SpeakEngineOptions() []Option {
+	return []Option{
+		{Value: string(core.SpeakLocal), Label: copybook.SettingsSpeakLocal},
+		{Value: string(core.SpeakSystem), Label: copybook.SettingsSpeakSystem},
+	}
+}
+
+// SpeedOptions are how fast it reads, in percent.
+func SpeedOptions() []Option {
+	return []Option{
+		{Value: "75", Label: copybook.SettingsSpeedSlow},
+		{Value: "100", Label: copybook.SettingsSpeedNormal},
+		{Value: "125", Label: copybook.SettingsSpeedFast},
+		{Value: "150", Label: copybook.SettingsSpeedFaster},
+	}
+}
+
+// VolumeOptions are how loud it reads, in percent of the system's volume.
+func VolumeOptions() []Option {
+	return []Option{
+		{Value: "40", Label: copybook.SettingsVolume40},
+		{Value: "60", Label: copybook.SettingsVolume60},
+		{Value: "80", Label: copybook.SettingsVolume80},
+		{Value: "100", Label: copybook.SettingsVolume100},
+	}
+}
+
 // EdgeOptions are the screen edges the HUD can sit on.
 func EdgeOptions() []Option {
 	return []Option{

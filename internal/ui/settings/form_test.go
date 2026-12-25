@@ -235,8 +235,8 @@ func TestYoloSaveWrites(t *testing.T) {
 	}
 }
 
-// TestSaveAllFieldsPreservesReserved edits everything the form owns and proves the reserved
-// SpeakReplies — and anything else outside the editable set — survives the write.
+// TestSaveAllFieldsPreservesReserved edits everything but the voice settings, and proves that
+// a setting nobody touched survives the write.
 func TestSaveAllFieldsPreservesReserved(t *testing.T) {
 	set := core.DefaultSettings()
 	set.SpeakReplies = true

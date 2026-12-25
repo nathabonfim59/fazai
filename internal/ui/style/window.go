@@ -43,6 +43,7 @@ const (
 	ClassHairline    = "fz-hairline" // decorative separator
 	ClassFooter      = "fz-footer"   // the sidebar's foot: version and agent
 	ClassSegments    = "fz-segments" // the track a segmented control's buttons sit in
+	ClassMeter       = "fz-meter"    // on a progress bar
 	ClassIcon        = "fz-icon"     // a quiet icon; the current page's takes the accent
 	ClassOK          = "fz-ok"       // status icons: working, needs attention, failed
 	ClassWarn        = "fz-warn"

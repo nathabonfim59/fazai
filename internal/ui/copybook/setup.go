@@ -34,6 +34,7 @@ const (
 	SetupCheckCapture  Key = "Screen capture"
 	SetupCheckA11y     Key = "Accessibility bus"
 	SetupCheckBrowser  Key = "Browser extension"
+	SetupCheckSpeech   Key = "Speaking aloud"
 
 	// The browser row's install link, shown while the extension is disconnected.
 	// SetupBrowserGuide is Part W's published guide, the link's target.

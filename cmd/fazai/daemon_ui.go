@@ -12,7 +12,7 @@ import (
 func newUI(o daemonOptions) uiPart {
 	opts := []ui.Option{ui.WithVersion(version)}
 	if o.Demo {
-		opts = append(opts, ui.WithPlugins(fake.NewPlugins()))
+		opts = append(opts, ui.WithPlugins(fake.NewPlugins()), ui.WithVoice(fake.NewVoice()))
 	}
 	return ui.NewApp(opts...)
 }

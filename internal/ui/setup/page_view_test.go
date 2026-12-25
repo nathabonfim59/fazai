@@ -21,13 +21,13 @@ func TestPresentHealthy(t *testing.T) {
 		t.Errorf("notes %q, %q on a healthy report; want none", v.compositor, v.doctor)
 	}
 	titles := []copybook.Key{copybook.SetupCheckClaude, copybook.SetupCheckHex, copybook.SetupCheckTakeover,
-		copybook.SetupCheckInput, copybook.SetupCheckCapture, copybook.SetupCheckA11y, copybook.SetupCheckBrowser}
+		copybook.SetupCheckInput, copybook.SetupCheckCapture, copybook.SetupCheckA11y, copybook.SetupCheckBrowser, copybook.SetupCheckSpeech}
 	for i, r := range v.rows {
 		want := rowView{
 			title:    copybook.Text(titles[i]),
 			mark:     markOK,
 			markName: copybook.Text(copybook.SetupMarkOK),
-			optional: i == int(CheckA11y) || i == int(CheckBrowser),
+			optional: i == int(CheckA11y) || i == int(CheckBrowser) || i == int(CheckSpeech),
 		}
 		if r != want {
 			t.Errorf("row %d = %+v, want %+v", i, r, want)
