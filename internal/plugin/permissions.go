@@ -131,6 +131,29 @@ func covered(granted, want []string) bool {
 	return true
 }
 
+// toolMeans says what tools let a plugin do. Tools that share a sentence are one line for the user,
+// so a sentence may say more than one tool alone can do, never less.
+var toolMeans = func() map[string]string {
+	m := map[string]string{}
+	for what, names := range map[string]string{
+		"See your screen": "screenshot",
+		"See your open windows and what is in them":                     "windows elements",
+		"Click, type and press keys in your apps":                       "click double_click right_click move drag scroll click_element set_text type_text press_keys",
+		"Bring windows to the front, and open apps, links and files":    "focus_window launch_app open_url open_file",
+		"Read what you copied":                                          "clipboard_get",
+		"Replace what you copied":                                       "clipboard_set",
+		"See your browser's tabs and read the pages in them":            "browser_tabs browser_snapshot browser_text browser_screenshot browser_wait",
+		"Open, change and close browser tabs, and click and type there": "browser_activate browser_open browser_close browser_navigate browser_click browser_fill browser_select browser_press browser_scroll",
+		"Run any command on this computer, asking as fazai does":        "run_command",
+		"Draw on your screen":                                           "annotate clear_annotations",
+	} {
+		for n := range strings.FieldsSeq(names) {
+			m[n] = what
+		}
+	}
+	return m
+}()
+
 // Sentences says each permission in plain words.
 func (p *Permissions) Sentences() []string {
 	var out []string
@@ -158,7 +181,13 @@ func (p *Permissions) Sentences() []string {
 			out = append(out, "Use the tools of the plugin "+id)
 			continue
 		}
-		out = append(out, "Use fazai's "+s+" tool")
+		what, ok := toolMeans[s]
+		if !ok {
+			what = "Use fazai's " + s + " tool"
+		}
+		if !slices.Contains(out, what) {
+			out = append(out, what)
+		}
 	}
 	if p.UI {
 		out = append(out, "Show its own screens")
