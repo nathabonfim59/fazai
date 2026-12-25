@@ -13,6 +13,7 @@ type View struct {
 	Layout   ViewLayout
 	Index    int // 1-based item in focus; 0 means the first
 	Items    []ViewItem
+	Preload  []string // images likely shown next, so they are decoded early; at most 4
 
 	// HTML, when set, is a whole page drawn in place of Layout and Items, and needs
 	// Settings.AllowHTML. The page is untrusted: it has no network, no files but those under
@@ -92,6 +93,9 @@ type ViewEvent struct {
 	Index  int
 	Item   string
 	Data   string
+	// Columns is how many columns a grid has right now, so a plugin can move up and down in it;
+	// 1 for other layouts.
+	Columns int
 }
 
 // Stage draws plugin views; the UI implements it. Every method is safe from any goroutine and
