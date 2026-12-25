@@ -169,12 +169,22 @@ fazai.context(function()
   return "The gallery is open" .. (r.mode == "grid" and ", showing all files, with this one marked" or "") .. ".\n" .. describe(r, r.index)
 end)
 
+-- The user's settings, where the request doesn't say it.
+local function opens_with(usual)
+  local view = fazai.settings.get("view")
+  return view == "auto" and usual or view
+end
+local function newest_first(asked)
+  if asked == nil then return fazai.settings.get("sort") == "newest" end
+  return asked
+end
+
 -- Shows what paths name. Returns the review and what couldn't be opened; fails when nothing is
 -- left to show.
 local function start(paths, titles, opts)
   local found, problems, stopped = files.find(paths, titles, opts)
   if #found == 0 then
-    if #problems > 0 then error(table.concat(problems, ". ", 1, math.min(#problems, 5)) .. ". " .. files.HELP, 0) end
+    if #problems > 0 then error(table.concat(problems, ". ", 1, math.min(#problems, 5)) .. ". " .. files.help(), 0) end
     local where = files.short(files.full(paths[1]))
     if opts.lang == PT then error("Nenhum arquivo para mostrar em " .. where, 0) end
     error("There are no files to show in " .. where .. ". Hidden files and folders inside it aren't counted", 0)
@@ -208,35 +218,35 @@ end
 fazai.tool {
   name = "open",
   title = "Opening the gallery",
-  description = "Show files full screen for the user to go through and review by voice. Takes files and folders, mixed, in the order to show them. Images, text, Markdown and code are shown as they are; other files as a card with name, type, size and date. Notes and verdicts from the last review are kept for files that are shown again. It reads " .. files.READABLE .. "; about any other folder it asks the user once.",
+  description = "Show files full screen for the user to go through and review by voice. Takes files and folders, mixed, in the order to show them. Images, text, Markdown and code are shown as they are; other files as a card with name, type, size and date. Notes and verdicts from the last review are kept for files that are shown again. It reads the folders chosen in its settings, at first the usual ones such as Documents, Downloads and Pictures; about any other folder it asks the user once.",
   params = {
     paths = { type = "array", required = true, description = "Files and folders. A folder gives its files, sorted by name" },
     titles = { type = "array", description = "A title for each of paths, in the same order; not used for a folder. The file's name if left out" },
     title = { type = "string", description = "Title of the review" },
     extensions = { type = "array", description = "From folders, only files with these extensions, such as png or md; image means every kind of image" },
     name = { type = "string", description = "From folders, only files whose name contains this; * stands for anything" },
-    subfolders = { type = "integer", description = "How many levels of folders inside a folder to include, 0 to " .. files.MAX_DEPTH .. ". 0 if left out" },
-    newest_first = { type = "boolean", description = "Sort everything by date instead" },
-    view = { type = "string", choices = { "slides", "grid" }, description = "slides (one file, large) or grid (all of them) to begin with. slides if left out" },
+    subfolders = { type = "integer", description = "How many levels of folders inside a folder to include, 0 to " .. files.MAX_DEPTH .. ". The user's setting if left out, 0 at first" },
+    newest_first = { type = "boolean", description = "true sorts everything by date, false by name. The user's setting if left out, by name at first" },
+    view = { type = "string", choices = { "slides", "grid" }, description = "slides (one file, large) or grid (all of them) to begin with. The user's setting if left out, slides at first" },
     start = { type = "integer", description = "Which file to begin with, 1 for the first" },
     language = { type = "string", choices = { "en", "pt" }, description = "en or pt: the language the user speaks. en if left out" },
     forget_notes = { type = "boolean", description = "Start without the notes of the last review" },
   },
   run = function(args)
-    local titles, depth = args.titles or {}, args.subfolders or 0
-    local mode = args.view or "slides"
+    local titles, depth = args.titles or {}, args.subfolders or fazai.settings.get("subfolders")
+    local mode = args.view or opens_with("slides")
     if #args.paths == 0 then error("Name a folder or at least one file", 0) end
     if #titles > 0 and #titles ~= #args.paths then error("There are " .. #args.paths .. " paths and " .. #titles .. " titles", 0) end
     if depth < 0 or depth > files.MAX_DEPTH then error("subfolders is 0 to " .. files.MAX_DEPTH, 0) end
     local r, problems = start(args.paths, titles, {
-      title = args.title, extensions = args.extensions, name = args.name, depth = depth, newest_first = args.newest_first,
+      title = args.title, extensions = args.extensions, name = args.name, depth = depth, newest_first = newest_first(args.newest_first),
       mode = mode, start = args.start, lang = args.language == PT and PT or EN, forget_notes = args.forget_notes,
     })
     local out = { "The gallery shows " .. #r.items .. (#r.items == 1 and " file." or " files.") }
     if r.left_out > 0 then out[1] = out[1] .. " " .. r.left_out .. " more were left out: it takes " .. MAX_FILES .. " at a time." end
     if r.stopped then out[1] = out[1] .. " The folders have more files than it looks through; name a smaller folder to see the rest." end
     for i = 1, math.min(#problems, 20) do out[#out + 1] = "Left out: " .. problems[i] end
-    if #problems > 0 then out[#out + 1] = files.HELP end
+    if #problems > 0 then out[#out + 1] = files.help() end
     out[#out + 1] = describe(r, r.index)
     return table.concat(out, "\n")
   end,
@@ -265,8 +275,9 @@ fazai.tool {
     local path = r.items[r.index].path
     if args.image == false or not path:lower():match("%.png$") and not path:lower():match("%.jpe?g$") then path = nil end
     -- The file may have gone since; the notes are still worth having.
-    if path and not fazai.exists(path) then
-      out[#out + 1] = "The file isn't there any more."
+    local missing = path and files.missing(path)
+    if missing then
+      out[#out + 1] = missing == "gone" and "The file isn't there any more." or "The user took the gallery's access to this folder back."
       path = nil
     end
     return { text = table.concat(out, "\n"), image = path }
@@ -474,7 +485,10 @@ local function browse(lang, match, opts)
       local folder, refused = files.spoken(c.path)
       if refused then return lang == PT and "Sem acesso a essa pasta" or "Without access to that folder" end
       if not folder then return { ask = said } end
-      start({ folder }, {}, { lang = lang, mode = "grid", extensions = opts.extensions, newest_first = opts.newest_first })
+      start({ folder }, {}, {
+        lang = lang, mode = opens_with("grid"), extensions = opts.extensions,
+        depth = fazai.settings.get("subfolders"), newest_first = newest_first(opts.newest_first),
+      })
     end,
   }
 end
@@ -543,4 +557,9 @@ fazai.on("view", function(e)
       show(r)
     end
   end
+end)
+
+-- What it may no longer read goes from the screen.
+fazai.on("settings", function(e)
+  if e.key == "folders" and fazai.view() then draw(load()) end
 end)

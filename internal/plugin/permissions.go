@@ -123,12 +123,23 @@ func covered(granted, want []string) bool {
 		switch {
 		case slices.Contains(granted, w):
 		case strings.HasPrefix(w, "tools:") && slices.Contains(granted, "tools:*"):
-		case strings.HasPrefix(w, "read:") && slices.Contains(granted, "write:"+strings.TrimPrefix(w, "read:")):
+		case coveredPath(granted, w):
 		default:
 			return false
 		}
 	}
 	return true
+}
+
+// coveredPath knows that writing includes reading, and a folder what is a file of that name.
+func coveredPath(granted []string, want string) bool {
+	kind, path, _ := strings.Cut(want, ":")
+	for _, g := range map[string][]string{"read": {"write"}, "write-file": {"write"}, "read-file": {"read", "write", "write-file"}}[kind] {
+		if slices.Contains(granted, g+":"+path) {
+			return true
+		}
+	}
+	return false
 }
 
 // toolMeans says what tools let a plugin do. Tools that share a sentence are one line for the user,

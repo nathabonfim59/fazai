@@ -163,10 +163,7 @@ func (m *Manager) prepareCreate(ctx context.Context, raw json.RawMessage) (tools
 		detail = fmt.Sprintf("REPLACE the installed plugin %s, version %s, and turn on the new one: ", mf.ID, version)
 	}
 	detail += fmt.Sprintf("“%s”, id %s, version %s.\n", mf.Name, mf.ID, mf.Version)
-	s := mf.Permissions.Sentences()
-	if old := m.current(mf.ID); old != nil {
-		s = append(s, folderSentences(m.opt.Home, old.folders)...) // it keeps those
-	}
+	s := sentences(mf, m.opt.Home, m.choices(mf.ID), true) // it keeps what the user chose
 	if len(s) > 0 {
 		detail += "It will be allowed to:\n• " + strings.Join(s, "\n• ") + "\n"
 	} else {

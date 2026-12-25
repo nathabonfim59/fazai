@@ -46,7 +46,7 @@ func TestAllowWrite(t *testing.T) {
 	say("drop ~/Work/a.txt", "dropped", 0)
 	say("put ~/Else/a.txt", "permissions.write", 0)
 	i := c.get("pics")
-	if len(i.Folders) != 1 || len(i.Changes) != 1 || !strings.Contains(strings.Join(i.Permissions, "\n"), "Read, change and delete files in ~/Work, which you allowed") {
+	if len(i.Folders) != 1 || !i.Folders[0].Write || !i.Folders[0].Added || !strings.Contains(strings.Join(i.Permissions, "\n"), "Read, change and delete files in ~/Work, which you allowed") {
 		t.Errorf("%+v", i)
 	}
 	// It survives a restart, and only as what it was.
@@ -204,7 +204,19 @@ func TestReloadDuringQuestion(t *testing.T) {
 	}
 	os.MkdirAll(c.home+"/Other", 0o755)
 	got = ask(func() {
+		// Other choices of the user don't end it.
 		if err := c.SetFolder("dev", c.home+"/Other", true, false); err != nil {
+			t.Error(err)
+		}
+	})
+	if got != "true nil" {
+		t.Errorf("another folder ended the call: %q", got)
+	}
+	if err := c.SetFolder("dev", c.home+"/Work", false, false); err != nil {
+		t.Fatal(err)
+	}
+	got = ask(func() {
+		if err := c.Enable("dev", ""); err != nil {
 			t.Error(err)
 		}
 	})

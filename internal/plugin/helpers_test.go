@@ -261,3 +261,10 @@ var (
 	_ tools.Source    = source{}
 	_ context.Context = context.Background()
 )
+
+// accessFor is the file access of a plugin with these permissions and no choices of the user.
+func accessFor(p *Permissions, home, dataDir, pluginDir string, protected []string) *fileAccess {
+	a := newFileAccess(home, dataDir, pluginDir, protected)
+	a.now.Store(accessOf(&Manifest{Permissions: *p}, home, choices{}, false))
+	return a
+}

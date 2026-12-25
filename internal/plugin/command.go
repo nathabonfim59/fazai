@@ -150,10 +150,13 @@ func (r *runner) checkProgram(name, p string) error {
 	if why := forbiddenProgram(real); why != "" && !multiCall[strings.TrimSuffix(filepath.Base(real), ".exe")] {
 		return fmt.Errorf("%w: %s is really %s, and %s", errDenied, name, filepath.Base(real), why)
 	}
-	dirs := append([]string{r.files.dataDir}, r.files.write...)
-	for _, f := range r.files.folders {
-		if f.Write {
-			dirs = append(dirs, f.Path, f.Real)
+	dirs := []string{r.files.dataDir}
+	for _, g := range r.files.now.Load().grants { // switched off or not: it may have written there before
+		if !g.write {
+			continue
+		}
+		if dirs = append(dirs, g.path); g.real != "" {
+			dirs = append(dirs, g.real)
 		}
 	}
 	for _, d := range dirs {

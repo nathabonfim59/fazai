@@ -7,12 +7,21 @@
   "author": "fazai",
   "main": "main.lua",
   "permissions": {
-    "read": [
-      "~/Documents", "~/Documentos", "~/Downloads", "~/Desktop", "~/Área de Trabalho", "~/Pictures", "~/Imagens",
-      "~/Videos", "~/Vídeos", "~/Designs"
-    ],
     "ui": true,
     "html": true,
     "ask": true
-  }
+  },
+  "settings": [
+    {
+      "key": "folders",
+      "type": "paths",
+      "label": "Folders",
+      "hint": "Where it may take pictures from without asking you",
+      "access": "read",
+      "default": [
+        "~/Documents", "~/Documentos", "~/Downloads", "~/Desktop", "~/Área de Trabalho", "~/Pictures", "~/Imagens",
+        "~/Videos", "~/Vídeos", "~/Designs"
+      ]
+    }
+  ]
 }

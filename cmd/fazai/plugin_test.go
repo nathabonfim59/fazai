@@ -37,8 +37,13 @@ func newPluginRun(t *testing.T) *pluginRun {
 		t.Fatal(err)
 	}
 	return &pluginRun{t: t, dir: dir, builtIn: fstest.MapFS{
-		"ship/plugin.json": {Data: []byte(`{"id":"ship","name":"Ship","version":"1","api":1}`)},
-		"ship/main.lua":    {Data: []byte(`fazai.phrase { match = "ahoy", run = print }`)},
+		"ship/plugin.json": {Data: []byte(`{"id":"ship","name":"Ship","version":"1","api":1,
+			"permissions":{"read":["~/Docs"],"write":["~/Out"]},"settings":[
+			{"key":"depth","type":"number","label":"Depth","min":-9,"default":1,"unit":"m"},
+			{"key":"flag","type":"toggle","label":"Flag"},
+			{"key":"name","type":"text","label":"Name"},
+			{"key":"places","type":"paths","label":"Places","default":["~/Pics"]}]}`)},
+		"ship/main.lua": {Data: []byte(`fazai.phrase { match = "ahoy", run = print }`)},
 	}}
 }
 
@@ -132,15 +137,47 @@ func (p *pluginRun) lifecycle(running bool) {
 	p.want("which you allowed", "info", "my-tool")
 	p.fails("too broad", "folder", "my-tool", "add", filepath.Join(p.dir, "home"))
 	p.want("no folders", "folder", "my-tool", "remove", work)
-	p.want("(read, change and delete)", "folder", "my-tool", "add", work, "--write")
+	p.want("on   ~/Work  (read, change and delete; added by you)", "folder", "my-tool", "add", work, "--write")
 	p.fails("goes with add", "folder", "my-tool", "remove", work, "--write")
 	p.want("no folders", "folder", "my-tool", "remove", work)
+
+	p.settings(work)
 
 	p.want("Removed", "remove", "my-tool")
 	p.fails("there is no plugin", "info", "my-tool")
 	p.fails("can be turned off", "remove", "ship")
 	p.want("ship is off", "off", "ship")
 	p.want("Ship is on", "on", "ship")
+}
+
+func (p *pluginRun) settings(work string) {
+	p.want("depth = 1 m\n    Depth: -9 or more", "settings", "ship")
+	p.want("depth = -5 m", "settings", "ship", "depth", "-5")
+	p.want("depth = -5 m", "settings", "ship", "depth")
+	p.fails("-9 or more", "settings", "ship", "depth", "-10")
+	p.fails("isn't a number", "settings", "ship", "depth", "deep")
+	p.want("depth = 1 m", "settings", "ship", "depth", "--reset")
+	p.want("flag = on", "settings", "ship", "flag", "on")
+	p.fails("say on or off", "settings", "ship", "flag", "maybe")
+	p.want(`name = "two words"`, "settings", "ship", "name", "two", "words")
+	p.want("places:\n  ~/Pics\n  ~/Work\n", "settings", "ship", "places", "add", work)
+	p.want("Read files in ~/Work, which you allowed", "info", "ship")
+	p.want("Settings: depth, flag, name, places", "info", "ship")
+	p.want("places:\n  ~/Work\n", "settings", "ship", "places", "remove", "~/Pics")
+	p.want("places:\n  (none)\n", "settings", "ship", "places", "remove", work)
+	p.fails("isn't in the list", "settings", "ship", "places", "remove", work)
+	p.fails("say add <path>", "settings", "ship", "places", work)
+	p.fails("too broad", "settings", "ship", "places", "add", filepath.Join(p.dir, "home"))
+	p.want("places:\n  ~/Pics\n", "settings", "ship", "places", "--reset")
+	p.fails("no setting", "settings", "ship", "nope", "1")
+	p.want("no settings", "settings", "my-tool")
+
+	p.want("on   ~/Docs\non   ~/Out  (read, change and delete)\n", "folder", "ship")
+	p.want("off  ~/Out", "folder", "ship", "off", "~/Out")
+	p.want("on   ~/Out  (read, change and delete)", "folder", "ship", "on", "~/Out")
+	p.want("off  ~/Docs", "folder", "ship", "off", filepath.Join(filepath.Dir(work), "Docs"))
+	p.want("on   ~/Docs", "folder", "ship", "add", "~/Docs")
+	p.fails("one of the settings", "folder", "ship", "remove", "~/Pics")
 }
 
 func TestPluginCommandWithoutDaemon(t *testing.T) { newPluginRun(t).lifecycle(false) }
@@ -172,6 +209,9 @@ func TestPluginCommandUsage(t *testing.T) {
 	p.fails("usage:")
 	p.fails("unknown plugin command", "frob")
 	p.fails("wrong number", "info")
+	p.fails("wrong number", "settings")
+	p.fails("settings <id> <key> --reset")
+	p.fails("folder <id> off <folder>")
 	p.fails("--yes and --link", "remove", "x", "--yes")
 	p.fails("--write is for", "remove", "x", "--write")
 	p.fails("-nope", "install", "x", "--nope")

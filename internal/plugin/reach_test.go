@@ -90,7 +90,7 @@ func TestSwappedFolder(t *testing.T) {
 	out, victim := base+"/out", base+"/victim"
 	os.MkdirAll(out+"/real", 0o700)
 	os.MkdirAll(victim, 0o700)
-	a := newFileAccess(&Permissions{Write: []string{out}}, base+"/home", base+"/data", "", nil)
+	a := accessFor(&Permissions{Write: []string{out}}, base+"/home", base+"/data", "", nil)
 	stop := make(chan struct{})
 	done := make(chan struct{})
 	go func() {

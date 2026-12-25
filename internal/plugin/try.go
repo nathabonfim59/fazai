@@ -277,7 +277,7 @@ type tryStep struct {
 }
 
 var tryOrder = []string{"say", "tool", "press", "key", "select", "close", "page", "message", "event", "wait", "restart",
-	"html", "language", "answer", "result", "fails", "file", "copy", "secret", "expect", "refute", "help"}
+	"html", "language", "answer", "result", "fails", "file", "copy", "secret", "setting", "folder", "expect", "refute", "help"}
 
 // trySteps is filled in by init: help lists it.
 var trySteps map[string]tryStep
@@ -303,6 +303,8 @@ func init() {
 		"file":     {`file <path> [text]: make a file; \n is a new line`, (*try).doFile},
 		"copy":     {"copy <path in the plugin> <path>: copy a file or folder of the plugin", (*try).doCopy},
 		"secret":   {"secret <NAME> <value>: set a secret", (*try).doSecret},
+		"setting":  {"setting <key> [value]: change a setting; without a value the default; add|remove <path> for a list", (*try).doSetting},
+		"folder":   {"folder on|off|add|write|remove <path>: change the folders the plugin may use", (*try).doFolder},
 		"expect":   {"expect <text>: the last step's output has this", (*try).doExpect},
 		"refute":   {"refute <text>: the last step's output doesn't have this", (*try).doRefute},
 		"help":     {"help: this list", (*try).doHelp},
@@ -832,6 +834,52 @@ func (t *try) doSecret(rest string) {
 	if err := t.m.SetSecret(t.id, name, strings.TrimSpace(value)); err != nil {
 		t.problem(t.line, "%s", err)
 	}
+}
+
+func (t *try) doSetting(rest string) {
+	key, text, _ := strings.Cut(rest, " ")
+	text = strings.TrimSpace(text)
+	_, info, _ := t.m.find(t.id)
+	i := slices.IndexFunc(info.Settings, func(s core.PluginSetting) bool { return s.Key == key })
+	if i < 0 {
+		t.problem(t.line, "plugin.json declares no setting %q", clip(key, 40))
+		return
+	}
+	var value any
+	var err error
+	if text != "" {
+		if text == `""` {
+			text = ""
+		}
+		value, err = ParseSetting(info.Settings[i], text)
+	}
+	if err == nil {
+		err = t.m.SetSetting(t.id, key, value)
+	}
+	if err != nil {
+		t.problem(t.line, "%s", err)
+		return
+	}
+	t.settle()
+}
+
+func (t *try) doFolder(rest string) {
+	what, path, _ := strings.Cut(rest, " ")
+	if !slices.Contains([]string{"on", "off", "add", "write", "remove"}, what) || path == "" {
+		t.problem(t.line, "say on, off, add, write or remove, and a folder")
+		return
+	}
+	path = strings.TrimSpace(path)
+	write := what == "write"
+	if full, ok := expandHome(t.home, path); ok && what == "on" {
+		_, info, _ := t.m.find(t.id)
+		write = slices.ContainsFunc(info.Folders, func(f core.PluginFolder) bool { return f.Path == tilde(t.home, full) && f.Write })
+	}
+	if err := t.m.SetFolder(t.id, path, what != "off" && what != "remove", write); err != nil {
+		t.problem(t.line, "%s", err)
+		return
+	}
+	t.settle()
 }
 
 func (t *try) doExpect(want string) { t.compare(want, true) }

@@ -141,6 +141,10 @@ func (in *instance) api() *lua.Table {
 	kv("keys", useAny, in.apiStoreKeys)
 	_ = t.Set("store", store)
 
+	settings := lua.NewTable()
+	into(settings, "fazai.settings.")("get", useAny, in.apiSettingsGet)
+	_ = t.Set("settings", settings)
+
 	js := lua.NewTable()
 	j := into(js, "fazai.json.")
 	j("encode", useAny, func(c *lua.Call) ([]lua.Value, error) {
@@ -260,7 +264,7 @@ func (in *instance) apiGuidance(c *lua.Call) ([]lua.Value, error) {
 	return nil, nil
 }
 
-var eventNames = []string{"turn_started", "turn_done", "turn_failed", "step_done", "message", "view", "html_changed"}
+var eventNames = []string{"turn_started", "turn_done", "turn_failed", "step_done", "message", "view", "html_changed", "settings"}
 
 func (in *instance) apiOn(c *lua.Call) ([]lua.Value, error) {
 	name, err := c.String(0)
@@ -338,6 +342,11 @@ func (in *instance) apiCall(c *lua.Call) ([]lua.Value, error) {
 			return nil, err
 		}
 		if args, err = in.codec.encode(t, maxArgsSize); err != nil {
+			return nil, err
+		}
+	}
+	if name == "open_file" {
+		if err := in.files.checkOpened(args); err != nil {
 			return nil, err
 		}
 	}

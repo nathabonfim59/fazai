@@ -846,3 +846,107 @@ func TestDocsPage(t *testing.T) {
 		t.Errorf("%+v", v)
 	}
 }
+
+// The user's settings decide what a request leaves open, and which folders have a name.
+func TestGallerySettings(t *testing.T) {
+	both(t, "gallery", func(h *host) {
+		pic := picture(h.T)
+		h.file("Pictures/b.png", pic)
+		h.file("Pictures/a.png", pic)
+		h.file("Pictures/in/c.png", pic)
+		h.file("Work/designs/one.png", pic)
+		old := time.Now().Add(-time.Hour)
+		for _, p := range []string{"Pictures/a.png", "Pictures/in/c.png"} {
+			if err := os.Chtimes(filepath.Join(h.home, p), old, old); err != nil {
+				h.Fatal(err)
+			}
+		}
+		set := func(key string, value any) {
+			h.Helper()
+			if err := h.m.SetSetting(h.id, key, value); err != nil {
+				h.Fatal(err)
+			}
+		}
+		shows := func(layout core.ViewLayout, titles string) {
+			h.Helper()
+			text, _ := h.use("current", `{"image":false}`)
+			v := h.view()
+			var got []string
+			for _, it := range v.Items {
+				got = append(got, it.Title)
+			}
+			if v.Layout != layout || layout == core.LayoutGrid && strings.Join(got, ",") != titles || !strings.Contains(text, "file") {
+				h.Errorf("%s %q, want %s %s", v.Layout, got, layout, titles)
+			}
+		}
+		h.say("show me the files in pictures")
+		shows(core.LayoutGrid, "a,b")
+		h.use("open", `{"paths":["~/Pictures"]}`)
+		shows(core.LayoutSlides, "")
+		set("view", "grid")
+		set("sort", "newest")
+		set("subfolders", 1.0)
+		h.use("open", `{"paths":["~/Pictures"]}`)
+		shows(core.LayoutGrid, "b,a,c")
+		h.use("open", `{"paths":["~/Pictures"],"subfolders":0,"newest_first":false}`)
+		shows(core.LayoutGrid, "a,b")
+		h.use("open", `{"paths":["~/Pictures"],"view":"slides"}`)
+		shows(core.LayoutSlides, "")
+		set("view", "slides")
+		h.say("mostra os arquivos em fotos")
+		shows(core.LayoutSlides, "")
+
+		// A folder of the user's has its name, without a question; one taken out has neither.
+		if s := h.say("show me the files in designs"); !strings.HasPrefix(s, "ask:") {
+			h.Error(s)
+		}
+		set("view", "grid")
+		set("folders", []string{"~/Pictures", "~/Work/designs"})
+		h.say("show me the files in my designs folder")
+		shows(core.LayoutGrid, "one")
+		h.say("show me the files in pictures")
+		set("folders", []string{"~/Work/designs"})
+		h.wait("the pictures to go", func() bool { return find(h.view().Items, kind(core.ItemImage)) == nil })
+		h.has(h.view().Items[0].Text, "may not read this folder any more")
+		text, _ := h.use("current", "{}")
+		h.has(text, "took the gallery's access")
+		if len(h.folders) != 0 {
+			h.Errorf("asked %q", h.folders)
+		}
+		text, _ = h.use("open", `{"paths":["~/nothing"]}`)
+		h.has(text, "The gallery reads ~/Work/designs, and")
+	})
+}
+
+// The example of the reference does what the reference says.
+func TestDocsSettings(t *testing.T) {
+	page, err := os.ReadFile("../docs/plugins-api.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, part, _ := strings.Cut(string(page), "\n## Settings\n")
+	m := regexp.MustCompile("(?s)```json\n(.*?)\n```\n\n```lua\n(.*?)\n```").FindStringSubmatch(part)
+	if m == nil {
+		t.Fatal("no example")
+	}
+	h := start(t, plugins.FS, "wall", plugin.Network{})
+	h.install(map[string][]byte{
+		"plugin.json": []byte(`{"id":"wall","name":"Wall","version":"1","api":1,"permissions":{"ui":true},` + m[1] + `}`),
+		"main.lua":    []byte(m[2]),
+	})
+	for i := range 8 {
+		h.file(fmt.Sprintf("Pictures/%d.png", i), picture(t))
+	}
+	h.say("show my photo wall")
+	if v := h.view(); v.Title != "Photos" || len(v.Items) != 6 || v.Items[0].Title != "0.png" {
+		t.Errorf("%+v", v)
+	}
+	if err := h.m.SetSetting("wall", "count", 2.0); err != nil {
+		t.Fatal(err)
+	}
+	h.wait("two pictures", func() bool { return len(h.view().Items) == 2 })
+	if err := h.m.SetSetting("wall", "photos", []string{}); err != nil {
+		t.Fatal(err)
+	}
+	h.wait("no pictures", func() bool { return find(h.view().Items, kind(core.ItemImage)) == nil })
+}

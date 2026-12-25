@@ -31,7 +31,12 @@ const pluginUsage = `usage: fazai plugin <command>
       --link                    use the folder where it is, for writing a plugin
   on <id>, off <id>             turn a plugin on or off
   remove <id>                   delete an installed plugin
-  folder <id>                   show the folders you let a plugin read
+  settings <id>                 show a plugin's settings
+  settings <id> <key> <value>   change one
+  settings <id> <key> add <path>  put a folder or file in a list; remove takes it out
+  settings <id> <key> --reset   go back to the default
+  folder <id>                   show the folders a plugin may use
+  folder <id> off <folder>      switch off one it asks for; on switches it back on
   folder <id> add <folder>      let it read one more; remove takes it back
       --write                   let it also change and delete the files in it
   secret <id> <NAME>            set a value the plugin uses, typed or from stdin; empty forgets it
@@ -69,8 +74,10 @@ func (c *pluginCmd) run(args []string) error {
 	link := flags.Bool("link", false, "")
 	write := flags.Bool("write", false, "")
 	var rest []string
-	// Flags may come before or after the other arguments. A message is taken as it is.
-	for len(args) > 0 && name != "send" {
+	// Flags may come before or after the other arguments. A message is taken as it is, and so is a
+	// setting, which can be a negative number.
+	asIs := name == "send" || name == "settings"
+	for len(args) > 0 && !asIs {
 		if err := flags.Parse(args); err != nil {
 			return fmt.Errorf("plugin %s: %w\n\n%s", name, err, pluginUsage)
 		}
@@ -79,7 +86,7 @@ func (c *pluginCmd) run(args []string) error {
 			args = args[1:]
 		}
 	}
-	if name == "send" {
+	if asIs {
 		rest = args
 	}
 	if (*yes || *link) && name != "install" {
@@ -99,19 +106,20 @@ func (c *pluginCmd) run(args []string) error {
 		run      func() error
 	}
 	cmd, ok := map[string]command{
-		"list":    {0, 0, c.list},
-		"info":    {1, 1, func() error { return c.info(rest[0]) }},
-		"install": {1, 1, func() error { return c.install(rest[0], *link, *yes) }},
-		"on":      {1, 1, func() error { return c.turnOn(rest[0]) }},
-		"off":     {1, 1, func() error { return c.turnOff(rest[0]) }},
-		"remove":  {1, 1, func() error { return c.remove(rest[0]) }},
-		"folder":  {1, 3, func() error { return c.folder(rest, *write) }},
-		"secret":  {2, 2, func() error { return c.secret(rest[0], rest[1]) }},
-		"send":    {1, 1 << 20, func() error { return c.send(rest[0], rest[1:]) }},
-		"new":     {1, 2, func() error { return c.scaffold(rest) }},
-		"check":   {1, 1, func() error { return c.check(rest[0]) }},
-		"test":    {1, 2, func() error { return c.test(rest) }},
-		"pack":    {1, 2, func() error { return c.pack(rest) }},
+		"list":     {0, 0, c.list},
+		"info":     {1, 1, func() error { return c.info(rest[0]) }},
+		"install":  {1, 1, func() error { return c.install(rest[0], *link, *yes) }},
+		"on":       {1, 1, func() error { return c.turnOn(rest[0]) }},
+		"off":      {1, 1, func() error { return c.turnOff(rest[0]) }},
+		"remove":   {1, 1, func() error { return c.remove(rest[0]) }},
+		"settings": {1, 1 << 20, func() error { return c.settings(rest) }},
+		"folder":   {1, 3, func() error { return c.folder(rest, *write) }},
+		"secret":   {2, 2, func() error { return c.secret(rest[0], rest[1]) }},
+		"send":     {1, 1 << 20, func() error { return c.send(rest[0], rest[1:]) }},
+		"new":      {1, 2, func() error { return c.scaffold(rest) }},
+		"check":    {1, 1, func() error { return c.check(rest[0]) }},
+		"test":     {1, 2, func() error { return c.test(rest) }},
+		"pack":     {1, 2, func() error { return c.pack(rest) }},
 	}[name]
 	if !ok {
 		return fmt.Errorf("unknown plugin command %q\n\n%s", name, pluginUsage)
@@ -218,6 +226,13 @@ func (c *pluginCmd) info(id string) error {
 		c.permissions(i)
 		c.section("Tools", i.Tools)
 		c.section("Phrases", i.Phrases)
+		if len(i.Settings) > 0 {
+			keys := make([]string, len(i.Settings))
+			for n, s := range i.Settings {
+				keys[n] = s.Key
+			}
+			c.printf("Settings: %s\n", strings.Join(keys, ", "))
+		}
 		for _, s := range i.Secrets {
 			state := "not set"
 			if s.Set {
@@ -356,41 +371,6 @@ func (c *pluginCmd) remove(id string) error {
 		c.printf("Removed %s.\n", id)
 		if entries, err := os.ReadDir(i.DataDir); err == nil && len(entries) > 0 {
 			c.printf("The files it made are still in %s\n", i.DataDir)
-		}
-		return nil
-	})
-}
-
-func (c *pluginCmd) folder(args []string, write bool) error {
-	return c.with(func(a plugin.Admin) error {
-		id := args[0]
-		if len(args) > 1 {
-			if len(args) != 3 || args[1] != "add" && args[1] != "remove" {
-				return fmt.Errorf("say plugin folder %s add <folder>, or remove <folder>", id)
-			}
-			if write && args[1] != "add" {
-				return errors.New("--write goes with add; remove takes back everything")
-			}
-			path, err := filepath.Abs(args[2])
-			if err != nil {
-				return err
-			}
-			if err := a.SetFolder(c.ctx, id, path, args[1] == "add", write); err != nil {
-				return err
-			}
-		}
-		i, err := a.Get(c.ctx, id)
-		if err != nil {
-			return err
-		}
-		if len(i.Folders) == 0 {
-			c.printf("%s has no folders from you.\n", i.Name)
-		}
-		for _, f := range i.Folders {
-			if slices.Contains(i.Changes, f) {
-				f += "  (read, change and delete)"
-			}
-			c.printf("%s\n", f)
 		}
 		return nil
 	})

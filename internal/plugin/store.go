@@ -50,6 +50,11 @@ type diskState struct {
 	Plugins    map[string]*diskEntry `json:"plugins"`
 	// Folders are those the user let each plugin read, the ones that come with fazai included.
 	Folders map[string][]userFolder `json:"folders,omitempty"`
+	// FoldersOff are those the user switched off, as full paths. They stay when a new version
+	// doesn't ask for them any more: what is in one stays out of reach as well.
+	FoldersOff map[string][]string `json:"folders_off,omitempty"`
+	// Settings are the values the user chose, by plugin and key. A list of paths is a []pathEntry.
+	Settings map[string]map[string]json.RawMessage `json:"settings,omitempty"`
 }
 
 // diskEntry is one installed plugin.

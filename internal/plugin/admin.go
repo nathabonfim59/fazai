@@ -21,8 +21,6 @@ type Info struct {
 	Folder  string // "" for a plugin inside fazai
 	Linked  bool   // used in place from Folder
 	DataDir string
-	Folders []string // the user let it read
-	Changes []string // those of Folders it may also write to
 	Secrets []SecretInfo
 }
 
@@ -75,12 +73,6 @@ func (m *Manager) details(p core.PluginInfo) (Info, error) {
 	r := m.current(p.ID)
 	if r == nil {
 		return out, nil
-	}
-	for _, f := range r.folders {
-		out.Folders = append(out.Folders, f.Path)
-		if f.Write {
-			out.Changes = append(out.Changes, f.Path)
-		}
 	}
 	out.Linked = r.entry.Link != ""
 	switch {
@@ -139,6 +131,9 @@ func (m *Manager) Enable(id, hash string) error {
 	return m.change(id, func(st *diskState) error {
 		if m.isBuiltIn(id) {
 			st.BuiltInOff = without(st.BuiltInOff, id)
+			if r := m.current(id); r != nil && r.b != nil {
+				return m.agree(st, id, r.b.manifest)
+			}
 			return nil
 		}
 		e, err := m.entry(st, id)
@@ -152,8 +147,8 @@ func (m *Manager) Enable(id, hash string) error {
 		if hash != "" && hash != b.hash {
 			return errors.New("the plugin's files changed meanwhile; look at its permissions again")
 		}
-		e.Enabled, e.Granted, e.Hash = true, b.manifest.Permissions.keys(), b.hash
-		return nil
+		e.Enabled, e.Granted, e.Hash = true, b.manifest.keys(), b.hash
+		return m.agree(st, id, b.manifest)
 	})
 }
 
@@ -196,6 +191,68 @@ func (m *Manager) edit(id string, fn func(*diskState) error) error {
 	return m.refresh(id, "its files or settings")
 }
 
+// adjust changes the user's choices for a plugin without loading it again: what runs goes on, with
+// the new choices from its next step. fn returns the keys of the settings it changed.
+func (m *Manager) adjust(id string, fn func(*diskState, *Manifest) ([]string, error)) error {
+	m.opMu.Lock()
+	defer m.opMu.Unlock()
+	if !m.started {
+		if err := m.scan(); err != nil {
+			return err
+		}
+	}
+	r := m.current(id)
+	if r == nil {
+		return fmt.Errorf("there is no plugin %q", clip(id, 40))
+	}
+	mf := &Manifest{}
+	if r.b != nil {
+		mf = r.b.manifest
+	}
+	return m.disk.locked(m.ctx, func() error {
+		st, err := m.disk.load()
+		if err != nil {
+			return err
+		}
+		if !r.builtIn {
+			if _, err := m.entry(st, id); err != nil {
+				return err
+			}
+		}
+		keys, err := fn(st, mf)
+		if err == nil {
+			err = m.disk.save(st)
+		}
+		if err != nil {
+			return err
+		}
+		m.apply(st, id, keys...)
+		return nil
+	})
+}
+
+// apply gives a plugin the choices just saved in st. Call it with the plugin folder locked, so
+// that an older state never follows a newer one.
+func (m *Manager) apply(st *diskState, id string, changed ...string) {
+	m.mu.Lock()
+	var in *instance
+	if r := m.records[id]; r != nil {
+		r.you = st.choices(id)
+		if r.loading != nil {
+			r.equip(r.loading)
+			r.missed = append(r.missed, changed...)
+		}
+		if in = r.in; in != nil {
+			r.equip(in)
+		}
+	}
+	m.mu.Unlock()
+	m.publish()
+	if in != nil {
+		in.settingsChanged(changed)
+	}
+}
+
 func (m *Manager) change(id string, fn func(*diskState) error) error {
 	return m.edit(id, func(st *diskState) error {
 		if err := fn(st); err != nil {
@@ -216,7 +273,7 @@ func (m *Manager) Remove(id string) error {
 		}
 		// The entry goes first: from here on nothing would run it.
 		delete(st.Plugins, id)
-		delete(st.Folders, id)
+		st.forget(id)
 		if err := m.disk.save(st); err != nil {
 			return err
 		}
@@ -284,11 +341,16 @@ func (m *Manager) install(b *bundle, link string, agree *agreement) (Installed, 
 		if agree != nil && agree.replaces != hash {
 			return errors.New("the installed plugin changed since the user was asked; try again")
 		}
-		keys := b.manifest.Permissions.keys()
+		keys := b.manifest.keys()
 		e := &diskEntry{Link: link}
-		if agree != nil || old != nil && old.Enabled && covered(old.Granted, keys) {
+		if agree != nil || old != nil && old.Enabled && covered(old.Granted, keys) && !needsMore(b.manifest, m.opt.Home, st.choices(id)) {
 			e.Enabled, e.Granted, e.Hash = true, keys, b.hash
 			res.Kept = agree == nil
+		}
+		if agree != nil {
+			if err := m.agree(st, id, b.manifest); err != nil {
+				return err
+			}
 		}
 		st.Plugins[id] = e
 		if link == "" {
@@ -349,7 +411,7 @@ func (m *Manager) Check(ctx context.Context, path string) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	rep := Report{Files: b.names(), PluginInfo: (&record{id: b.manifest.ID, b: b}).info(), Warnings: b.warnings()}
+	rep := Report{Files: b.names(), PluginInfo: (&record{id: b.manifest.ID, b: b, home: m.opt.Home}).info(), Warnings: b.warnings()}
 	in, note, err := m.dryLoad(ctx, b)
 	if err != nil {
 		return rep, err
@@ -406,6 +468,10 @@ func Pack(path string, w io.Writer) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	rep := Report{Files: b.names(), PluginInfo: (&record{id: b.manifest.ID, b: b}).info(), Warnings: b.warnings()}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return Report{}, err
+	}
+	rep := Report{Files: b.names(), PluginInfo: (&record{id: b.manifest.ID, b: b, home: home}).info(), Warnings: b.warnings()}
 	return rep, writeZip(w, b.files)
 }

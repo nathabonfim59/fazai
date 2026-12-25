@@ -109,14 +109,15 @@ local function card(it, lang, why)
 end
 
 local WORDS = {
-  en = { gone = "The file isn't there any more", part = "Only the start of the file is shown", empty = "The file is empty", no = "It can't be shown here" },
-  pt = { gone = "O arquivo não existe mais", part = "Só o começo do arquivo aparece", empty = "O arquivo está vazio", no = "Não dá para mostrar aqui" },
+  en = { gone = "The file isn't there any more", shut = "The gallery may not read this folder any more", part = "Only the start of the file is shown", empty = "The file is empty", no = "It can't be shown here" },
+  pt = { gone = "O arquivo não existe mais", shut = "A galeria não pode mais ler esta pasta", part = "Só o começo do arquivo aparece", empty = "O arquivo está vazio", no = "Não dá para mostrar aqui" },
 }
 
 -- The file itself, large.
 function M.large(it, lang)
   local w = WORDS[lang]
-  if not fazai.exists(it.path) then return { kind = "text", title = it.title, text = w.gone, tone = "warn" } end
+  local missing = files.missing(it.path)
+  if missing then return { kind = "text", title = it.title, text = w[missing], tone = "warn" } end
   local kind = files.kind(files.base(it.path))
   if kind == "image" then return { kind = "image", path = it.path } end
   if kind == "other" then return card(it, lang, w.no) end
@@ -137,8 +138,9 @@ end
 
 -- The file as one cell of the overview.
 function M.small(it, lang, caption)
-  if not fazai.exists(it.path) then
-    return { kind = "text", title = it.title, text = WORDS[lang].gone, tone = "warn", caption = caption }
+  local missing = files.missing(it.path)
+  if missing then
+    return { kind = "text", title = it.title, text = WORDS[lang][missing], tone = "warn", caption = caption }
   end
   if files.kind(files.base(it.path)) == "image" then
     return { kind = "image", path = it.path, title = it.title, caption = caption }

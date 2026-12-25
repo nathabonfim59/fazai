@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/nathabonfim59/fazai/internal/core"
 )
 
 const (
@@ -36,6 +39,9 @@ type Manifest struct {
 	Main        string      `json:"main,omitempty"`
 	Native      string      `json:"native,omitempty"` // built-in plugins only
 	Permissions Permissions `json:"permissions"`
+	Settings    []Setting   `json:"settings,omitempty"`
+	// Folders offers the user to add folders; a plugin that lists some in Permissions has that anyway.
+	Folders bool `json:"folders,omitempty"`
 }
 
 // Permissions is everything a plugin may do besides computing.
@@ -147,7 +153,30 @@ func (m *Manifest) check(builtIn bool) error {
 	if !strings.HasSuffix(m.Main, ".lua") {
 		return errors.New("\"main\" must be a .lua file")
 	}
-	return m.Permissions.check()
+	if err := m.Permissions.check(); err != nil {
+		return err
+	}
+	return m.checkSettings()
+}
+
+// keys is what turning the plugin on agrees to, as Permissions.keys, with the default paths of its
+// settings: those are permissions too.
+func (m *Manifest) keys() []string {
+	out := m.Permissions.keys()
+	for _, s := range m.Settings {
+		if s.Type != core.SettingPaths || s.Access == core.PathNone {
+			continue
+		}
+		kind := string(s.Access)
+		if s.Files {
+			kind += "-file"
+		}
+		for _, p := range s.def.([]string) {
+			out = append(out, kind+":"+p)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 func checkText(field, v string, max int, required bool) error {

@@ -17,6 +17,7 @@ type Admin interface {
 	Disable(ctx context.Context, id string) error
 	Remove(ctx context.Context, id string) error
 	SetFolder(ctx context.Context, id, path string, on, write bool) error
+	SetSetting(ctx context.Context, id, key string, value any) error
 	SetSecret(ctx context.Context, id, name, value string) error
 	Send(ctx context.Context, id, text string) (string, error)
 }
@@ -54,6 +55,10 @@ func (l local) SetFolder(_ context.Context, id, path string, on, write bool) err
 	return l.m.SetFolder(id, path, on, write)
 }
 
+func (l local) SetSetting(_ context.Context, id, key string, value any) error {
+	return l.m.SetSetting(id, key, value)
+}
+
 func (l local) SetSecret(_ context.Context, id, name, value string) error {
 	return l.m.SetSecret(id, name, value)
 }
@@ -72,6 +77,7 @@ func (l local) Send(ctx context.Context, id, text string) (string, error) {
 type params struct {
 	ID, Path, Hash, Name, Value, Text string
 	Link, On, Write                   bool
+	Setting                           any `json:",omitempty"` // for SetSetting; Value is text
 }
 
 // Register adds the plugin.* methods to the daemon's socket.
@@ -94,6 +100,9 @@ func (m *Manager) Register(srv *ipc.Server) {
 	handle("remove", func(ctx context.Context, p params) (any, error) { return nil, l.Remove(ctx, p.ID) })
 	handle("folder", func(ctx context.Context, p params) (any, error) {
 		return nil, l.SetFolder(ctx, p.ID, p.Path, p.On, p.Write)
+	})
+	handle("setting", func(ctx context.Context, p params) (any, error) {
+		return nil, l.SetSetting(ctx, p.ID, p.Name, p.Setting)
 	})
 	handle("secret", func(ctx context.Context, p params) (any, error) {
 		return nil, l.SetSecret(ctx, p.ID, p.Name, p.Value)
@@ -135,6 +144,10 @@ func (r remote) Remove(ctx context.Context, id string) error {
 
 func (r remote) SetFolder(ctx context.Context, id, path string, on, write bool) error {
 	return r.c.Call(ctx, "plugin.folder", params{ID: id, Path: path, On: on, Write: write}, nil)
+}
+
+func (r remote) SetSetting(ctx context.Context, id, key string, value any) error {
+	return r.c.Call(ctx, "plugin.setting", params{ID: id, Name: key, Setting: value}, nil)
 }
 
 func (r remote) SetSecret(ctx context.Context, id, name, value string) error {

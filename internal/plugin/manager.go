@@ -113,7 +113,9 @@ type record struct {
 	err     string // why it isn't running
 	in      *instance
 	listed  string // hash of the files whose permissions List last showed
-	folders []userFolder
+	you     choices
+	loading *instance // being loaded; apply reaches it too
+	missed  []string  // settings changed meanwhile
 	home    string
 	stamp   string // state of a linked folder's files when it was read
 }
@@ -294,7 +296,7 @@ func (m *Manager) scan() error {
 			m.log.Warn("an installed plugin has the id of one that comes with fazai; it is not used", "id", id)
 			continue
 		}
-		records[id] = m.readInstalled(id, st.Plugins[id], st.Folders[id])
+		records[id] = m.readInstalled(id, st.Plugins[id], st.choices(id))
 	}
 	m.mu.Lock()
 	for id, r := range records {
@@ -328,7 +330,7 @@ func (m *Manager) builtInIDs() []string {
 func (m *Manager) isBuiltIn(id string) bool { return slices.Contains(m.builtInIDs(), id) }
 
 func (m *Manager) readBuiltIn(id string, st *diskState) *record {
-	r := &record{id: id, builtIn: true, folders: st.Folders[id], home: m.opt.Home, enabled: !slices.Contains(st.BuiltInOff, id)}
+	r := &record{id: id, builtIn: true, you: st.choices(id), home: m.opt.Home, enabled: !slices.Contains(st.BuiltInOff, id)}
 	sub, err := fs.Sub(m.opt.BuiltIn, id)
 	if err == nil {
 		var files map[string][]byte
@@ -344,12 +346,12 @@ func (m *Manager) readBuiltIn(id string, st *diskState) *record {
 		return r
 	}
 	// What the user agreed to by keeping it on is what fazai shipped.
-	r.entry = diskEntry{Enabled: r.enabled, Hash: r.b.hash, Granted: r.b.manifest.Permissions.keys()}
+	r.entry = diskEntry{Enabled: r.enabled, Hash: r.b.hash, Granted: r.b.manifest.keys()}
 	return r
 }
 
-func (m *Manager) readInstalled(id string, e *diskEntry, folders []userFolder) *record {
-	r := &record{id: id, folders: folders, home: m.opt.Home}
+func (m *Manager) readInstalled(id string, e *diskEntry, you choices) *record {
+	r := &record{id: id, you: you, home: m.opt.Home}
 	if e != nil {
 		r.entry = *e
 		r.enabled = e.Enabled
@@ -379,7 +381,7 @@ func (r *record) agreed() error {
 	switch {
 	case r.b == nil:
 		return errors.New(r.err)
-	case !covered(r.entry.Granted, r.b.manifest.Permissions.keys()):
+	case !covered(r.entry.Granted, r.b.manifest.keys()), !r.builtIn && needsMore(r.b.manifest, r.home, r.you):
 		return errors.New("it asks for more than you agreed to; turn it on again to agree")
 	case r.entry.Link == "" && r.entry.Hash != r.b.hash:
 		return errors.New("its files changed since you turned it on; turn it on again if that was you")
@@ -392,10 +394,16 @@ func (m *Manager) launch(r *record) {
 	if !r.enabled || m.ctx.Err() != nil {
 		return
 	}
+	m.mu.Lock()
 	err := r.agreed()
+	m.mu.Unlock()
 	var in *instance
 	if err == nil {
-		if in, err = m.newInstance(r.b, false, r.folders...); err == nil {
+		if in, err = m.newInstance(r.b, false); err == nil {
+			m.mu.Lock()
+			r.equip(in)
+			r.loading, r.missed = in, nil
+			m.mu.Unlock()
 			if err = in.load(m.ctx); err != nil {
 				err = errors.New(in.errText(err))
 				in.stop()
@@ -403,6 +411,8 @@ func (m *Manager) launch(r *record) {
 		}
 	}
 	m.mu.Lock()
+	r.loading = nil
+	missed := r.missed
 	current := m.records[r.id] == r && m.ctx.Err() == nil
 	switch {
 	case !current:
@@ -421,13 +431,33 @@ func (m *Manager) launch(r *record) {
 		return
 	default:
 		in.start()
+		in.settingsChanged(missed)
 	}
 	m.publish()
 }
 
+// equip gives in the user's present choices. Call it with m.mu.
+func (r *record) equip(in *instance) {
+	mf := in.b.manifest
+	in.files.now.Store(accessOf(mf, r.home, r.you, false))
+	list := settingsOf(mf, r.home, r.you)
+	in.settings.Store(&list)
+}
+
+// choices are the user's for a plugin that may not be there.
+func (m *Manager) choices(id string) choices {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if r := m.records[id]; r != nil {
+		return r.you
+	}
+	return choices{}
+}
+
 // newInstance builds a plugin's world. dry is for checking one: it gets an empty folder and no
-// permission on files, secrets, or anything outside.
-func (m *Manager) newInstance(b *bundle, dry bool, folders ...userFolder) (*instance, error) {
+// permission on files, secrets, or anything outside. It has no files and only the default settings
+// until equip.
+func (m *Manager) newInstance(b *bundle, dry bool) (*instance, error) {
 	id := b.manifest.ID
 	p := &b.manifest.Permissions
 	in := &instance{
@@ -438,6 +468,8 @@ func (m *Manager) newInstance(b *bundle, dry bool, folders ...userFolder) (*inst
 	in.ctx, in.cancel = context.WithCancel(m.ctx)
 	in.host = hostHooks{failed: func(in *instance, err error) { go m.failed(in, err) }}
 	protected := []string{m.opt.StateDir, m.opt.ConfigDir}
+	defaults := settingsOf(b.manifest, m.opt.Home, choices{})
+	in.settings.Store(&defaults)
 	if dry {
 		tmp, err := os.MkdirTemp("", "fazai-plugin-")
 		if err != nil {
@@ -445,7 +477,7 @@ func (m *Manager) newInstance(b *bundle, dry bool, folders ...userFolder) (*inst
 		}
 		context.AfterFunc(in.ctx, func() { _ = os.RemoveAll(tmp) })
 		in.log = slog.New(slog.DiscardHandler)
-		in.files = newFileAccess(&Permissions{}, m.opt.Home, filepath.Join(tmp, "data"), filepath.Join(tmp, "plugin"), protected)
+		in.files = newFileAccess(m.opt.Home, filepath.Join(tmp, "data"), filepath.Join(tmp, "plugin"), protected)
 		in.kv = &kvStore{mem: true, data: map[string]json.RawMessage{}}
 		in.secret = func(string) (string, bool, error) { return "", false, nil }
 		if err := writeTree(in.files.pluginDir, b.files); err != nil {
@@ -461,9 +493,8 @@ func (m *Manager) newInstance(b *bundle, dry bool, folders ...userFolder) (*inst
 		if err != nil {
 			return nil, err
 		}
-		in.files = newFileAccess(p, m.opt.Home, data, dir, protected)
+		in.files = newFileAccess(m.opt.Home, data, dir, protected)
 		in.files.private = m.private
-		in.files.folders = slices.Clone(folders)
 		in.files.programs = programFolders(m.opt.Environ(), m.opt.Home)
 		in.files.links, in.files.only = m.linkFolders, m.opt.only
 		if in.kv, err = openStore(m.disk.dir.Sub("store"), id); err != nil {
@@ -618,7 +649,7 @@ func (m *Manager) refresh(id, changed string) error {
 	case m.isBuiltIn(id):
 		r = m.readBuiltIn(id, st)
 	case st.Plugins[id] != nil:
-		r = m.readInstalled(id, st.Plugins[id], st.Folders[id])
+		r = m.readInstalled(id, st.Plugins[id], st.choices(id))
 	}
 	m.mu.Lock()
 	var old *instance
@@ -724,13 +755,18 @@ func (r *record) info() core.PluginInfo {
 	if r.b != nil {
 		mf := r.b.manifest
 		info.Name, info.Version, info.Description, info.Author = mf.Name, mf.Version, mf.Description, mf.Author
-		info.Permissions = append(mf.Permissions.Sentences(), folderSentences(r.home, r.folders)...)
+		// Before it is on, this is what turning it on allows; afterwards what it may do.
+		info.Permissions = sentences(mf, r.home, r.you, !r.enabled || r.agreed() != nil)
+		info.Settings = settingsOf(mf, r.home, r.you)
+		info.Folders = accessOf(mf, r.home, r.you, false).folderList()
+		info.TakesFolders = takesFolders(mf, r.you)
 	}
 	return info
 }
 
 func cloneInfo(i core.PluginInfo) core.PluginInfo {
 	i.Permissions, i.Tools, i.Phrases = slices.Clone(i.Permissions), slices.Clone(i.Tools), slices.Clone(i.Phrases)
+	i.Settings, i.Folders = cloneSettings(i.Settings), slices.Clone(i.Folders)
 	return i
 }
 

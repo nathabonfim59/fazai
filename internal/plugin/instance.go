@@ -107,6 +107,8 @@ type instance struct {
 	fetcher *fetcher
 	kv      *kvStore
 	secret  func(name string) (string, bool, error)
+	// settings are replaced as a whole when the user changes one.
+	settings atomic.Pointer[[]core.PluginSetting]
 
 	ctx    context.Context // ends when the plugin is stopped
 	cancel context.CancelFunc
@@ -680,7 +682,7 @@ func (in *instance) turnContext(ctx context.Context, request string) string {
 
 // queue hands an event to the plugin without waiting. A plugin that doesn't keep up loses events.
 func (in *instance) queue(ev event) bool {
-	if len(in.handlers[ev.name]) == 0 {
+	if len(in.handlers[ev.name]) == 0 && ev.name != "settings" {
 		return false
 	}
 	select {
@@ -692,12 +694,22 @@ func (in *instance) queue(ev event) bool {
 	}
 }
 
+func (in *instance) settingsChanged(keys []string) {
+	for _, k := range keys {
+		in.queue(event{name: "settings", fields: map[string]any{"key": k}})
+	}
+}
+
 func (in *instance) eventLoop() {
 	for {
 		select {
 		case <-in.ctx.Done():
 			return
 		case ev := <-in.events:
+			if ev.name == "settings" && len(in.handlers[ev.name]) == 0 {
+				// Phrases may depend on a setting, and are asked for again after a call.
+				_ = in.do(in.ctx, callState{mode: modeEvent}, eventTimeout, func(context.Context) error { return nil })
+			}
 			for _, fn := range in.handlers[ev.name] {
 				out, err := in.runEvent(in.ctx, ev, fn)
 				if ev.reply != nil { // message has one handler

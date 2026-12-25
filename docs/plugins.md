@@ -67,7 +67,8 @@ The arrow keys and the mouse work too, and Esc closes it. *“Open the gallery�
 
 The agent knows which file is in front of you, so *“make this one's title bigger”* works. It also gets your notes and verdicts. It can look at a PNG or JPEG; of other files it gets the path.
 
-- It reads Documents, Downloads, Desktop, Pictures, Videos, Music and Designs in your home folder, or their Portuguese names. For any other folder it asks you once and remembers the answer. See [folders](#folders).
+- It reads Documents, Downloads, Desktop, Pictures, Videos, Music and Designs in your home folder, or their Portuguese names. In its [settings](#settings) you choose which: take out the ones it shouldn't see, or add *~/Work/designs* and say *“show me the files in designs”*. For any other folder it asks you once and remembers the answer.
+- There you also choose whether it opens with the overview or one file, the order, and how many levels of subfolders it includes.
 - It shows 300 files at a time and the first 400 lines of a text. When something is left out, the screen says so.
 
 ### Canvas
@@ -152,15 +153,36 @@ A plugin can do nothing outside itself unless its list says so. The list is in p
 
 Only install plugins from people you trust. The list limits what one can reach, not what it does with it: a plugin that may read a folder and reach a site can send that folder to that site.
 
+## Settings
+
+A plugin can have settings of its own. You find them with the plugin in fazai's settings, or in a terminal:
+
+```
+fazai plugin settings gallery                              # all of them, with what each accepts
+fazai plugin settings gallery sort newest
+fazai plugin settings gallery sort --reset                 # back to the default
+fazai plugin settings gallery folders add ~/Work/designs
+fazai plugin settings gallery folders remove ~/Downloads
+```
+
+A change counts at once. Your settings stay when a plugin is updated or turned off, and go when you remove it.
+
+**A list of folders or files is also what the plugin may use.** Putting a folder in it lets the plugin use everything inside. Taking it out ends that, unless another folder you allow contains it. fazai refuses folders that keep keys or passwords, and the others [no plugin gets](#folders).
+
 ## Folders
+
+You can switch off any folder a plugin asks for and leave the rest on. It then can't reach that folder in any way, and this stays when the plugin is updated. Two things to know: a command you allowed the plugin to run can still read what any program of yours can, and a folder you add yourself inside one that is off does count.
 
 A plugin can ask to read a folder that isn't on its list, for example when you say *“show me the files in ~/Work/designs”*. Some ask to change files too: that is a separate question, which says **read AND CHANGE**. You see the folder's name, and a yes counts from then on, for every file in it. It is asked in [yolo mode](./cli.md#yolo) too. A plugin can never ask for your whole home folder, for system folders or hidden ones, or for places where keys, passwords and browser profiles are kept.
 
 ```
-fazai plugin folder gallery                       # the folders you allowed
-fazai plugin folder gallery add ~/Work/designs    # to read; --write also lets it change and delete
-fazai plugin folder gallery remove ~/Work/designs
+fazai plugin folder video-maker                       # its folders, and which are on
+fazai plugin folder video-maker off ~/Videos/fazai    # one it asks for; on switches it back on
+fazai plugin folder video-maker add ~/Work/clips      # to read; --write also lets it change and delete
+fazai plugin folder video-maker remove ~/Work/clips
 ```
+
+If a plugin needs a folder that is off, it can ask you again, and a yes switches it back on.
 
 ## Secrets
 

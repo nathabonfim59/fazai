@@ -19,29 +19,101 @@ A plugin is a folder, or a `.zip` of one, with a `plugin.json` and Lua code. The
     "http": ["api.example.com"],
     "commands": ["ffmpeg -i"],
     "secrets": ["VIDEO_API_KEY"],
-    "read": ["~/Pictures"],
     "write": ["~/Videos/fazai"],
     "tools": ["open_url", "screenshot"],
     "ui": true
-  }
+  },
+  "settings": [
+    { "key": "pictures", "type": "paths", "label": "Pictures to start from", "access": "read", "default": ["~/Pictures"] },
+    { "key": "seconds", "type": "slider", "label": "Length", "min": 1, "max": 10, "default": 5, "unit": "s" }
+  ]
 }
 ```
 
 - `id`: 2 to 32 of `a-z`, `0-9` and `-`, starting with a letter. `api` is `1`. `main` defaults to `main.lua`. Unknown fields are an error.
 - Nothing is allowed unless `permissions` names it. The user sees the whole list in plain words before the plugin is turned on. An update that asks for more is turned off until the user agrees again.
+- `settings` are what the user can change, see [Settings](#settings).
+- `"folders": true` offers the user to add folders to a plugin that lists none, because it asks for them with `fazai.allow`.
 
 | Permission | Allows |
 | --- | --- |
 | `http` | Requests to these exact hosts, over https. `*.example.com` allows its subdomains. A host may have a port. `http://localhost:PORT` and `http://127.0.0.1:PORT` can be listed for programs on this computer. A redirect to a host that isn't listed is refused. |
 | `commands` | Running these programs. Each entry is the start of a command, split at spaces: `ffmpeg -i` allows `{"ffmpeg","-i",…}` only. No shell is involved, and shells, `sudo` and interpreters (`sh`, `bash`, `python`, `node`, …) can't be listed. For anything else, call the `run_command` tool, which asks the user. |
 | `secrets` | Reading these values, which the user sets with `fazai plugin secret <id> <NAME>`. |
-| `read`, `write` | Files under these folders. `write` includes `read`. Links that lead out are refused. The plugin's own data folder is always allowed. |
+| `read`, `write` | Files under these folders. `write` includes `read`. Links that lead out are refused. The plugin's own data folder is always allowed. The user can switch any of them off, so handle the error. For folders the user should choose, use a [setting](#settings) of type `paths` instead. |
 | `tools` | Calling these fazai tools with `fazai.call`. `"*"` allows all of them, those of other plugins too. `plugin:notes` allows the tools of the plugin `notes`. Approvals and takeover work as for the agent. |
 | `ui` | Showing views. |
 | `html` | Showing its own HTML pages, with `ui`. The user also has to turn on *Custom HTML screens* in the settings; it is off by default. |
 | `ask` | Starting a request to the agent with `fazai.ask`, after the user did something in this plugin's view. |
 
 The plugins that come with fazai use this same file, the same permissions and the same functions as any other. The one exception is `browser`, whose tools are part of fazai itself.
+
+## Settings
+
+A plugin declares its settings in `plugin.json`, and the user changes them in fazai's settings or with `fazai plugin settings`. fazai draws the control, checks the value and keeps it. The plugin reads it:
+
+```json
+"settings": [
+  { "key": "photos", "type": "paths", "label": "Photos", "hint": "Where to look for pictures",
+    "access": "read", "default": ["~/Pictures"] },
+  { "key": "order", "type": "choice", "label": "Order", "default": "name",
+    "choices": [{ "value": "name", "label": "Name" }, { "value": "newest", "label": "Newest first" }] },
+  { "key": "count", "type": "slider", "label": "Pictures at a time", "min": 1, "max": 12, "default": 6 },
+  { "key": "pause", "type": "number", "label": "Change every", "min": 5, "default": 30, "unit": "s" },
+  { "key": "titles", "type": "toggle", "label": "Show the names", "default": true },
+  { "key": "heading", "type": "text", "label": "Heading", "default": "Photos" }
+]
+```
+
+```lua
+local function wall()
+  local found = {}
+  for _, folder in ipairs(fazai.settings.get("photos")) do
+    -- One of them may be gone, or empty.
+    local ok, list = pcall(fazai.list, folder)
+    for _, f in ipairs(ok and list or {}) do
+      if f.name:lower():find("%.png$") or f.name:lower():find("%.jpe?g$") then
+        found[#found + 1] = { path = folder .. "/" .. f.name, name = f.name, modified = f.modified }
+      end
+    end
+  end
+  if fazai.settings.get("order") == "newest" then
+    table.sort(found, function(a, b) return a.modified > b.modified end)
+  end
+  local items = {}
+  for i = 1, math.min(#found, fazai.settings.get("count")) do
+    items[i] = { kind = "image", path = found[i].path, title = fazai.settings.get("titles") and found[i].name or nil }
+  end
+  if #items == 0 then items[1] = { kind = "text", text = "No pictures. Choose folders in the settings of this plugin" } end
+  fazai.show { id = "wall", title = fazai.settings.get("heading"), layout = "grid", items = items }
+end
+
+fazai.phrase { match = "show my photo wall", run = wall }
+fazai.on("settings", function() if fazai.view() then wall() end end)
+```
+
+| `type` | Value in Lua | Its own fields |
+| --- | --- | --- |
+| `toggle` | true or false | |
+| `number` | a number | `min`, `max`, `step` (1 if left out), `unit` |
+| `slider` | a number | the same; `min` and `max` are needed |
+| `text` | one line, 500 characters at most | |
+| `choice` | the `value` of one of them | `choices`: 2 to 20 of `{ "value", "label" }` |
+| `paths` | a list of full paths | `access`, `files` |
+
+- `key` is 1 to 32 of `a-z`, `0-9` and `_`. `label` is needed; `hint` is a short line below it. `number`, `slider` and `choice` need a `default`; without one a toggle is off, a text or list is empty. A number is a whole number of steps from `min`, or from 0. At most 24 settings.
+- `fazai.settings.get(key)` gives the present value, always one that fits, and raises for a key that isn't declared. It works everywhere, also while `main.lua` loads; but read a setting when you use it, since it can change. There is no way to change one from Lua. For what the plugin itself remembers, use `fazai.store`.
+- A change doesn't load the plugin again. It sends the event `settings` with the `key`, and phrases from a `match` function are asked for again.
+- Values stay when the plugin is updated or turned off. One that no longer fits what you declare counts as the default. New or changed settings don't turn the plugin off, except what is said next about paths.
+
+### Paths are permissions
+
+A setting of type `paths` is a list of folders, or of files with `"files": true`. `access` is what the plugin may do with what is in it: `"read"`, which is the default, `"write"`, which includes reading and deleting, or `"none"`, when the plugin only needs the words.
+
+- The list is the access: a folder with all that is in it, a file alone. Don't repeat the paths in `permissions`. When the user takes a path out, the access ends at once, also for a call that is under way, unless another folder the plugin may use holds it.
+- The `default` paths are permissions like any other: the user sees them before turning the plugin on, and an update with new ones, or with more `access`, is turned off until the user agrees. They count in the 64 entries permissions can have. A default folder that isn't there yet is fine.
+- What the user adds is checked as a folder of `fazai.allow` is, and must be there. If it later leads somewhere else, it gives no access until the user takes it out and adds it again. A path that is gone stays in the list, so handle errors for each one.
+- A list has 50 paths at most.
 
 ## The language
 
@@ -133,6 +205,7 @@ Text for the agent's instructions, at most 2 KB: when to use this plugin's tools
 | `step_done` | `{ tool = "click", title = "Clicking “Send”", ok = true }` |
 | `message` | `{ text = "…" }` from another program on this computer, see below. What `fn` returns is the answer. |
 | `view` | `{ view = "main", kind = "key", key = "right" }`, `kind = "select"` with `index`, `kind = "press"` with `item`, `kind = "message"` with `data`, or `kind = "closed"`, see [Views](#views) |
+| `settings` | `{ key = "count" }`: the user changed this [setting](#settings). |
 | `html_changed` | `{ available = true }`: HTML pages can or can't be shown from now on. For plugins with the `html` permission. |
 
 Events run after the fact, with 10 seconds, and can't use `fazai.call`.
@@ -170,6 +243,7 @@ Unless it says otherwise, a function that fails raises an error; use `pcall` to 
 | `fazai.stat(path)` | `{ name, dir, size, modified }` of one file or folder, or nil when it doesn't exist. |
 | `fazai.exists(path)`, `fazai.remove(path)` | `remove` deletes one file, or an empty folder. |
 | `fazai.store.get(key)`, `.set(key, value)`, `.keys()` | Small values kept between runs, 1 MB in all. Setting nil deletes. |
+| `fazai.settings.get(key)` | The value of a [setting](#settings) the plugin declares. |
 | `fazai.json.encode(v)`, `.decode(s)` | `fazai.json.null` stands for null, An empty table is written as `{}`. For an empty list write `fazai.json.array()`, or `fazai.json.array(t)` to mark a table that may be empty: then it is `[]`. This also counts for `fazai.post` and `fazai.store`. |
 | `fazai.show(view)`, `fazai.close(id)` | See below. |
 | `fazai.view()` | The id of this plugin's open view, or nil. |
@@ -199,7 +273,8 @@ end
 - It returns true, also when the plugin may already do that, or `false, "refused"` when the user said no or didn't answer.
 - Otherwise it raises `{ kind, message }`, as `fazai.call` does. `missing`: there is no such file or folder. `off_limits`: no plugin gets it, and the user wasn't asked: the home folder itself, system folders, hidden folders in the home folder, and places with keys, passwords or browser profiles, also through links; for writing also the folders of `PATH`. `stopped`: the user took over or cancelled. `failed`: anything else.
 - For a file it is about the folder it is in. To save a file that doesn't exist yet, ask for its folder.
-- Leave to read is never leave to write: that is a question of its own. Both are asked in yolo mode too, once for each folder, and count until the user takes them back with `fazai plugin folder <id> remove <folder>`.
+- Leave to read is never leave to write: that is a question of its own. Both are asked in yolo mode too, once for each folder, and count until the user takes them back in the settings or with `fazai plugin folder <id> remove <folder>`.
+- For a folder of `permissions` that the user switched off, it asks too, and a yes switches it back on.
 - A program in a folder the plugin may write to can't be run with `fazai.run`.
 
 ### Tools for fazai.call
@@ -378,10 +453,12 @@ expect 2 of 2
 | `file <path> [text]` | Makes a file. `\n` is a new line; a path with spaces goes in quotes. |
 | `copy <path in the plugin> <path>` | Copies a file or folder of the plugin, such as a picture. |
 | `secret <NAME> <value>` | Sets a secret. |
+| `setting <key> <value>` | The user changes a [setting](#settings): `on` or `off`, a number, a text (`""` for none) or the `value` of a choice. For a list, `add <path>` or `remove <path>`. Without a value it goes back to the default. |
+| `folder off <path>`, `folder on <path>` | The user switches off a folder of `permissions`, or back on. `folder add <path>` lets the plugin read one more, `folder write <path>` also change it, and `folder remove <path>` takes it back. |
 | `expect <text>`, `refute <text>` | The last step's output has, or doesn't have, this text. Line ends and extra spaces don't count. |
 | `help` | This list. |
 
-- `answer`, `result`, `fails`, `file` and `secret` come before the step that needs them. An answer or result that nothing asked for is a problem.
+- `answer`, `result`, `fails`, `file`, `setting`, `folder` and `secret` come before the step that needs them. An answer or result that nothing asked for is a problem.
 - An error is a problem unless an `expect` after the step names it.
 - Everything is temporary, the home folder too, so make the files you need. Nothing outside it is read or written, whatever `permissions` or `answer` say.
 - `fazai.call` never acts: the call is printed, its argument names are checked, and the script gives the result.

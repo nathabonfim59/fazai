@@ -175,3 +175,64 @@ func toolRow(t *testing.T, name string, schema json.RawMessage) string {
 	}
 	return "| `" + name + "` | " + args + " |"
 }
+
+func TestTrySettings(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir+"/plugin.json", withSettings("p-p", "1", `{"read":["~/Work"]}`, allSettings+`,
+{"key":"docs","type":"paths","label":"Docs","default":["~/Docs"]}`))
+	writeFile(t, dir+"/main.lua", `
+fazai.on("settings", function(e) fazai.notify(e.key .. " " .. fazai.json.encode(fazai.settings.get(e.key))) end)
+fazai.phrase { match = "read {p}", run = function(c) return fazai.read(c.p) end }`)
+	run := func(script string) (string, int) {
+		t.Helper()
+		var out strings.Builder
+		n, err := Try(t.Context(), TryOptions{Path: dir, Script: "-", In: strings.NewReader(script), Out: &out})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.String(), n
+	}
+	if out, n := run(`setting count 7
+expect notify: count 7
+setting count
+expect count 3
+setting loud off
+expect loud false
+setting name two words
+expect "two words"
+setting name ""
+expect name ""
+file ~/Docs/a.txt one
+file ~/Work/a.txt two
+say read ~/Docs/a.txt
+expect one
+setting docs remove ~/Docs
+say read ~/Docs/a.txt
+expect not allowed
+setting docs add ~/Work
+folder off ~/Docs/x
+expect nothing
+`); n != 2 || !strings.Contains(out, "isn't one of the folders") {
+		t.Errorf("%d %s", n, out)
+	}
+	if out, n := run(`file ~/Work/a.txt two
+folder off ~/Work
+say read ~/Work/a.txt
+expect switched off
+folder on ~/Work
+say read ~/Work/a.txt
+expect answer: two
+file ~/More/a.txt three
+folder add ~/More
+say read ~/More/a.txt
+expect answer: three
+folder remove ~/More
+say read ~/More/a.txt
+expect not allowed
+`); n != 0 {
+		t.Errorf("%d %s", n, out)
+	}
+	if out, n := run("setting nope 1\nsetting count x\nsetting count 0\nfolder shut ~/Work\nsetting docs add /etc\n"); n != 5 {
+		t.Errorf("%d %s", n, out)
+	}
+}

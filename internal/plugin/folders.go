@@ -88,8 +88,13 @@ func privatePlaces(environ []string) []string {
 // checkUserFolder decides whether the user may be asked about a folder at all. The name and the
 // place it really leads to both have to pass.
 func checkUserFolder(home string, private []string, path string) (userFolder, error) {
+	return checkUserPath(home, private, path, false)
+}
+
+// checkUserPath is checkUserFolder, for a file with file.
+func checkUserPath(home string, private []string, path string, file bool) (userFolder, error) {
 	if !filepath.IsAbs(path) || !plainText(path) || len(path) > 1024 {
-		return userFolder{}, errors.New("the folder's path isn't valid")
+		return userFolder{}, errors.New("the path isn't valid")
 	}
 	path = filepath.Clean(path)
 	// Before the disk is looked at: an error must not tell whether a private file exists.
@@ -103,8 +108,11 @@ func checkUserFolder(home string, private []string, path string) (userFolder, er
 	if why := offLimits(home, private, real); why != "" {
 		return userFolder{}, fmt.Errorf("%w: %s %s", errDenied, path, why)
 	}
-	if info, err := os.Stat(real); err != nil || !info.IsDir() {
+	switch info, err := os.Stat(real); {
+	case !file && (err != nil || !info.IsDir()):
 		return userFolder{}, fmt.Errorf("%s isn't a folder", path)
+	case file && (err != nil || !info.Mode().IsRegular()):
+		return userFolder{}, fmt.Errorf("%s isn't a file", path)
 	}
 	return userFolder{Path: path, Real: real}, nil
 }
@@ -171,7 +179,7 @@ func (in *instance) apiAllow(c *lua.Call) ([]lua.Value, error) {
 		return nil, errors.New(`the second argument is "read" or "write"`)
 	}
 	if write {
-		_, _, err = in.files.find(path, true)
+		_, err = in.files.find(path, true)
 	} else {
 		_, err = in.files.stat(path)
 	}
@@ -194,8 +202,13 @@ func (in *instance) apiAllow(c *lua.Call) ([]lua.Value, error) {
 	if err != nil {
 		return nil, in.callError(c, allowKind(err), err.Error())
 	}
-	others := slices.DeleteFunc(slices.Clone(in.files.folders), func(o userFolder) bool { return o.Path == f.Path })
-	if len(others) >= maxUserFolders {
+	others := 0
+	for _, g := range in.files.now.Load().grants {
+		if g.from == fromUser && !samePath(g.path, f.Path) {
+			others++
+		}
+	}
+	if others >= maxUserFolders {
 		return nil, in.callError(c, kindFailed, fmt.Sprintf("the user already allowed %d folders", maxUserFolders))
 	}
 	in.calling.Store(true)
@@ -206,7 +219,6 @@ func (in *instance) apiAllow(c *lua.Call) ([]lua.Value, error) {
 		return nil, err
 	}
 	if granted {
-		in.files.folders = append(others, f)
 		return []lua.Value{true}, nil
 	}
 	if callKind(res) == kindRefused {
@@ -292,8 +304,8 @@ func (m *Manager) prepareAllow(raw json.RawMessage) (tools.Prepared, bool, error
 	}, true, nil
 }
 
-// grant remembers a folder the user just agreed to. The plugin is in the middle of a call, so
-// unlike every other change this one must not restart it.
+// grant remembers a folder the user just agreed to. It doesn't wait for other changes to plugins:
+// one of them may be waiting for the call that asked.
 func (m *Manager) grant(t *ticket) error {
 	now, err := checkUserFolder(m.opt.Home, m.private, t.folder.Path)
 	if err != nil {
@@ -303,8 +315,7 @@ func (m *Manager) grant(t *ticket) error {
 		return errors.New("the folder changed while the user was asked")
 	}
 	id := t.in.id
-	var list []userFolder
-	err = m.disk.locked(m.ctx, func() error {
+	return m.disk.locked(m.ctx, func() error {
 		st, err := m.disk.load()
 		if err != nil {
 			return err
@@ -312,80 +323,13 @@ func (m *Manager) grant(t *ticket) error {
 		if t.in.ctx.Err() != nil {
 			return errStopped
 		}
-		list = addFolder(st, id, t.folder)
-		return m.disk.save(st)
-	})
-	if err != nil {
-		return err
-	}
-	m.mu.Lock()
-	if r := m.records[id]; r != nil && r.in == t.in {
-		r.folders = list
-	}
-	m.mu.Unlock()
-	m.publish()
-	return nil
-}
-
-func addFolder(st *diskState, id string, f userFolder) []userFolder {
-	list := slices.DeleteFunc(slices.Clone(st.Folders[id]), func(o userFolder) bool { return o.Path == f.Path })
-	list = append(list, f)
-	if st.Folders == nil {
-		st.Folders = map[string][]userFolder{}
-	}
-	st.Folders[id] = list
-	return list
-}
-
-// SetFolder lets a plugin read a folder, with write also change it, or takes both back. path is
-// absolute.
-func (m *Manager) SetFolder(id, path string, on, write bool) error {
-	path = filepath.Clean(path)
-	var f userFolder
-	if on {
-		var err error
-		if f, err = checkUserFolder(m.opt.Home, m.private, path); err != nil {
+		if err := m.turnOnFolder(st, id, t.in.b.manifest, t.folder.Path, t.folder.Write, func() (userFolder, error) { return t.folder, nil }); err != nil {
 			return err
 		}
-		if f.Write = write; write {
-			a := &fileAccess{programs: programFolders(m.opt.Environ(), m.opt.Home), links: m.linkFolders}
-			if err := a.checkTarget(f.Real); err != nil {
-				return err
-			}
+		if err := m.disk.save(st); err != nil {
+			return err
 		}
-	}
-	return m.change(id, func(st *diskState) error {
-		if !m.isBuiltIn(id) {
-			if _, err := m.entry(st, id); err != nil {
-				return err
-			}
-		}
-		if on {
-			if len(st.Folders[id]) >= maxUserFolders && !slices.ContainsFunc(st.Folders[id], func(o userFolder) bool { return o.Path == f.Path }) {
-				return fmt.Errorf("it already has %d folders", maxUserFolders)
-			}
-			addFolder(st, id, f)
-			return nil
-		}
-		left := slices.DeleteFunc(slices.Clone(st.Folders[id]), func(o userFolder) bool { return o.Path == path || o.Real == path })
-		if len(left) == len(st.Folders[id]) {
-			return fmt.Errorf("%s isn't one of the folders you allowed", path)
-		}
-		if st.Folders[id] = left; len(left) == 0 {
-			delete(st.Folders, id)
-		}
+		m.apply(st, id)
 		return nil
 	})
-}
-
-func folderSentences(home string, list []userFolder) []string {
-	var out []string
-	for _, f := range list {
-		what := "Read files in "
-		if f.Write {
-			what = "Read, change and delete files in "
-		}
-		out = append(out, what+tilde(home, f.Path)+", which you allowed")
-	}
-	return out
 }

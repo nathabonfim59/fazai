@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 )
 
@@ -23,31 +25,21 @@ const (
 // lead out of it.
 type fileAccess struct {
 	home      string
-	dataDir   string   // always allowed
-	pluginDir string   // readable: the plugin's own files
-	read      []string // clean absolute folders
-	write     []string
-	folders   []userFolder // allowed by the user one by one
-	private   []string     // see checkUserFolder
-	protected []string     // fazai's own folders: no permission reaches them
-	programs  []string     // folders programs are started from: never written to
+	dataDir   string // always allowed
+	pluginDir string // readable: the plugin's own files
+	now       atomic.Pointer[access]
+	private   []string // see checkUserFolder
+	protected []string // fazai's own folders: no permission reaches them
+	programs  []string // folders programs are started from: never written to
 	links     func() []string
 	only      string // in a test: nothing outside this folder is reached
 	denied    bool   // something was refused by permission (see dryLoad)
 }
 
-func newFileAccess(p *Permissions, home, dataDir, pluginDir string, protected []string) *fileAccess {
+// newFileAccess reaches the plugin's own folders only, until now is set.
+func newFileAccess(home, dataDir, pluginDir string, protected []string) *fileAccess {
 	a := &fileAccess{home: home, dataDir: dataDir, pluginDir: pluginDir}
-	for _, s := range p.Read {
-		if d := a.expand(s); usable(s, d) {
-			a.read = append(a.read, d)
-		}
-	}
-	for _, s := range p.Write {
-		if d := a.expand(s); usable(s, d) {
-			a.write = append(a.write, d)
-		}
-	}
+	a.now.Store(&access{})
 	for _, d := range protected {
 		if d != "" {
 			a.protected = append(a.protected, realPath(d))
@@ -56,24 +48,16 @@ func newFileAccess(p *Permissions, home, dataDir, pluginDir string, protected []
 	return a
 }
 
-// usable drops a folder written for another system, which expand would place in the data folder.
-func usable(raw, full string) bool {
-	return filepath.IsAbs(full) && (strings.HasPrefix(raw, "~/") || filepath.IsAbs(filepath.FromSlash(raw)))
-}
-
 // expand turns a path as a plugin writes it into a clean one: ~/ is the home folder, and what
 // isn't absolute is in the plugin's data folder.
 func (a *fileAccess) expand(p string) string {
-	p = filepath.FromSlash(p)
-	switch {
-	case p == "~":
+	if p == "~" {
 		return a.home
-	case strings.HasPrefix(p, "~"+string(filepath.Separator)):
-		return filepath.Join(a.home, p[2:])
-	case filepath.IsAbs(p):
-		return filepath.Clean(p)
 	}
-	return filepath.Join(a.dataDir, p)
+	if full, ok := expandHome(a.home, p); ok {
+		return full
+	}
+	return filepath.Join(a.dataDir, filepath.FromSlash(p))
 }
 
 // realPath resolves the links of as much of p as exists.
@@ -95,72 +79,151 @@ func realPath(p string) string {
 // errDenied marks a refusal by permission, as opposed to a file that isn't there.
 var errDenied = errors.New("not allowed")
 
-// find looks for the grant that covers path: the real folder it is about, and path inside it, "."
-// for the folder itself.
-func (a *fileAccess) find(path string, write bool) (dir, rel string, err error) {
+// spot is a path the plugin may use: the real folder it is opened through, and the path inside it,
+// "." for the folder itself.
+type spot struct {
+	dir, rel, full string
+	g              *grant
+	from           *access // that allowed it
+}
+
+// find looks for the grant that covers path, the closest one first.
+func (a *fileAccess) find(path string, write bool) (s spot, err error) {
 	defer func() { a.denied = a.denied || errors.Is(err, errDenied) }()
 	if path == "" || strings.ContainsRune(path, 0) {
-		return "", "", errors.New("the path is empty or has a NUL character")
+		return s, errors.New("the path is empty or has a NUL character")
 	}
-	full := a.expand(path)
-	grants := append([]string{a.dataDir}, a.write...)
-	listed := a.write // by the manifest
-	if !write {
-		grants = append(grants, a.read...)
-		listed = append(slices.Clone(a.write), a.read...)
-		if a.pluginDir != "" {
-			grants = append(grants, a.pluginDir)
-		}
+	full, now := a.expand(path), a.now.Load()
+	grants := []*grant{{path: a.dataDir, own: true, write: true}}
+	if a.pluginDir != "" {
+		grants = append(grants, &grant{path: a.pluginDir, own: true})
 	}
-	for _, f := range a.folders {
-		if f.Write || !write {
-			grants = append(grants, f.Path)
-		}
+	for i := range now.grants {
+		grants = append(grants, &now.grants[i])
 	}
-	grant := ""
+	grants = slices.DeleteFunc(grants, func(g *grant) bool {
+		return write && !g.write || !inside(g.path, full) || g.file && !samePath(g.path, full)
+	})
+	slices.SortStableFunc(grants, func(x, y *grant) int { return len(y.path) - len(x.path) })
 	for _, g := range grants {
-		if inside(g, full) && len(g) > len(grant) {
-			grant = g
+		s, gerr := a.try(now, g, path, full, write)
+		if gerr == nil {
+			return s, nil
+		}
+		if err == nil {
+			err = gerr
 		}
 	}
-	if grant == "" {
+	if err == nil {
 		what := "read"
 		if write {
 			what = "write"
 		}
-		return "", "", fmt.Errorf("%w: %s is not in a folder listed in permissions.%s", errDenied, path, what)
+		err = fmt.Errorf("%w: %s is not in a folder listed in permissions.%s, nor one the user allowed", errDenied, path, what)
 	}
-	dir = grant
-	if grant != a.dataDir && grant != a.pluginDir {
-		dir = realPath(grant)
-		if !slices.Contains(listed, grant) {
-			// Allowed by the user: it has to be the same place still.
-			for _, f := range a.folders {
-				if f.Path == grant && f.Real != dir {
-					return "", "", fmt.Errorf("%w: %s leads somewhere else since you allowed it", errDenied, grant)
-				}
+	return spot{}, err
+}
+
+// try checks what g allows against the disk as it is now.
+func (a *fileAccess) try(now *access, g *grant, path, full string, write bool) (spot, error) {
+	s := spot{dir: g.path, full: full, g: g, from: now}
+	off := func(o string) error {
+		return fmt.Errorf("%w: the user switched off %s for this plugin", errDenied, tilde(a.home, o))
+	}
+	if !g.own {
+		if o := now.blocked(g, full); o != "" {
+			return s, off(o)
+		}
+		s.dir = realPath(g.path)
+		if g.user {
+			// It has to be the same place still.
+			if g.real != s.dir {
+				return s, fmt.Errorf("%w: %s leads somewhere else since you allowed it", errDenied, g.path)
 			}
-			if _, err := checkUserFolder(a.home, a.private, grant); err != nil {
-				return "", "", err
+			if _, err := checkUserPath(a.home, a.private, g.path, g.file); err != nil {
+				return s, err
 			}
 		}
-		if err := a.checkGrant(grant, dir); err != nil {
-			return "", "", err
+		if err := a.checkGrant(g.path, s.dir); err != nil {
+			return s, err
 		}
 	}
-	rel = strings.TrimPrefix(full[len(grant):], string(filepath.Separator))
-	if rel == "" {
-		rel = "."
+	if g.file {
+		// A link here would lead to another file next to it.
+		if info, err := os.Lstat(s.dir); err == nil && !info.Mode().IsRegular() {
+			return s, fmt.Errorf("%w: %s isn't a file any more", errDenied, path)
+		}
+		s.dir, s.rel = filepath.Split(s.dir)
+		s.dir = filepath.Clean(s.dir)
+	} else if s.rel = strings.TrimPrefix(full[len(g.path):], string(filepath.Separator)); s.rel == "" {
+		s.rel = "."
 	}
-	if !filepath.IsLocal(rel) {
-		return "", "", fmt.Errorf("%w: %s", errDenied, path)
+	if !filepath.IsLocal(s.rel) {
+		return s, fmt.Errorf("%w: %s", errDenied, path)
+	}
+	target := filepath.Join(s.dir, s.rel)
+	if o := now.offAt(g, realPath(target), s.dir); o != "" {
+		return s, off(o)
 	}
 	if write {
-		if err := a.checkTarget(filepath.Join(dir, rel)); err != nil {
-			return "", "", err
+		if err := a.checkTarget(target); err != nil {
+			return s, err
 		}
 	}
-	return dir, rel, nil
+	return s, nil
+}
+
+// still checks that a file being written may still be: the user can take a folder back while a
+// download runs.
+func (a *fileAccess) still(s spot, path string) error {
+	if a.now.Load() == s.from {
+		return nil
+	}
+	now, err := a.find(path, true)
+	if err == nil && now.dir != s.dir {
+		err = fmt.Errorf("%w: %s leads somewhere else now", errDenied, path)
+	}
+	return err
+}
+
+// checkOpened refuses to open a file of a switched-off folder in its app for the plugin. Nothing
+// else is checked: the user is told about the file, and the plugin doesn't get what is in it.
+func (a *fileAccess) checkOpened(args []byte) error {
+	var p struct {
+		Path string `json:"path"`
+	}
+	if json.Unmarshal(args, &p) != nil || p.Path == "" {
+		return nil // the tool says so
+	}
+	full, now := a.expand(p.Path), a.now.Load()
+	real := realPath(full)
+	for i := range now.grants {
+		if g := &now.grants[i]; g.user && inside(g.path, full) && now.blocked(g, full) == "" && now.offAt(g, real, realPath(g.path)) == "" {
+			return nil
+		}
+	}
+	g := &grant{path: full}
+	o := now.blocked(g, full)
+	if o == "" {
+		o = now.offAt(g, real, "")
+	}
+	if o != "" {
+		return fmt.Errorf("%w: the user switched off %s for this plugin", errDenied, tilde(a.home, o))
+	}
+	return nil
+}
+
+// whileAllowed stops a long write when the folder is taken away.
+type whileAllowed struct {
+	io.Writer
+	check func() error
+}
+
+func (w whileAllowed) Write(p []byte) (int, error) {
+	if err := w.check(); err != nil {
+		return 0, err
+	}
+	return w.Writer.Write(p)
 }
 
 // checkTarget keeps a plugin from writing what would then run with more rights than its own: a
@@ -184,25 +247,25 @@ func (a *fileAccess) checkTarget(target string) error {
 }
 
 // open is find, with the folder opened. The caller closes the root.
-func (a *fileAccess) open(path string, write bool) (root *os.Root, rel string, err error) {
-	dir, rel, err := a.find(path, write)
+func (a *fileAccess) open(path string, write bool) (root *os.Root, s spot, err error) {
+	s, err = a.find(path, write)
 	if err != nil {
-		return nil, "", err
+		return nil, s, err
 	}
 	if write {
 		perm := fs.FileMode(0o755)
-		if dir == a.dataDir {
+		if s.dir == a.dataDir {
 			perm = 0o700
 		}
-		if err := os.MkdirAll(dir, perm); err != nil {
-			return nil, "", plainPathError(path, err)
+		if err := os.MkdirAll(s.dir, perm); err != nil {
+			return nil, s, plainPathError(path, err)
 		}
 	}
-	root, err = os.OpenRoot(dir)
+	root, err = os.OpenRoot(s.dir)
 	if err != nil {
-		return nil, "", plainPathError(path, err)
+		return nil, s, plainPathError(path, err)
 	}
-	return root, rel, nil
+	return root, s, nil
 }
 
 // checkGrant refuses a folder whose real place holds, or is in, fazai's own folders or the whole
@@ -249,12 +312,12 @@ func (h hidden) Unwrap() error { return h.err }
 
 // openFile opens a regular file for reading.
 func (a *fileAccess) openFile(path string) (f *os.File, real string, err error) {
-	root, rel, err := a.open(path, false)
+	root, s, err := a.open(path, false)
 	if err != nil {
 		return nil, "", err
 	}
 	defer root.Close()
-	f, err = root.OpenFile(rel, os.O_RDONLY|openNonblock, 0)
+	f, err = root.OpenFile(s.rel, os.O_RDONLY|openNonblock, 0)
 	if err != nil {
 		return nil, "", plainPathError(path, err)
 	}
@@ -266,7 +329,7 @@ func (a *fileAccess) openFile(path string) (f *os.File, real string, err error) 
 		f.Close()
 		return nil, "", plainPathError(path, err)
 	}
-	return f, filepath.Join(root.Name(), rel), nil
+	return f, filepath.Join(root.Name(), s.rel), nil
 }
 
 func (a *fileAccess) readFile(path string, limit int64) ([]byte, error) {
@@ -288,11 +351,12 @@ func (a *fileAccess) readFile(path string, limit int64) ([]byte, error) {
 // writeFile replaces a file with what fill writes, through a temporary file next to it, so a
 // failure never leaves half a file. The file's permissions are kept. It returns the full path.
 func (a *fileAccess) writeFile(path string, fill func(io.Writer) error) (string, error) {
-	root, rel, err := a.open(path, true)
+	root, s, err := a.open(path, true)
 	if err != nil {
 		return "", err
 	}
 	defer root.Close()
+	rel := s.rel
 	if rel == "." {
 		return "", fmt.Errorf("%s is a folder", path)
 	}
@@ -324,8 +388,14 @@ func (a *fileAccess) writeFile(path string, fill func(io.Writer) error) (string,
 			a.denied = true
 			return "", fmt.Errorf("%w: %s leads out of the allowed folder", errDenied, path)
 		}
-		if err := a.checkTarget(filepath.Join(root.Name(), rel)); err != nil {
+		real := filepath.Join(root.Name(), rel)
+		if err := a.checkTarget(real); err != nil {
 			return "", err
+		}
+		// find can't follow a link to a file that isn't there yet.
+		if s.from.offAt(s.g, realPath(real), s.dir) != "" {
+			a.denied = true
+			return "", fmt.Errorf("%w: %s leads into a folder the user switched off", errDenied, path)
 		}
 	}
 	dir := filepath.Dir(rel)
@@ -337,11 +407,15 @@ func (a *fileAccess) writeFile(path string, fill func(io.Writer) error) (string,
 	if err != nil {
 		return "", plainPathError(path, err)
 	}
-	if err = fill(f); err == nil {
+	allowed := func() error { return a.still(s, path) }
+	if err = fill(whileAllowed{f, allowed}); err == nil {
 		err = f.Chmod(perm)
 	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
+	}
+	if err == nil {
+		err = allowed()
 	}
 	if err == nil {
 		err = root.Rename(tmp, rel)
@@ -354,12 +428,12 @@ func (a *fileAccess) writeFile(path string, fill func(io.Writer) error) (string,
 }
 
 func (a *fileAccess) stat(path string) (listedFile, error) {
-	root, rel, err := a.open(path, false)
+	root, s, err := a.open(path, false)
 	if err != nil {
 		return listedFile{}, err
 	}
 	defer root.Close()
-	info, err := root.Stat(rel)
+	info, err := root.Stat(s.rel)
 	if err != nil {
 		return listedFile{}, plainPathError(path, err)
 	}
@@ -374,12 +448,12 @@ type listedFile struct {
 }
 
 func (a *fileAccess) list(path string) ([]listedFile, error) {
-	root, rel, err := a.open(path, false)
+	root, s, err := a.open(path, false)
 	if err != nil {
 		return nil, err
 	}
 	defer root.Close()
-	d, err := root.OpenFile(rel, os.O_RDONLY|openNonblock, 0)
+	d, err := root.OpenFile(s.rel, os.O_RDONLY|openNonblock, 0)
 	if err != nil {
 		return nil, plainPathError(path, err)
 	}
@@ -395,9 +469,19 @@ func (a *fileAccess) list(path string) ([]listedFile, error) {
 	out := make([]listedFile, 0, len(names))
 	for _, n := range names {
 		// Through the root: a link that leads out isn't followed, and is left out.
-		info, err := root.Stat(filepath.Join(rel, n))
+		in := filepath.Join(s.rel, n)
+		info, err := root.Stat(in)
 		if err != nil {
 			continue
+		}
+		if len(s.from.off) > 0 && !s.g.own {
+			// What is switched off is left out too, and a link to it.
+			at := filepath.Join(s.dir, in)
+			link, err := root.Lstat(in)
+			if err != nil || s.from.blocked(s.g, filepath.Join(s.full, n)) != "" ||
+				(info.IsDir() || link.Mode()&fs.ModeSymlink != 0) && s.from.offAt(s.g, realPath(at), s.dir) != "" {
+				continue
+			}
 		}
 		out = append(out, listedFile{name: n, dir: info.IsDir(), size: info.Size(), modified: info.ModTime().Unix()})
 	}
@@ -405,7 +489,7 @@ func (a *fileAccess) list(path string) ([]listedFile, error) {
 }
 
 func (a *fileAccess) exists(path string) (bool, error) {
-	root, rel, err := a.open(path, false)
+	root, s, err := a.open(path, false)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
@@ -413,7 +497,7 @@ func (a *fileAccess) exists(path string) (bool, error) {
 		return false, err
 	}
 	defer root.Close()
-	switch _, err := root.Stat(rel); {
+	switch _, err := root.Stat(s.rel); {
 	case err == nil:
 		return true, nil
 	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
@@ -424,15 +508,15 @@ func (a *fileAccess) exists(path string) (bool, error) {
 }
 
 func (a *fileAccess) remove(path string) error {
-	root, rel, err := a.open(path, true)
+	root, s, err := a.open(path, true)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	if rel == "." {
+	if s.rel == "." {
 		return fmt.Errorf("%w: %s is the folder the permission is for", errDenied, path)
 	}
-	if err := root.Remove(rel); err != nil {
+	if err := root.Remove(s.rel); err != nil {
 		return plainPathError(path, err)
 	}
 	return nil
@@ -440,17 +524,17 @@ func (a *fileAccess) remove(path string) error {
 
 // folder checks that a program may run in path and returns the real folder.
 func (a *fileAccess) folder(path string) (string, error) {
-	root, rel, err := a.open(path, false)
+	root, s, err := a.open(path, false)
 	if err != nil {
 		return "", err
 	}
 	defer root.Close()
-	info, err := root.Stat(rel)
+	info, err := root.Stat(s.rel)
 	if err != nil {
 		return "", plainPathError(path, err)
 	}
 	if !info.IsDir() {
 		return "", fmt.Errorf("%s isn't a folder", path)
 	}
-	return filepath.Join(root.Name(), rel), nil
+	return filepath.Join(root.Name(), s.rel), nil
 }

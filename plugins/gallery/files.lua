@@ -2,22 +2,21 @@
 local text = require("text")
 local M = {}
 
--- plugin.json allows the same folders.
-local ROOTS = {
-  { "Documents", "documents", "docs", "documentos" },
-  { "Documentos", "documentos", "documents", "docs" },
-  { "Downloads", "downloads", "download" },
-  { "Desktop", "desktop", "area de trabalho" },
-  { "Área de Trabalho", "area de trabalho", "desktop" },
-  { "Pictures", "pictures", "photos", "imagens", "fotos" },
-  { "Imagens", "imagens", "fotos", "pictures", "photos" },
-  { "Videos", "videos" },
-  { "Vídeos", "videos" },
-  { "Music", "music", "musicas", "musica" },
-  { "Músicas", "musicas", "musica", "music" },
-  { "Designs", "designs" },
+-- What else the usual folders are called, by their name without accents.
+local ALSO = {
+  documents = { "docs", "documentos" },
+  documentos = { "documents", "docs" },
+  downloads = { "download" },
+  desktop = { "area de trabalho" },
+  ["area de trabalho"] = { "desktop" },
+  pictures = { "photos", "imagens", "fotos" },
+  imagens = { "fotos", "pictures", "photos" },
+  music = { "musicas", "musica" },
+  musicas = { "musica", "music" },
 }
-M.READABLE = "Documents, Downloads, Desktop, Pictures, Videos, Music and Designs in the home folder, or their Portuguese names"
+
+-- The user's folders, in their order. Asked for each time: the user can change them while it runs.
+local function roots() return fazai.settings.get("folders") end
 
 M.MAX_DEPTH = 5
 local MAX_SEEN = 5000 -- names looked at for one review
@@ -64,7 +63,11 @@ end
 local function refused(path, why)
   return "Can't open " .. M.short(path) .. ": " .. M.reason(why)
 end
-M.HELP = "The gallery reads " .. M.READABLE .. ", and other folders once the user allows them."
+function M.help()
+  local names = {}
+  for i, p in ipairs(roots()) do names[i] = M.short(p) end
+  return "The gallery reads " .. (#names > 0 and table.concat(names, ", ") or "no folder by itself") .. ", and other folders once the user allows them."
+end
 
 -- What is at path: its fazai.stat, or nil when there is nothing. A folder that isn't readable yet
 -- is asked about, for good. Otherwise nil, the reason, and whether that was the user's no.
@@ -80,6 +83,13 @@ function M.look(path)
   ok, info = pcall(fazai.stat, path)
   if not ok then return nil, M.reason(info) end
   return info
+end
+
+-- Why a file of a review can't be shown now: "gone", "shut" when the user took its folder back, or nil.
+function M.missing(path)
+  local ok, there = pcall(fazai.exists, path)
+  if not ok then return "shut" end
+  return not there and "gone" or nil
 end
 
 -- "screen 2" comes before "screen 10".
@@ -226,19 +236,19 @@ end
 
 local function root(name)
   name = bare(name)
-  for _, r in ipairs(ROOTS) do
-    for i = 2, #r do
-      local path = fazai.home .. "/" .. r[1]
-      if r[i] == name and folder_list(path) then return path end
-    end
+  for _, path in ipairs(roots()) do
+    local own = text.fold(M.base(path))
+    local called = own == name
+    for _, other in ipairs(ALSO[own] or {}) do called = called or other == name end
+    if called and folder_list(path) then return path end
   end
 end
 
--- A folder right inside one of the usual ones, when only one of them has it.
+-- A folder right inside one of the user's, when only one of them has it.
 local function anywhere(name)
   local found
-  for _, r in ipairs(ROOTS) do
-    local p = inside(fazai.home .. "/" .. r[1], name)
+  for _, r in ipairs(roots()) do
+    local p = inside(r, name)
     if p and found then return nil end
     found = found or p
   end

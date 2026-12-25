@@ -1,0 +1,563 @@
+package plugin
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/nathabonfim59/fazai/internal/core"
+)
+
+// Which folders and files a plugin may use: what plugin.json lists, what is in its settings of
+// type paths, and what the user let it have, less what the user switched off. All of it becomes
+// one access, which the plugin's file functions look at on every use, so a change counts at once,
+// also for a call that is under way.
+
+// choices are the user's own for one plugin, from plugins.json.
+type choices struct {
+	folders  []userFolder
+	off      []string // folders switched off, as full paths
+	settings map[string]json.RawMessage
+}
+
+// access never changes; another one takes its place.
+type access struct {
+	grants []grant
+	off    []string
+}
+
+type grantFrom uint8
+
+const (
+	fromPermissions grantFrom = iota // permissions.read and write
+	fromSetting                      // a setting of type paths
+	fromUser                         // fazai.allow and SetFolder
+)
+
+type grant struct {
+	path  string // full and clean
+	shown string // for people
+	from  grantFrom
+	write bool
+	file  bool // path is one file, not a folder
+	own   bool // the plugin's own folder: nothing limits it
+	// user is set for what the user named: it counts only while it leads to real, and also inside a
+	// folder that is switched off. Without it the path is from plugin.json.
+	user bool
+	real string
+}
+
+// pathEntry is one path in the saved value of a setting. It keeps what the user agreed to, so
+// that a new version of the plugin can't make more of it by declaring the setting differently.
+type pathEntry struct {
+	Path    string          `json:"path"`           // full, or as in plugin.json with Default
+	Real    string          `json:"real,omitempty"` // as in userFolder; "" gives no access
+	Access  core.PathAccess `json:"access"`
+	File    bool            `json:"file,omitempty"`
+	Default bool            `json:"default,omitempty"` // it stayed from the default: agreed to as a permission
+}
+
+var accessOrder = []core.PathAccess{core.PathNone, core.PathRead, core.PathWrite}
+
+func wider(a, b core.PathAccess) bool {
+	return slices.Index(accessOrder, a) > slices.Index(accessOrder, b)
+}
+
+// expandHome is the full path of one written for a person or in a plugin.json; false when it isn't
+// one of this system.
+func expandHome(home, p string) (string, bool) {
+	p = filepath.FromSlash(p)
+	if rest, ok := strings.CutPrefix(p, "~"+string(filepath.Separator)); ok {
+		p = filepath.Join(home, rest)
+	}
+	return filepath.Clean(p), filepath.IsAbs(p)
+}
+
+// entries is the list in effect: raw when it is one, else the default.
+func (s *Setting) entries(home string, raw json.RawMessage) []pathEntry {
+	var saved []pathEntry
+	if raw != nil && json.Unmarshal(raw, &saved) == nil && saved != nil && len(saved) <= maxPaths &&
+		!slices.ContainsFunc(saved, func(e pathEntry) bool {
+			_, ok := expandHome(home, e.Path)
+			return !ok || !plainText(e.Path) || !slices.Contains(accessOrder, e.Access)
+		}) {
+		return saved
+	}
+	out := []pathEntry{}
+	for _, p := range s.def.([]string) {
+		if _, ok := expandHome(home, p); ok { // else it is a path of another system
+			out = append(out, pathEntry{Path: p, Access: s.Access, File: s.Files, Default: true})
+		}
+	}
+	return out
+}
+
+func shownPaths(home string, list []pathEntry) []string {
+	out := make([]string, len(list))
+	for i, e := range list {
+		full, _ := expandHome(home, e.Path)
+		out[i] = tilde(home, full)
+	}
+	return out
+}
+
+// narrower reports whether the user agreed to less for e than the setting says now.
+func (s *Setting) narrower(e pathEntry) bool {
+	return s.Access != core.PathNone && (wider(s.Access, e.Access) || e.File && !s.Files)
+}
+
+// needsMore reports whether a list of the user would get more access than they agreed to: then the
+// plugin has to be turned on again, as for a new permission.
+func needsMore(mf *Manifest, home string, you choices) bool {
+	for i := range mf.Settings {
+		s := &mf.Settings[i]
+		if s.Type == core.SettingPaths && slices.ContainsFunc(s.entries(home, you.settings[s.Key]), s.narrower) {
+			return true
+		}
+	}
+	return false
+}
+
+// accessOf works out what a plugin may use. With asked it is what turning the plugin on would
+// allow; otherwise a list never gives more than the user agreed to for it.
+func accessOf(mf *Manifest, home string, you choices, asked bool) *access {
+	a := &access{off: you.off}
+	for _, l := range []struct {
+		list  []string
+		write bool
+	}{{mf.Permissions.Read, false}, {mf.Permissions.Write, true}} {
+		for _, p := range l.list {
+			if full, ok := expandHome(home, p); ok {
+				a.grants = append(a.grants, grant{path: full, shown: tilde(home, full), write: l.write})
+			}
+		}
+	}
+	for i := range mf.Settings {
+		s := &mf.Settings[i]
+		if s.Type != core.SettingPaths {
+			continue
+		}
+		for _, e := range s.entries(home, you.settings[s.Key]) {
+			acc, file := s.Access, s.Files
+			if !asked {
+				if wider(acc, e.Access) {
+					acc = e.Access
+				}
+				file = file || e.File
+			}
+			if acc == core.PathNone {
+				continue
+			}
+			full, _ := expandHome(home, e.Path)
+			a.grants = append(a.grants, grant{path: full, shown: tilde(home, full), from: fromSetting,
+				write: acc == core.PathWrite, file: file, user: !e.Default, real: e.Real})
+		}
+	}
+	for _, f := range you.folders {
+		a.grants = append(a.grants, grant{path: f.Path, shown: tilde(home, f.Path), from: fromUser, write: f.Write, user: true, real: f.Real})
+	}
+	return a
+}
+
+// blocked is the switched-off folder that keeps g from reaching full, or "". The user's own
+// choices count inside one: the closest to the path decides.
+func (a *access) blocked(g *grant, full string) string {
+	for _, o := range a.off {
+		if inside(o, full) && !(g.user && inside(o, g.path)) {
+			return o
+		}
+	}
+	return ""
+}
+
+func (a *access) works(g *grant) bool { return a.blocked(g, g.path) == "" }
+
+// at finds what gives access to exactly this path.
+func (a *access) at(from grantFrom, full string) *grant {
+	var found *grant
+	for i := range a.grants {
+		if g := &a.grants[i]; g.from == from && samePath(g.path, full) && (found == nil || g.write) {
+			found = g
+		}
+	}
+	return found
+}
+
+func samePath(a, b string) bool { return foldPath(a) == foldPath(b) }
+
+// folderList is PluginInfo.Folders. A path that is in one of the settings is shown there alone.
+func (a *access) folderList() []core.PluginFolder {
+	var out []core.PluginFolder
+	var seen []string
+	add := func(g *grant, f core.PluginFolder) {
+		if !slices.Contains(seen, foldPath(g.path)) && a.at(fromSetting, g.path) == nil {
+			seen = append(seen, foldPath(g.path))
+			out = append(out, f)
+		}
+	}
+	for i := range a.grants {
+		g := &a.grants[i]
+		if g.from != fromPermissions {
+			continue
+		}
+		g = a.at(fromPermissions, g.path) // the one that may write, when there are two
+		f := core.PluginFolder{Path: g.shown, On: a.works(g), Write: g.write}
+		if u := a.at(fromUser, g.path); u != nil {
+			f.Write = u.write || f.On && g.write
+			f.On = true
+		}
+		add(g, f)
+	}
+	for i := range a.grants {
+		if g := &a.grants[i]; g.from == fromUser {
+			add(g, core.PluginFolder{Path: g.shown, On: true, Write: g.write, Added: true})
+		}
+	}
+	return out
+}
+
+// takesFolders reports whether adding a folder makes sense for a plugin.
+func takesFolders(mf *Manifest, you choices) bool {
+	return mf.Folders || len(mf.Permissions.Read)+len(mf.Permissions.Write)+len(you.folders) > 0
+}
+
+// sentences says in plain words what a plugin may do, given what the user chose. asked is as in
+// accessOf.
+func sentences(mf *Manifest, home string, you choices, asked bool) []string {
+	a := accessOf(mf, home, you, asked)
+	type kind struct{ write, file, user bool }
+	paths := map[kind][]string{}
+	for i := range a.grants {
+		g := &a.grants[i]
+		if !a.works(g) {
+			continue
+		}
+		k := kind{g.write, g.file, g.user}
+		more := slices.ContainsFunc(a.grants, func(o grant) bool {
+			return !g.write && o.write && o.file == g.file && samePath(o.path, g.path) && a.works(&o)
+		})
+		if !more && !slices.Contains(paths[k], g.shown) {
+			paths[k] = append(paths[k], g.shown)
+		}
+	}
+	p := mf.Permissions
+	p.Read, p.Write = paths[kind{}], paths[kind{write: true}]
+	out := p.Sentences()
+	line := func(k kind, list []string, after string) {
+		if len(list) == 0 {
+			return
+		}
+		what := "Read"
+		if k.write {
+			what = "Read, change and delete"
+		}
+		if k.file {
+			what += " only these files: "
+		} else {
+			what += " files in "
+		}
+		out = append(out, what+strings.Join(list, ", ")+after)
+	}
+	for _, k := range []kind{{file: true}, {file: true, write: true}} {
+		line(k, paths[k], "")
+	}
+	for _, k := range []kind{{user: true}, {user: true, write: true}, {user: true, file: true}, {user: true, file: true, write: true}} {
+		line(k, paths[k], ", which you allowed")
+	}
+	// Turning a plugin on also agrees to the defaults it isn't using now.
+	for i := range mf.Settings {
+		s := &mf.Settings[i]
+		if s.Type != core.SettingPaths || s.Access == core.PathNone {
+			continue
+		}
+		now := shownPaths(home, s.entries(home, you.settings[s.Key]))
+		later := slices.DeleteFunc(shownPaths(home, s.entries(home, nil)), func(p string) bool { return slices.Contains(now, p) })
+		line(kind{write: s.Access == core.PathWrite, file: s.Files}, later, ", once you set “"+s.Label+"” back to its default")
+	}
+	var not []string
+	for _, o := range a.off {
+		if slices.ContainsFunc(a.grants, func(g grant) bool {
+			return !g.file && a.works(&g) && !samePath(g.path, o) && inside(g.path, o)
+		}) && a.at(fromUser, o) == nil {
+			not = append(not, tilde(home, o))
+		}
+	}
+	if len(not) > 0 {
+		out = append(out, "But nothing in "+strings.Join(not, ", ")+", which you switched off")
+	}
+	return out
+}
+
+// offAt is the switched-off folder that holds target, the real place of what g is about to open,
+// or "". Folders are compared by what they are, so other spellings, links and mounts don't help.
+// dir is the real folder of g.
+func (a *access) offAt(g *grant, target, dir string) string {
+	if len(a.off) == 0 || g.own || g.user && g.file {
+		return ""
+	}
+	infos := make([]os.FileInfo, len(a.off))
+	for i, o := range a.off {
+		infos[i], _ = os.Stat(o)
+	}
+	for p := target; !(g.user && p == dir); p = filepath.Dir(p) {
+		if info, err := os.Stat(p); err == nil {
+			for i, o := range infos {
+				if o != nil && os.SameFile(o, info) {
+					return a.off[i]
+				}
+			}
+		}
+		if p == filepath.Dir(p) {
+			break
+		}
+	}
+	return ""
+}
+
+// The changes to a plugin's folders and lists, on what plugins.json has.
+
+func (st *diskState) choices(id string) choices {
+	return choices{folders: st.Folders[id], off: st.FoldersOff[id], settings: st.Settings[id]}
+}
+
+func (st *diskState) forget(id string) {
+	delete(st.Folders, id)
+	delete(st.FoldersOff, id)
+	delete(st.Settings, id)
+}
+
+func (st *diskState) setValue(id, key string, raw json.RawMessage) {
+	vals := map[string]json.RawMessage{}
+	for k, v := range st.Settings[id] {
+		vals[k] = v
+	}
+	if vals[key] = raw; raw == nil {
+		delete(vals, key)
+	}
+	if st.Settings == nil {
+		st.Settings = map[string]map[string]json.RawMessage{}
+	}
+	if st.Settings[id] = vals; len(vals) == 0 {
+		delete(st.Settings, id)
+	}
+}
+
+func (st *diskState) switchFolder(id, full string, off bool) {
+	list := slices.DeleteFunc(slices.Clone(st.FoldersOff[id]), func(o string) bool { return samePath(o, full) })
+	if off {
+		list = append(list, full)
+	}
+	if st.FoldersOff == nil {
+		st.FoldersOff = map[string][]string{}
+	}
+	if st.FoldersOff[id] = list; len(list) == 0 {
+		delete(st.FoldersOff, id)
+	}
+}
+
+// dropFolder forgets a folder the user added, by its name or by where it leads.
+func (st *diskState) dropFolder(id, full string) bool {
+	return st.dropFolders(id, func(o userFolder) bool { return samePath(o.Path, full) || samePath(o.Real, full) })
+}
+
+func (st *diskState) dropFolders(id string, which func(userFolder) bool) bool {
+	left := slices.DeleteFunc(slices.Clone(st.Folders[id]), which)
+	had := len(left) < len(st.Folders[id])
+	if had {
+		if st.Folders[id] = left; len(left) == 0 {
+			delete(st.Folders, id)
+		}
+	}
+	return had
+}
+
+func (st *diskState) addFolder(id string, f userFolder) error {
+	list := slices.DeleteFunc(slices.Clone(st.Folders[id]), func(o userFolder) bool { return samePath(o.Path, f.Path) })
+	if len(list) >= maxUserFolders {
+		return fmt.Errorf("it already has %d folders", maxUserFolders)
+	}
+	if st.Folders == nil {
+		st.Folders = map[string][]userFolder{}
+	}
+	st.Folders[id] = append(list, f)
+	return nil
+}
+
+// turnOnFolder lets id use a folder. One the plugin asks for is switched back on, unless the user
+// wants more or less than it asks for, or a folder around it stays off: those are the user's own
+// choice, and need check, which looks at the disk.
+func (m *Manager) turnOnFolder(st *diskState, id string, mf *Manifest, full string, write bool, check func() (userFolder, error)) error {
+	if d := accessOf(mf, m.opt.Home, st.choices(id), false).at(fromPermissions, full); d != nil {
+		st.switchFolder(id, full, d.write && !write)
+		if d.write == write {
+			st.dropFolder(id, full)
+			if accessOf(mf, m.opt.Home, st.choices(id), false).works(d) {
+				return nil
+			}
+		}
+	}
+	f, err := check()
+	if err != nil {
+		return err
+	}
+	return st.addFolder(id, f)
+}
+
+// SetFolder implements core.Plugins.
+func (m *Manager) SetFolder(id, path string, on, write bool) error {
+	full, ok := expandHome(m.opt.Home, path)
+	if !ok || !plainText(path) {
+		return errors.New("the folder must be a full path, or start with ~/")
+	}
+	return m.adjust(id, func(st *diskState, mf *Manifest) ([]string, error) {
+		now := accessOf(mf, m.opt.Home, st.choices(id), false)
+		listed := now.at(fromSetting, full)
+		if on {
+			if listed != nil && now.works(listed) && (listed.write || !write) {
+				return nil, nil
+			}
+			return nil, m.turnOnFolder(st, id, mf, full, write, func() (userFolder, error) { return m.checkUserPath(full, false, write) })
+		}
+		switch {
+		case listed != nil:
+			return nil, fmt.Errorf("%s is in one of the settings of %s: take it out there", listed.shown, mf.Name)
+		case now.at(fromPermissions, full) != nil:
+			st.switchFolder(id, full, true)
+			st.dropFolder(id, full)
+		case !st.dropFolder(id, full):
+			return nil, fmt.Errorf("%s isn't one of the folders of this plugin", tilde(m.opt.Home, full))
+		}
+		return nil, nil
+	})
+}
+
+// checkUserPath is checkUserFolder with what this Manager knows.
+func (m *Manager) checkUserPath(full string, file, write bool) (userFolder, error) {
+	f, err := checkUserPath(m.opt.Home, m.private, full, file)
+	if err != nil {
+		return f, err
+	}
+	a := &fileAccess{home: m.opt.Home, only: m.opt.only, programs: programFolders(m.opt.Environ(), m.opt.Home), links: m.linkFolders}
+	if err := a.checkGrant(f.Path, f.Real); err != nil {
+		return f, err
+	}
+	if f.Write = write; write {
+		err = a.checkTarget(f.Real)
+	}
+	return f, err
+}
+
+// setPaths gives a setting of type paths a new list, nil for the default. Everything new is the
+// user's yes and is checked as such; one bad path refuses the whole change. What leaves the list
+// has no access left by another way under the same name.
+func (m *Manager) setPaths(st *diskState, id string, mf *Manifest, s *Setting, value any) error {
+	home := m.opt.Home
+	before := s.entries(home, st.choices(id).settings[s.Key])
+	if value == nil {
+		st.setValue(id, s.Key, nil)
+	} else {
+		want, ok := PathValue(value)
+		if !ok {
+			return errors.New("it must be a list of paths")
+		}
+		list, defaults := []pathEntry{}, s.entries(home, nil)
+		a := accessOf(mf, home, st.choices(id), false)
+		for _, p := range want {
+			full, ok := expandHome(home, p)
+			if !ok || !plainText(p) || len(p) > 1024 {
+				return fmt.Errorf("%q must be a full path, or start with ~/", clip(cleanLine(p, 200), 80))
+			}
+			same := func(e pathEntry) bool { f, _ := expandHome(home, e.Path); return samePath(f, full) }
+			if slices.ContainsFunc(list, same) {
+				continue
+			}
+			if i := slices.IndexFunc(before, same); i >= 0 {
+				list = append(list, before[i]) // also when it is gone from the disk
+				continue
+			}
+			if i := slices.IndexFunc(defaults, same); i >= 0 && a.blocked(&grant{path: full}, full) == "" {
+				list = append(list, defaults[i])
+				continue
+			}
+			e := pathEntry{Path: full, Access: s.Access, File: s.Files}
+			if s.Access != core.PathNone {
+				f, err := m.checkUserPath(full, s.Files, s.Access == core.PathWrite)
+				if err != nil {
+					return fmt.Errorf("can't add %s: %w", tilde(home, full), err)
+				}
+				e.Real = f.Real
+			}
+			list = append(list, e)
+		}
+		if len(list) > maxPaths {
+			return fmt.Errorf("it takes %d paths at most", maxPaths)
+		}
+		raw, err := json.Marshal(list)
+		if err != nil {
+			return err
+		}
+		st.setValue(id, s.Key, raw)
+	}
+	if s.Access == core.PathNone {
+		return nil
+	}
+	now := accessOf(mf, home, st.choices(id), false)
+	for _, e := range before {
+		full, _ := expandHome(home, e.Path)
+		if now.at(fromSetting, full) != nil {
+			continue
+		}
+		st.dropFolder(id, full)
+		if now.at(fromPermissions, full) != nil {
+			st.switchFolder(id, full, true)
+		}
+	}
+	for i := range now.grants {
+		// The list says it now, so it isn't kept twice.
+		g := &now.grants[i]
+		if u := now.at(fromUser, g.path); g.from == fromSetting && u != nil && now.works(g) && (g.write || !u.write) && (g.real == "" || g.real == u.real) {
+			st.dropFolders(id, func(o userFolder) bool { return samePath(o.Path, g.path) })
+		}
+	}
+	return nil
+}
+
+// agree makes the user's lists what the settings say now, after a yes to exactly that.
+func (m *Manager) agree(st *diskState, id string, mf *Manifest) error {
+	for i := range mf.Settings {
+		s := &mf.Settings[i]
+		raw := st.Settings[id][s.Key]
+		if s.Type != core.SettingPaths || raw == nil {
+			continue
+		}
+		list := s.entries(m.opt.Home, raw)
+		if !slices.ContainsFunc(list, s.narrower) {
+			continue
+		}
+		for i := range list {
+			e := &list[i]
+			if !s.narrower(*e) {
+				continue
+			}
+			if !e.Default {
+				// One that fails stays in the list without access.
+				f, err := m.checkUserPath(e.Path, s.Files, s.Access == core.PathWrite)
+				if err != nil || e.Real != "" && e.Real != f.Real {
+					f.Real = ""
+				}
+				e.Real = f.Real
+			}
+			e.Access, e.File = s.Access, s.Files
+		}
+		raw, err := json.Marshal(list)
+		if err != nil {
+			return err
+		}
+		st.setValue(id, s.Key, raw)
+	}
+	return nil
+}
