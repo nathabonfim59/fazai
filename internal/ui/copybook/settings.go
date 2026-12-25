@@ -79,6 +79,11 @@ const (
 	SettingsHUDEdgeHint Key = "The edge of the screen the HUD appears on."
 	SettingsEdgeTop     Key = "Top"
 	SettingsEdgeBottom  Key = "Bottom"
+	SettingsTheme       Key = "Theme"
+	SettingsThemeHint   Key = "How this window looks. The HUD is always dark."
+	SettingsThemeSystem Key = "System"
+	SettingsThemeLight  Key = "Light"
+	SettingsThemeDark   Key = "Dark"
 
 	// The Setup entry: Hex, startup and key bindings live on the Setup page.
 	SettingsSetupLink     Key = "Hex, start at login and shortcuts"

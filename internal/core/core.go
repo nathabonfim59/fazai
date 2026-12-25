@@ -156,6 +156,7 @@ type Settings struct {
 	ShowOverlay    bool          `json:"show_overlay"`    // draw click markers and annotations
 	HUDEdge        HUDEdge       `json:"hud_edge"`        // where the HUD sits
 	SpeakReplies   bool          `json:"speak_replies"`   // reserved (no TTS yet)
+	Theme          Theme         `json:"theme"`           // the Linux window's look; the HUD is always dark
 }
 
 // Effort is how hard the model thinks, for agents that support it.
@@ -185,6 +186,15 @@ type HUDEdge string
 const (
 	HUDTop    HUDEdge = "top"
 	HUDBottom HUDEdge = "bottom"
+)
+
+// Theme is the look of fazai's window.
+type Theme string
+
+const (
+	ThemeSystem Theme = "" // follow the desktop
+	ThemeLight  Theme = "light"
+	ThemeDark   Theme = "dark"
 )
 
 // ApprovalMode is how often fazai asks before acting.

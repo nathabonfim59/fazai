@@ -199,6 +199,11 @@ func Validate(s core.Settings) error {
 	default:
 		return fmt.Errorf("config: hud_edge %q is not top or bottom", string(s.HUDEdge))
 	}
+	switch s.Theme {
+	case core.ThemeSystem, core.ThemeLight, core.ThemeDark:
+	default:
+		return fmt.Errorf("config: theme %q is not light, dark or empty", string(s.Theme))
+	}
 	if err := checkNoJunk("model", s.Model, true); err != nil {
 		return err
 	}

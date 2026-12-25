@@ -47,17 +47,17 @@ type Page struct {
 	noticeMsg *gtk.Label
 	dismiss   *gtk.Button
 
-	language, followUp             *gtk.Entry
-	agent, effort, approvals, edge *choice
-	takeover, overlay              *gtk.Switch
-	picker                         *modelPicker
-	approvalWarning                *gtk.Label
-	approvalWarningShown           bool // cached by refresh: the draft is Yolo
-	effortShown                    bool // cached by refresh: the effort row is visible
-	effortRow                      *gtk.Box
-	effortSep                      *gtk.Box
-	setup                          *gtk.Button
-	setupHint                      *gtk.Label
+	language, followUp                    *gtk.Entry
+	agent, effort, approvals, edge, theme *choice
+	takeover, overlay                     *gtk.Switch
+	picker                                *modelPicker
+	approvalWarning                       *gtk.Label
+	approvalWarningShown                  bool // cached by refresh: the draft is Yolo
+	effortShown                           bool // cached by refresh: the effort row is visible
+	effortRow                             *gtk.Box
+	effortSep                             *gtk.Box
+	setup                                 *gtk.Button
+	setupHint                             *gtk.Label
 }
 
 // New builds the page on the GTK thread without reading or writing anything; Open hydrates
@@ -269,9 +269,12 @@ func (p *Page) buildScreen() *gtk.Box {
 		func(f *Form, on bool) { f.ShowOverlay = on })
 	p.edge = p.newChoice(copybook.SettingsHUDEdge, copybook.SettingsHUDEdgeHint, EdgeOptions(),
 		func(f *Form, v string) { f.HUDEdge = core.HUDEdge(v) })
+	p.theme = p.newChoice(copybook.SettingsTheme, copybook.SettingsThemeHint, ThemeOptions(),
+		func(f *Form, v string) { f.Theme = core.Theme(v) })
 	return group(copybook.SettingsGroupScreen,
 		inlineRow(icon.Pointer, copybook.SettingsOverlay, copybook.SettingsOverlayHint, p.overlay),
-		inlineRow(icon.Edge, copybook.SettingsHUDEdge, copybook.SettingsHUDEdgeHint, p.edge.box))
+		inlineRow(icon.Edge, copybook.SettingsHUDEdge, copybook.SettingsHUDEdgeHint, p.edge.box),
+		inlineRow(icon.Moon, copybook.SettingsTheme, copybook.SettingsThemeHint, p.theme.box))
 }
 
 // buildSetup is the link to the Setup page, where Hex, start at login and the key bindings
@@ -473,6 +476,7 @@ func (p *Page) load() {
 	p.effort.set(string(f.Effort))
 	p.approvals.set(string(f.Approvals))
 	p.edge.set(string(f.HUDEdge))
+	p.theme.set(string(f.Theme))
 	p.takeover.SetActive(f.NeedTakeover)
 	p.overlay.SetActive(f.ShowOverlay)
 }

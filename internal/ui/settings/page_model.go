@@ -310,5 +310,8 @@ func (f *Form) rebase(fresh core.Settings) {
 	if f.HUDEdge == old.HUDEdge {
 		f.HUDEdge = fresh.HUDEdge
 	}
+	if f.Theme == old.Theme {
+		f.Theme = fresh.Theme
+	}
 	f.base = fresh
 }

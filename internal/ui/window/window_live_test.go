@@ -348,6 +348,13 @@ func (s *liveShell) appearances() {
 	s.setDark(false)
 	s.until("the light appearance", func() bool { return s.w.theme.light })
 	s.checkPixels("shell-light", style.Light.Base, style.Light.Panel, style.Light.Hover)
+
+	// A chosen theme beats the desktop's, and letting go of it follows the desktop again.
+	s.w.theme.choose(core.ThemeDark)
+	s.until("the chosen dark theme", func() bool { return !s.w.theme.light })
+	s.checkPixels("shell-chosen-dark", style.Dark.Base, style.Dark.Panel, style.Dark.Hover)
+	s.w.theme.choose(core.ThemeSystem)
+	s.until("the desktop's light theme", func() bool { return s.w.theme.light })
 }
 
 // checkPixels captures the settled window and probes the sidebar, the panel, the panel's

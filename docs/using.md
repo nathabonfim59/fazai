@@ -63,7 +63,7 @@ The cross in the corner stops the whole turn, also while fazai is asking you som
 
 ## The window
 
-`fazai ctl show window` opens the fazai window. It follows your desktop's light or dark theme. Closing it only hides it; the daemon keeps running.
+`fazai ctl show window` opens the fazai window. It follows your desktop's light or dark theme, unless you pick one under **Theme** in [Settings](./settings.md). Closing it only hides it; the daemon keeps running.
 
 ![The Conversations page of the fazai window](./images/conversations-dark.webp "Conversations, after one request in the demo.")
 

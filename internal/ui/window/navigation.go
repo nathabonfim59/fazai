@@ -62,6 +62,9 @@ type Factories struct {
 	// change, and must not block.
 	Version string
 	Agent   func() string
+
+	// Theme is the saved look, asked for when Agent is; without it the window follows the desktop.
+	Theme func() core.Theme
 }
 
 func (f Factories) byID() [pageCount]Factory {

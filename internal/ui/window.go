@@ -46,6 +46,7 @@ func (a *App) gtkWindow(ctl core.Controller, hooks windowHooks) (mainWindow, err
 		Setup:         func() window.Page { return setup.New(ctl, post) },
 		Version:       a.version,
 		Agent:         func() string { return copybook.Text(copybook.AgentName(ctl.Settings().Agent)) },
+		Theme:         func() core.Theme { return ctl.Settings().Theme },
 	})
 	if err != nil {
 		return nil, err // not a typed nil inside the interface

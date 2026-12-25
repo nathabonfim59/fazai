@@ -33,6 +33,7 @@ type Form struct {
 	Language       string
 	ShowOverlay    bool
 	HUDEdge        core.HUDEdge
+	Theme          core.Theme
 
 	base core.Settings
 }
@@ -73,6 +74,7 @@ func (f *Form) Reset() {
 	f.Language = f.base.Language
 	f.ShowOverlay = f.base.ShowOverlay
 	f.HUDEdge = f.base.HUDEdge
+	f.Theme = f.base.Theme
 }
 
 // SetAgent selects agent and clears Model on a real switch: a model ID belongs to the agent
@@ -119,6 +121,7 @@ func (f *Form) settings() (core.Settings, error) {
 	set.Language = f.Language
 	set.ShowOverlay = f.ShowOverlay
 	set.HUDEdge = f.HUDEdge
+	set.Theme = f.Theme
 	return set, nil
 }
 

@@ -144,6 +144,7 @@ func TestSaveLoadRoundtripAndPermissions(t *testing.T) {
 		ShowOverlay:    false,
 		HUDEdge:        "bottom",
 		SpeakReplies:   true,
+		Theme:          core.ThemeLight,
 	}
 	if err := st.SaveSettings(in); err != nil {
 		t.Fatal(err)
@@ -299,6 +300,7 @@ func TestLoadMalformed(t *testing.T) {
 		"bad effort":      `{"effort": "ludicrous"}`,
 		"bad hud edge":    `{"hud_edge": "left"}`,
 		"empty hud edge":  `{"hud_edge": ""}`,
+		"bad theme":       `{"theme": "blue"}`,
 		"negative wait":   `{"continue_within": -5}`,
 		"model spaces":    `{"model": "some model"}`,
 		"language junk":   `{"language": "en\nUS"}`,
@@ -489,6 +491,7 @@ func TestValidate(t *testing.T) {
 		func(s *core.Settings) { s.Effort = "ultra" },
 		func(s *core.Settings) { s.ContinueWithin = -time.Second },
 		func(s *core.Settings) { s.HUDEdge = "side" },
+		func(s *core.Settings) { s.Theme = "blue" },
 		func(s *core.Settings) { s.Model = "a b" },
 		func(s *core.Settings) { s.Model = "x\ny" },
 		func(s *core.Settings) { s.Language = "en\x01US" },

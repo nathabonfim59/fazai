@@ -10,6 +10,7 @@ import (
 	"github.com/diamondburned/gotk4/pkg/gdk/v4"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 
+	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/gtkcss"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
@@ -50,8 +51,19 @@ func (in appearanceInput) isLight() bool {
 	return !strings.HasSuffix(name, "-dark") && !strings.HasSuffix(name, ":dark")
 }
 
-// appearance installs the window stylesheet for the desktop's appearance and swaps it when
-// the appearance changes. Both stylesheets are parsed once, up front, so a switch is a
+// lightFor is the window's appearance under a saved theme: the chosen one, else the desktop's.
+func (in appearanceInput) lightFor(t core.Theme) bool {
+	switch t {
+	case core.ThemeLight:
+		return true
+	case core.ThemeDark:
+		return false
+	}
+	return in.isLight()
+}
+
+// appearance installs the window stylesheet for the chosen or the desktop's appearance and
+// swaps it when that changes. Both stylesheets are parsed once, up front, so a switch is a
 // provider swap with nothing left to fail.
 type appearance struct {
 	display   *gdk.Display
@@ -59,6 +71,7 @@ type appearance struct {
 	providers [2]*gtk.CSSProvider // dark, light
 	installed *gtk.CSSProvider
 	handlers  []coreglib.SignalHandle
+	theme     core.Theme
 	light     bool
 	closed    bool
 }
@@ -116,12 +129,18 @@ func (a *appearance) read() appearanceInput {
 	return in
 }
 
+// choose applies a saved theme; it runs on the GTK main thread.
+func (a *appearance) choose(t core.Theme) {
+	a.theme = t
+	a.update()
+}
+
 // update follows a settings change; it runs on the GTK main thread.
 func (a *appearance) update() {
 	if a.closed {
 		return
 	}
-	light := a.read().isLight()
+	light := a.read().lightFor(a.theme)
 	if light == a.light {
 		return
 	}
