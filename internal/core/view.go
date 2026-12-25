@@ -146,6 +146,16 @@ const (
 	SettingSlider PluginSettingType = "slider" // float64, dragged between Min and Max
 	SettingText   PluginSettingType = "text"   // string, one line
 	SettingChoice PluginSettingType = "choice" // string, the Value of one of Choices
+	SettingPaths  PluginSettingType = "paths"  // []string, folders or files, "~/…" or absolute
+)
+
+// PathAccess is what being in a SettingPaths lets the plugin do with a path.
+type PathAccess string
+
+const (
+	PathNone  PathAccess = "none"  // nothing: the paths are only information for the plugin
+	PathRead  PathAccess = "read"  // read it, and for a folder all that is in it
+	PathWrite PathAccess = "write" // also change and delete
 )
 
 // PluginSetting is one setting a plugin declares, with what the user chose. Its label, hint and
@@ -155,13 +165,17 @@ type PluginSetting struct {
 	Type    PluginSettingType
 	Label   string
 	Hint    string // "" for none
-	Value   any    // bool, float64 or string by Type; always valid
+	Value   any    // bool, float64, string or []string by Type; always valid
 	Default any    // the same type
 	// Min and Max bound a number or slider; nil means no bound, and a slider always has both.
 	Min, Max *float64
 	Step     float64 // of a number or slider, always above 0
 	Unit     string  // shown after a number, such as "s"; "" for none
 	Choices  []PluginChoice
+	// Of a SettingPaths. Putting a path in the list is the user's yes to Access, and taking it out
+	// takes that back. The plugin can't change the list.
+	Access PathAccess
+	Files  bool // the list is of files, else of folders
 }
 
 // PluginChoice is one answer to a SettingChoice.
