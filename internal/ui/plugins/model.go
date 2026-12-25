@@ -23,6 +23,7 @@ const (
 // entry is one plugin on the page.
 type entry struct {
 	info    core.PluginInfo
+	open    bool // the row shows its details
 	ask     question
 	changed bool   // the question came back because the permissions are not the ones shown
 	busy    bool   // a change is under way
@@ -76,6 +77,13 @@ func equal(a, b core.PluginInfo) bool {
 	return a.ID == b.ID && a.Name == b.Name && a.Version == b.Version && a.Description == b.Description &&
 		a.Author == b.Author && a.BuiltIn == b.BuiltIn && a.Enabled == b.Enabled && a.Error == b.Error &&
 		slices.Equal(a.Permissions, b.Permissions) && slices.Equal(a.Tools, b.Tools) && slices.Equal(a.Phrases, b.Phrases)
+}
+
+// toggle opens or closes a row's details. Others stay as they are, so nothing jumps.
+func (m *model) toggle(id string) {
+	if e := m.find(id); e != nil {
+		e.open = !e.open
+	}
 }
 
 // flip is the switch: it reports whether to act now. A plugin that asks for permissions gets a
@@ -189,6 +197,7 @@ type cardView struct {
 	description string
 	may, say    string
 	problem     string
+	open        bool
 	on, busy    bool
 	removable   bool
 	ask         question
@@ -204,7 +213,7 @@ func (e *entry) view() cardView {
 		name = visible(i.ID)
 	}
 	v := cardView{
-		name: name, description: visible(i.Description), on: i.Enabled, busy: e.busy,
+		name: name, description: visible(i.Description), open: e.open, on: i.Enabled, busy: e.busy,
 		removable: !i.BuiltIn, ask: e.ask, changed: e.changed,
 	}
 	if e.busy {

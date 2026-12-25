@@ -157,18 +157,16 @@ var toolMeans = func() map[string]string {
 // Sentences says each permission in plain words.
 func (p *Permissions) Sentences() []string {
 	var out []string
-	for _, s := range p.HTTP {
-		out = append(out, "Reach "+s+" on the network")
+	// One line for each kind, naming everything in it.
+	add := func(before string, items []string, after string) {
+		if len(items) > 0 {
+			out = append(out, before+strings.Join(items, ", ")+after)
+		}
 	}
-	for _, s := range p.Commands {
-		out = append(out, "Run “"+s+"”, with anything after it, without asking")
-	}
-	for _, s := range p.Read {
-		out = append(out, "Read files in "+s)
-	}
-	for _, s := range p.Write {
-		out = append(out, "Read, change and delete files in "+s)
-	}
+	add("Reach ", p.HTTP, " on the network")
+	add("Run without asking, with anything after it: ", inQuotes(p.Commands), "")
+	add("Read files in ", p.Read, "")
+	add("Read, change and delete files in ", p.Write, "")
 	for _, s := range p.Secrets {
 		out = append(out, "Use the secret "+s+", once you set it")
 	}
@@ -197,6 +195,14 @@ func (p *Permissions) Sentences() []string {
 	}
 	if p.Ask {
 		out = append(out, "Start a request to the agent when you use its screen")
+	}
+	return out
+}
+
+func inQuotes(list []string) []string {
+	out := make([]string, len(list))
+	for i, s := range list {
+		out[i] = "“" + s + "”"
 	}
 	return out
 }

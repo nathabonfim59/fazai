@@ -654,6 +654,10 @@ func (l *liveStage) pluginsPage(ctl *fake.Controller) {
 			htmlSwitch()
 			continue
 		}
+		click("Gallery", text("Gallery"), 0)
+		l.scene("plugins-open", l.settled("its details"))
+		click("Gallery again", text("Gallery"), 0)
+		l.settled("closed again")
 		// Steps asks before it is on.
 		click("the switch of Steps", toggles, 1)
 		l.scene("plugins-ask", l.settled("the question"))
@@ -672,7 +676,9 @@ func (l *liveStage) pluginsPage(ctl *fake.Controller) {
 			}
 		})
 		l.scene("plugins-end", l.settled("the end of the page"))
-		click("Remove", text("Remove"), 1)
+		click("Timer", text("Timer"), 0)
+		l.scene("plugins-timer", l.settled("its details"))
+		click("Remove", text("Remove"), 0)
 		l.scene("plugins-remove", l.settled("the question about Remove"))
 		click("Cancel", text("Cancel"), 0)
 		l.settled("nothing removed")

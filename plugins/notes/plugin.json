@@ -3,7 +3,7 @@
   "name": "Notes for apps",
   "version": "1.0.0",
   "api": 1,
-  "description": "Remembers how you want things done in an app or on a site, such as “in Gmail sign as Ana”, and tells the agent with every request",
+  "description": "Remembers how you want things done in each app",
   "author": "fazai",
   "main": "main.lua",
   "permissions": {

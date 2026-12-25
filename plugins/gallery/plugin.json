@@ -3,7 +3,7 @@
   "name": "Gallery",
   "version": "1.0.0",
   "api": 1,
-  "description": "Shows the files of a folder or a list full screen, to go through and review by voice: next, show all, a note, I like this one",
+  "description": "Shows files full screen, to review by voice",
   "author": "fazai",
   "main": "main.lua",
   "permissions": {

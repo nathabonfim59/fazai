@@ -115,6 +115,29 @@ func TestPluginTextCantLie(t *testing.T) {
 	}
 }
 
+func TestDetailsOpenOneByOne(t *testing.T) {
+	m := &model{}
+	list := []core.PluginInfo{info("a", true, "x"), info("b", false, "x")}
+	m.setInfos(list)
+	if m.find("a").view().open {
+		t.Error("a row starts open")
+	}
+	m.toggle("a")
+	m.setInfos(list)
+	if !m.find("a").view().open || m.find("b").view().open {
+		t.Error("reading the list again changed what is open")
+	}
+	// A question shows what is granted, whether or not the row is open.
+	m.flip("b", true)
+	if v := m.find("b").view(); v.open || v.granting != "x" {
+		t.Errorf("the question is %+v", v)
+	}
+	m.toggle("a")
+	if m.find("a").view().open {
+		t.Error("a second press leaves it open")
+	}
+}
+
 func TestAgainstTheFake(t *testing.T) {
 	p := fake.NewPlugins()
 	n := len(p.List())

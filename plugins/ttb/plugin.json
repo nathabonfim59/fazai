@@ -3,7 +3,7 @@
   "name": "ttb",
   "version": "1.0.0",
   "api": 1,
-  "description": "Works with ttb, the terminal workbench: sees what your coding agents and terminals are doing, and follows them in a panel, and types, runs commands and starts agents there after asking",
+  "description": "Follows and directs your agents and terminals in ttb",
   "author": "fazai",
   "main": "main.lua",
   "permissions": {

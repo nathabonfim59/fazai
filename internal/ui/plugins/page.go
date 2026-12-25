@@ -140,6 +140,14 @@ func (p *Page) flip(id string, on bool) {
 	}
 }
 
+func (p *Page) toggle(id string) {
+	if p.closed {
+		return
+	}
+	p.model.toggle(id)
+	p.show()
+}
+
 func (p *Page) remove(id string) {
 	if p.closed {
 		return
@@ -212,6 +220,9 @@ func (p *Page) show() {
 	}
 	p.order = order
 
+	for i, id := range order {
+		p.byID[id].rule.SetVisible(i > 0)
+	}
 	p.message.SetVisible(len(order) == 0)
 	p.cards.SetVisible(len(order) > 0)
 	if p.model.loaded {
@@ -250,7 +261,8 @@ func (p *Page) build() {
 	p.message.Append(p.msgHint)
 	p.message.Append(pad)
 
-	p.cards = gtk.NewBox(gtk.OrientationVertical, style.Space12)
+	p.cards = gtk.NewBox(gtk.OrientationVertical, 0)
+	p.cards.AddCSSClass(style.ClassCard)
 	p.cards.SetVisible(false)
 
 	content := gtk.NewBox(gtk.OrientationVertical, style.SectionGap)
@@ -294,12 +306,16 @@ func (p *Page) install() *gtk.Box {
 	return b
 }
 
-// card is one plugin.
+// card is one plugin: a row with its name, a line about it and its switch, which opens to the rest.
 type card struct {
 	id    string
 	shown cardView
 
 	root                  *gtk.Box
+	rule                  *gtk.Separator // over every row but the first
+	row                   *gtk.Button
+	closed, opened        *icon.Widget
+	details               *gtk.Box
 	name, about           *gtk.Label
 	description           *gtk.Label
 	toggle                *gtk.Switch
@@ -311,21 +327,37 @@ type card struct {
 	mayName, may          *gtk.Label
 	sayName, say          *gtk.Label
 	question              *gtk.Box
+	below                 *gtk.Box // everything under the row
 	ask, granting, notice *gtk.Label
 	cancel, yes           *gtk.Button
 }
 
 func newCard(p *Page, id string) *card {
 	c := &card{id: id}
-	c.name = label("", style.ClassTitle)
+	c.name = label("", style.ClassRowTitle)
 	c.name.SetEllipsize(pango.EllipsizeEnd)
+	c.description = wrapped("", style.ClassDescription)
+	c.description.SetEllipsize(pango.EllipsizeEnd)
+	c.description.SetLines(1)
 	c.about = label("", style.ClassMeta)
 	c.about.SetEllipsize(pango.EllipsizeEnd)
+	c.about.SetHExpand(true)
 	names := gtk.NewBox(gtk.OrientationVertical, style.Space2)
 	names.SetHExpand(true)
 	names.SetVAlign(gtk.AlignCenter)
 	names.Append(c.name)
-	names.Append(c.about)
+	names.Append(c.description)
+	c.closed = icon.New(icon.Right, style.IconSize, style.ClassMuted)
+	c.opened = icon.New(icon.Down, style.IconSize, style.ClassMuted)
+	line := gtk.NewBox(gtk.OrientationHorizontal, style.Space12)
+	line.Append(c.closed)
+	line.Append(c.opened)
+	line.Append(names)
+	c.row = gtk.NewButton()
+	c.row.AddCSSClass(style.ClassRow)
+	c.row.SetHExpand(true)
+	c.row.SetChild(line)
+	c.row.ConnectClicked(func() { p.toggle(id) })
 
 	c.remove = gtk.NewButtonWithLabel(copybook.Text(copybook.PluginsRemove))
 	c.remove.SetVAlign(gtk.AlignCenter)
@@ -343,12 +375,10 @@ func newCard(p *Page, id string) *card {
 		})
 		return true
 	})
+	c.toggle.SetMarginEnd(style.RowInset)
 	head := gtk.NewBox(gtk.OrientationHorizontal, style.Space12)
-	head.Append(names)
-	head.Append(c.remove)
+	head.Append(c.row)
 	head.Append(c.toggle)
-
-	c.description = wrapped("", style.ClassBody)
 
 	mark := icon.New(icon.Failed, style.IconSize, style.ClassBad)
 	mark.SetVAlign(gtk.AlignStart)
@@ -375,6 +405,13 @@ func newCard(p *Page, id string) *card {
 	c.mayName, c.may = fact(0, copybook.PluginsMay)
 	c.sayName, c.say = fact(1, copybook.PluginsSay)
 
+	foot := gtk.NewBox(gtk.OrientationHorizontal, style.Space12)
+	foot.Append(c.about)
+	foot.Append(c.remove)
+	c.details = gtk.NewBox(gtk.OrientationVertical, style.Space12)
+	c.details.Append(c.facts)
+	c.details.Append(foot)
+
 	c.ask = wrapped("", style.ClassTitle)
 	c.notice = wrapped(copybook.Text(copybook.PluginsChanged), style.ClassWarn)
 	c.granting = wrapped("", style.ClassRowTitle)
@@ -395,15 +432,19 @@ func newCard(p *Page, id string) *card {
 	}
 
 	inner := gtk.NewBox(gtk.OrientationVertical, style.Space12)
-	inner.SetMarginStart(style.RowInset)
+	c.below = inner
+	inner.SetMarginStart(style.RowInset + style.IconSize + style.Space12) // under the name
 	inner.SetMarginEnd(style.RowInset)
-	inner.SetMarginTop(style.Space12)
+	inner.SetMarginTop(style.Space4)
 	inner.SetMarginBottom(style.Space16)
-	for _, w := range []gtk.Widgetter{head, c.description, c.problem, c.facts, c.question} {
+	for _, w := range []gtk.Widgetter{c.problem, c.details, c.question} {
 		inner.Append(w)
 	}
+	c.rule = gtk.NewSeparator(gtk.OrientationHorizontal)
+	c.rule.AddCSSClass(style.ClassHairline)
 	c.root = gtk.NewBox(gtk.OrientationVertical, 0)
-	c.root.AddCSSClass(style.ClassCard)
+	c.root.Append(c.rule)
+	c.root.Append(head)
 	c.root.Append(inner)
 	c.paint(cardView{})
 	return c
@@ -421,7 +462,8 @@ func (c *card) paint(v cardView) {
 	setText(c.name, v.name)
 	setText(c.about, v.about)
 	setOptional(c.description, v.description)
-	if v.name != old.name {
+	if v.name != old.name || v.open != old.open {
+		accessibleLabel(c.row, copybook.PluginsA11yDetails(v.name, v.open))
 		accessibleLabel(c.toggle, copybook.PluginsA11ySwitch(v.name))
 		accessibleLabel(c.remove, copybook.PluginsA11yRemove(v.name))
 	}
@@ -433,7 +475,17 @@ func (c *card) paint(v cardView) {
 	c.sayName.SetVisible(v.say != "")
 	c.facts.SetVisible(v.may != "" || v.say != "")
 
+	c.closed.SetVisible(!v.open)
+	c.opened.SetVisible(v.open)
+	c.details.SetVisible(v.open)
+	lines := 1
+	if v.open {
+		lines = -1
+	}
+	c.description.SetLines(lines)
+
 	asking := v.ask != askNothing
+	c.below.SetVisible(v.open || asking || v.problem != "")
 	setText(c.ask, v.question)
 	setOptional(c.granting, v.granting)
 	c.notice.SetVisible(v.changed)

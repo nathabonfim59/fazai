@@ -37,6 +37,8 @@ const (
 	pluginsNotRunning = "Not running: %s"
 	pluginsA11ySwitch = "%s, on or off"
 	pluginsA11yRemove = "Remove %s"
+	pluginsA11yShow   = "Show details of %s"
+	pluginsA11yHide   = "Hide details of %s"
 )
 
 // PluginsBy names a plugin's author, e.g. "by Ana".
@@ -53,6 +55,14 @@ func PluginsNotRunning(reason string) string { return fmt.Sprintf(pluginsNotRunn
 
 // PluginsA11ySwitch names a plugin's switch for assistive technology.
 func PluginsA11ySwitch(name string) string { return fmt.Sprintf(pluginsA11ySwitch, name) }
+
+// PluginsA11yDetails names the row that shows or hides what a plugin is, for assistive technology.
+func PluginsA11yDetails(name string, open bool) string {
+	if open {
+		return fmt.Sprintf(pluginsA11yHide, name)
+	}
+	return fmt.Sprintf(pluginsA11yShow, name)
+}
 
 // PluginsA11yRemove names a plugin's Remove button for assistive technology.
 func PluginsA11yRemove(name string) string { return fmt.Sprintf(pluginsA11yRemove, name) }

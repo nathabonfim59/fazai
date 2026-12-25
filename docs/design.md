@@ -209,12 +209,12 @@ Open it with `fazai ctl show window`.
   approval. Esc dismisses an open entry. Without an open entry, it denies a live approval,
   cancels a busy turn, or closes the resting HUD. Key repeats do nothing. Closing the resting
   HUD leaves the Yolo idle marker while Yolo is on.
-- **Plugins.** Between Settings and Setup, and absent when fazai runs without plugins. One card
-  per plugin: name, switch, version and author ("Comes with fazai" for the built-in ones),
-  description, what it may do, and what one can say. Turning on a plugin that asks for anything
-  opens a question in its card with the full list, and only "Turn on" there does it. If the list
-  changed meanwhile, the card asks again. Turning off never asks. Remove asks once, and built-in
-  plugins have no Remove. A plugin that is on but failed shows its error. With none installed the
+- **Plugins.** Between Settings and Setup, and absent when fazai runs without plugins. One row
+  per plugin: name, a line about it and the switch. Pressing the row opens what it may do, what one
+  can say, its version and author ("Comes with fazai" for the built-in ones) and Remove. Turning on a plugin that asks for anything
+  opens a question under its row with the full list, and only "Turn on" there does it. If the list
+  changed meanwhile, the row asks again. Turning off never asks. Remove asks once, and built-in
+  plugins have no Remove. A plugin that is on but failed shows its error, open or not. With none installed the
   page shows `fazai plugin install file.zip`. Every call to the plugin host runs off the main
   thread, and text from a plugin has its hidden characters made visible.
 - **Setup.** A card on top says whether anything needs fixing. Then eight checks in fixed order,

@@ -3,7 +3,7 @@
   "name": "Automations",
   "version": "1.0.0",
   "api": 1,
-  "description": "Saves a flow that worked as exact steps, and runs them again when you say its name or phrase, without the agent and without tokens",
+  "description": "Saves a flow that worked and runs it again by name",
   "author": "fazai",
   "main": "main.lua",
   "permissions": {
