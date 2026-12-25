@@ -176,6 +176,8 @@ type PluginSetting struct {
 	// takes that back. The plugin can't change the list.
 	Access PathAccess
 	Files  bool // the list is of files, else of folders
+	// Missing are the paths of Value that aren't on this computer now: allowed, but of no use yet.
+	Missing []string
 }
 
 // PluginChoice is one answer to a SettingChoice.

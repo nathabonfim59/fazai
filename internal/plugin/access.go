@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -103,6 +104,20 @@ func shownPaths(home string, list []pathEntry) []string {
 		out[i] = tilde(home, full)
 	}
 	return out
+}
+
+// markMissing fills in Missing from the disk as it is now.
+func markMissing(home string, list []core.PluginSetting) {
+	for i := range list {
+		paths, _ := list[i].Value.([]string)
+		for _, p := range paths {
+			if full, ok := expandHome(home, p); ok {
+				if _, err := os.Stat(full); errors.Is(err, fs.ErrNotExist) {
+					list[i].Missing = append(list[i].Missing, p)
+				}
+			}
+		}
+	}
 }
 
 // narrower reports whether the user agreed to less for e than the setting says now.
@@ -486,6 +501,9 @@ func (m *Manager) setPaths(st *diskState, id string, mf *Manifest, s *Setting, v
 			e := pathEntry{Path: full, Access: s.Access, File: s.Files}
 			if s.Access != core.PathNone {
 				f, err := m.checkUserPath(full, s.Files, s.Access == core.PathWrite)
+				if errors.Is(err, errDenied) {
+					return err // it names the path
+				}
 				if err != nil {
 					return fmt.Errorf("can't add %s: %w", tilde(home, full), err)
 				}

@@ -47,10 +47,13 @@ func (m *Manager) List() []core.PluginInfo {
 	m.opMu.Unlock()
 	snap := m.snap.Load()
 	out := make([]core.PluginInfo, len(snap.infos))
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	for i, info := range snap.infos {
 		out[i] = cloneInfo(info)
+		markMissing(m.opt.Home, out[i].Settings) // the disk may be slow: not with m.mu
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, info := range out {
 		if r := m.records[info.ID]; r != nil && r.b != nil {
 			r.listed = r.b.hash
 		}

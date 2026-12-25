@@ -99,14 +99,14 @@ func checkUserPath(home string, private []string, path string, file bool) (userF
 	path = filepath.Clean(path)
 	// Before the disk is looked at: an error must not tell whether a private file exists.
 	if why := offLimits(home, private, path); why != "" {
-		return userFolder{}, fmt.Errorf("%w: %s %s", errDenied, path, why)
+		return userFolder{}, fmt.Errorf("%w: %s %s", errDenied, tilde(home, path), why)
 	}
 	real, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return userFolder{}, plainPathError(path, err)
 	}
 	if why := offLimits(home, private, real); why != "" {
-		return userFolder{}, fmt.Errorf("%w: %s %s", errDenied, path, why)
+		return userFolder{}, fmt.Errorf("%w: %s %s", errDenied, tilde(home, path), why)
 	}
 	switch info, err := os.Stat(real); {
 	case !file && (err != nil || !info.IsDir()):

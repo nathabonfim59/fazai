@@ -678,3 +678,22 @@ func TestListIsNotRun(t *testing.T) {
 func openAnything(context.Context, string, json.RawMessage) (mcp.CallResult, error) {
 	return textResult("Opened", false), nil
 }
+
+// What isn't on this computer is said, for the page to fold away, and only as long as it is so.
+func TestMissingPaths(t *testing.T) {
+	r := newProbe(t, `{`+probePermissions+`}`, albums)
+	missing := func() []string { return r.get("p-p").Settings[0].Missing }
+	writeFile(t, r.home+"/Pictures/a.png", png1)
+	if got := missing(); !reflect.DeepEqual(got, []string{"~/Later"}) {
+		t.Errorf("missing %q", got)
+	}
+	writeFile(t, r.home+"/Later/a.png", png1)
+	if got := missing(); len(got) != 0 {
+		t.Errorf("missing %q after it came", got)
+	}
+	r.ways("~/Later", readWays)
+	err := r.SetSetting("p-p", "albums", []string{"~/.ssh"})
+	if err == nil || strings.Contains(err.Error(), r.home) || !strings.Contains(err.Error(), "~/.ssh is where") {
+		t.Errorf("%v", err)
+	}
+}
