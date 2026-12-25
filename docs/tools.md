@@ -1,6 +1,6 @@
 # What Claude can do
 
-Claude reaches your desktop only through fazai's tools. Claude Code runs with its own tools switched off (no file editing, no web fetch, no shell of its own) and an MCP configuration that holds fazai alone. These are all of its desktop tools. With the [browser extension](./browser.md) connected, it can also read and act in the active browser tab.
+Claude reaches your desktop only through fazai's tools. Claude Code runs with its own tools switched off (no file editing, no web fetch, no shell of its own) and an MCP configuration that holds fazai alone. These are all of its desktop tools. With the [browser extension](./browser.md) connected, it can also read and act in the active browser tab. [Plugins](./plugins.md) can add more tools.
 
 The tools have the same names on Linux, Windows and macOS. The tables note where Linux and Windows differ. [fazai on Windows](./windows.md) and [fazai on macOS](./macos.md) have the details.
 
@@ -39,6 +39,7 @@ Browser tab screenshots are separate and don't affect these coordinates.
 | `click_element`, `set_text` | Presses a button or fills a field found with `elements`, by name rather than by position. More reliable than clicking where an app supports it. |
 | `launch_app` | Starts an installed app. On Linux it takes a desktop entry name, like `firefox`, and needs `gtk-launch`. On Windows it takes a program name, like `notepad`, or a Store app ID. |
 | `open_url` | Opens an `http` or `https` link in your default browser. Other kinds of link are refused. |
+| `open_file` | Opens a document, picture or folder on your computer in its default app. Programs, scripts, shortcuts and installers are refused. |
 | `clipboard_set` | Puts text on the clipboard, for pasting. |
 | `run_command` | Runs a shell command in your home folder. It asks first under every setting except [Yolo mode](./cli.md#yolo), showing the exact command, folder and time limit (30 seconds unless Claude asks for up to 300). At the limit fazai stops the command and what it started, which means its process group on Linux and its Job Object on Windows. On Windows the command is a single line for `cmd.exe`. |
 
@@ -51,4 +52,4 @@ Browser tab screenshots are separate and don't affect these coordinates.
 
 ## How steps are approved
 
-Every tool that changes something takes a `consequential` flag. Claude sets it, with an exact description, when a step sends, posts, deletes, buys or submits. With **Ask before** set to **Important steps**, those steps wait for you. fazai can't recognize a “Send” button on its own, so this relies on Claude marking the step honestly. Pick **Every change** if you want every click, key and paste to wait for you. `run_command` asks under every setting except [Yolo mode](./cli.md#yolo), which turns all approvals off. Use Yolo mode only when you accept that risk. On Linux and Windows, you can turn it on only while no request is running, and turn it off at any time.
+Every tool that changes something takes a `consequential` flag. Claude sets it, with an exact description, when a step sends, posts, deletes, buys or submits. With **Ask before** set to **Important steps**, those steps wait for you. fazai can't recognize a “Send” button on its own, so this relies on Claude marking the step honestly. Pick **Every change** if you want every click, key and paste to wait for you. `run_command` asks under every setting except [Yolo mode](./cli.md#yolo), which turns approvals off for everything except what stays afterwards, such as installing a plugin. Use Yolo mode only when you accept that risk. On Linux and Windows, you can turn it on only while no request is running, and turn it off at any time.

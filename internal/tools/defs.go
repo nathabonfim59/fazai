@@ -27,6 +27,7 @@ func toolDefs() []*toolDef {
 		setTextDef(),
 		launchAppDef(),
 		openURLDef(),
+		openFileDef(),
 		clipboardGetDef(),
 		clipboardSetDef(),
 		annotateDef(),

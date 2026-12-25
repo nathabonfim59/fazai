@@ -471,8 +471,11 @@ func (c *Controller) checkLocked(cl *call, acts bool) (mcp.CallResult, bool) {
 }
 
 func (c *Controller) needsApprovalLocked(p tools.Prepared) bool {
+	if p.AlwaysAsk {
+		return true
+	}
 	if c.settings.Approvals == core.ApproveYolo {
-		return false // yolo asks for nothing, not even a mandatory run_command approval
+		return false // yolo asks for nothing else, not even a mandatory run_command approval
 	}
 	if p.MandatoryApproval {
 		return true
@@ -497,6 +500,8 @@ func (c *Controller) requestApprovalLocked(cl *call, step core.Step, p tools.Pre
 		a.Detail = step.Title
 	}
 	switch {
+	case p.AlwaysAsk:
+		a.Title, a.Risk = "Allow this for good?", "It stays after this request, so fazai asks in Yolo mode too"
 	case p.MandatoryApproval && p.FromSource:
 		a.Title, a.Risk = "Allow this action?", "It comes from a plugin that asks every time"
 	case p.MandatoryApproval:

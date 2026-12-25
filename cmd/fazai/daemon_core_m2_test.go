@@ -280,10 +280,20 @@ func (c *collector) stepTools() []string {
 var m2ToolNames = []string{
 	"screenshot", "click", "double_click", "right_click", "move", "drag", "scroll", "type_text",
 	"press_keys", "windows", "focus_window", "elements", "click_element", "set_text", "launch_app",
-	"open_url", "clipboard_get", "clipboard_set", "annotate", "clear_annotations", "wait", "run_command",
+	"open_url", "open_file", "clipboard_get", "clipboard_set", "annotate", "clear_annotations", "wait", "run_command",
 	"browser_tabs", "browser_activate", "browser_open", "browser_close", "browser_navigate",
 	"browser_snapshot", "browser_click", "browser_fill", "browser_select", "browser_press",
 	"browser_scroll", "browser_text", "browser_screenshot", "browser_wait",
+}
+
+// openFileArgs is a call that opens an existing folder.
+func openFileArgs(t *testing.T) string {
+	t.Helper()
+	b, err := json.Marshal(map[string]string{"path": t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
 
 func TestM2ToolsListIsCompleteAndSchemasAreSound(t *testing.T) {
@@ -312,7 +322,7 @@ func TestM2ToolsListIsCompleteAndSchemasAreSound(t *testing.T) {
 		"click": {"x", "y"}, "double_click": {"x", "y"}, "right_click": {"x", "y"},
 		"type_text": {"text"}, "press_keys": {"keys"}, "focus_window": {"id"},
 		"click_element": {"ref", "snapshot"}, "set_text": {"ref", "snapshot", "text"},
-		"launch_app": {"app"}, "open_url": {"url"}, "clipboard_set": {"text"},
+		"launch_app": {"app"}, "open_url": {"url"}, "open_file": {"path"}, "clipboard_set": {"text"},
 		"annotate": {"kind", "x", "y"}, "wait": {"seconds"}, "run_command": {"command"},
 		"browser_tabs": nil, "browser_snapshot": nil, "browser_text": nil, "browser_screenshot": nil,
 		"browser_activate": {"tab_id"}, "browser_open": {"url"}, "browser_close": {"tab_id"},
@@ -323,7 +333,7 @@ func TestM2ToolsListIsCompleteAndSchemasAreSound(t *testing.T) {
 		"browser_wait":   {"tab_id"},
 	}
 	withMeta := []string{
-		"click", "click_element", "set_text", "launch_app", "open_url", "clipboard_set", "run_command",
+		"click", "click_element", "set_text", "launch_app", "open_url", "open_file", "clipboard_set", "run_command",
 		"browser_activate", "browser_open", "browser_close", "browser_navigate", "browser_click",
 		"browser_fill", "browser_select", "browser_press", "browser_scroll",
 	}
@@ -433,6 +443,7 @@ func TestM2PreparedFlagsAcrossTheRegistry(t *testing.T) {
 		{"set_text", `{"snapshot":"snap-1","ref":1,"text":"t"}`},
 		{"launch_app", launchArgs(t)},
 		{"open_url", `{"url":"https://example.com/"}`},
+		{"open_file", openFileArgs(t)},
 		{"clipboard_set", `{"text":"t"}`},
 		{"run_command", `{"command":"true"}`},
 	} {

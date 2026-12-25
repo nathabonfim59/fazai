@@ -205,8 +205,9 @@ const (
 	ApproveConsequential ApprovalMode = "consequential" // commands, sending, deleting, buying, submitting (default)
 	ApproveEverything    ApprovalMode = "everything"    // every step that changes something
 	ApproveNothing       ApprovalMode = "nothing"       // never ask (commands still ask)
-	// ApproveYolo never asks, not even for run_command. Takeover and Esc still stop it; the HUD
-	// shows it is on the whole time.
+	// ApproveYolo never asks, not even for run_command. Only what outlasts the request still asks:
+	// installing a plugin, or giving one a folder. Takeover and Esc still stop it; the HUD shows it
+	// is on the whole time.
 	ApproveYolo ApprovalMode = "yolo"
 )
 

@@ -101,7 +101,7 @@ The icon stays in place during screenshots, so it can appear in them. While faza
 
 ### Yolo mode
 
-With Yolo mode on, fazai asks for nothing. Shell commands, messages, purchases and deletions all run without your OK, and a mistake or a misleading web page can cost you data or money. It is off until you turn it on, and it stays on across restarts. The capsule shows **Yolo mode** the whole time, even when fazai is idle.
+With Yolo mode on, fazai asks for nothing except installing a plugin or giving one a folder. Shell commands, messages, purchases and deletions all run without your OK, and a mistake or a misleading web page can cost you data or money. It is off until you turn it on, and it stays on across restarts. The capsule shows **Yolo mode** the whole time, even when fazai is idle.
 
 You can turn Yolo mode on only while no request is running. A request counts as running from the start of dictation until it ends, also while fazai is paused or waiting for an approval. During that time fazai refuses, and the wording depends on where you tried.
 

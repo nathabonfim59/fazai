@@ -65,10 +65,13 @@ type Prepared struct {
 	Step              core.Step
 	Mutates           bool // changes the desktop or sends input
 	Consequential     bool // the model declared this sends/deletes/buys/submits/…
-	MandatoryApproval bool // always ask first (e.g. run_command)
-	RequiresTakeover  bool // refuse when the physical-input watcher is unhealthy
-	FromSource        bool // set by the Registry: a plugin's tool, not one of fazai's own
-	Run               func(ctx context.Context) (mcp.CallResult, error)
+	MandatoryApproval bool // always ask first (e.g. run_command), except in yolo mode
+	// AlwaysAsk asks in yolo mode too: for what outlasts the request, such as installing a plugin
+	// or giving one lasting access. Yolo is the user's yes to steps, not to standing permissions.
+	AlwaysAsk        bool
+	RequiresTakeover bool // refuse when the physical-input watcher is unhealthy
+	FromSource       bool // set by the Registry: a plugin's tool, not one of fazai's own
+	Run              func(ctx context.Context) (mcp.CallResult, error)
 }
 
 // shot is the retained metadata of one output's last screenshot: enough to map image pixels back

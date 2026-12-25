@@ -134,6 +134,7 @@ type toolSpec struct {
 	res                               *mcp.CallResult // returned instead of "<name> ok" (an IsError result, say)
 	draw                              func()          // called once Run got past block, cancelled or not (a late annotation)
 	source                            bool            // a plugin's tool
+	always                            bool            // asks in yolo too
 	run                               func(ctx context.Context) (mcp.CallResult, error)
 	stopErr                           error // returned instead of ctx.Err() when cancelled while blocked
 }
@@ -275,7 +276,7 @@ func (f *fakeTools) Prepare(ctx context.Context, name string, _ json.RawMessage)
 	if run := sp.run; run != nil {
 		p := tools.Prepared{Step: core.Step{Tool: name, Title: "Doing " + name, Detail: "exact " + name + " detail"},
 			Mutates: sp.mutates, Consequential: sp.consequential, MandatoryApproval: sp.mandatory,
-			RequiresTakeover: sp.mutates, FromSource: sp.source, Run: run}
+			RequiresTakeover: sp.mutates, FromSource: sp.source, AlwaysAsk: sp.always, Run: run}
 		f.mu.Unlock()
 		return p, nil
 	}

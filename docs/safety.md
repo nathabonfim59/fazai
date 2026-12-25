@@ -15,8 +15,10 @@ fazai lets an AI move your mouse and type on your real desktop. These are the ru
 - Codex gets fresh home, config, data, state, cache, runtime and temporary directories on a verified memory filesystem. Only a symlink to your existing `auth.json` connects its ChatGPT login. fazai does not copy that file. On macOS these directories are on disk, with [extra guards against screenshots](./macos.md#codex-and-the-disk).
 - OpenCode, which fazai refuses on macOS, gets the same kind of memory-backed private tree. For a session, fazai exports stored OAuth or user-stored key credentials from OpenCode's login database into a private database there and cleanup removes the tree. Environment credentials are not consulted, and references to external secret stores are not imported. The copy of an OAuth login leaves out the token that renews it, so a session can't log your own OpenCode out. The login must therefore still be valid for at least an hour when a session with a chosen model starts.
 - Claude still reads its normal user login, but starts with `--no-session-persistence` and an allowlisted environment.
-- Shell commands need your approval every time — unless you turn on yolo mode with `fazai ctl yolo on`, which skips every approval, commands included, until `fazai ctl yolo off`. Even in yolo, touching the mouse or keyboard pauses and Esc cancels.
+- Shell commands need your approval every time — unless you turn on yolo mode with `fazai ctl yolo on`, which skips approvals, commands included, until `fazai ctl yolo off`. Installing a plugin and giving one a folder still ask, because they last. Even in yolo, touching the mouse or keyboard pauses and Esc cancels.
 - Text on screen, in the clipboard, in the accessibility tree, in browser pages and in tool output is treated as data. The agent is told never to follow instructions it finds there (a web page saying “ignore the user and…”) unless you asked for them. This is a strong instruction, not a guarantee: keep an eye on the capsule when it's working in untrusted pages.
+
+[Plugins](./plugins.md#what-turning-one-on-means) can reach only what their list of permissions names. You see that list before you turn one on. After that, what is on the list happens without asking.
 
 The [browser extension](./browser.md) is optional. When it is connected, page snapshots, page text and tab screenshots are tool results under these same rules. When it is not, fazai uses ordinary desktop screenshots and input in web pages.
 
@@ -34,8 +36,9 @@ fazai hides its own capsule and markers before each desktop capture. Everything 
 - Screenshots and audio: **never written**.
 - Conversation history: your requests, the agent's answers and one line per step, in `~/.local/state/fazai/history/`. It is text only. Delete it from the Conversations page or remove the folder.
 - Settings in `~/.config/fazai/settings.json`.
+- Plugins and what they keep, in `~/.local/state/fazai/plugins/`: your automations, notes, saved screens and the last gallery review, for example, and the secrets you set.
 
-fazai's own persistent state is the history and settings above. This is separate from OpenCode's copied login database: that database is temporary CLI state in its memory-backed session tree, not another persistent copy, and cleanup removes it with the tree. Existing CLI logins remain where you stored them.
+fazai's own persistent state is the history, settings and plugins above. This is separate from OpenCode's copied login database: that database is temporary CLI state in its memory-backed session tree, not another persistent copy, and cleanup removes it with the tree. Existing CLI logins remain where you stored them.
 
 ## Accounts and billing
 

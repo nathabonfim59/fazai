@@ -297,7 +297,7 @@ func runCommandDef() *toolDef {
 		name: "run_command",
 		desc: "Run a shell command with " + shellName + " and return its exit code, stdout and stderr (each truncated past 32 KiB). " +
 			"The user is always asked to approve the exact command first. Use it only when no other tool can do the job; " +
-			commandScope + " To open an app or URL use launch_app or open_url instead.",
+			commandScope + " To open an app, URL or file use launch_app, open_url or open_file instead.",
 		args: append([]argSpec{
 			{name: "command", typ: "string", required: true, desc: "The shell command line, exactly as it should run"},
 			{name: "timeout_seconds", typ: "integer", desc: "Kill the command after this many seconds (1 to 300, default 30)"},
