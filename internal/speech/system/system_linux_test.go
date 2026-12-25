@@ -490,7 +490,13 @@ func TestBadServers(t *testing.T) {
 			t.Parallel()
 			f := newFake(t)
 			c.set(f)
-			e := f.listen().engine(quick)
+			// Only a server that says nothing may run into a time limit; on a busy computer a short
+			// one would end the others first.
+			limits := speechdTiming
+			if f.silent != "" || f.mute {
+				limits = quick
+			}
+			e := f.listen().engine(limits)
 			start := time.Now()
 			err := e.Speak(context.Background(), say("en", ""))
 			if err == nil || !strings.Contains(err.Error(), c.want) {
@@ -516,7 +522,8 @@ func TestFailureCancels(t *testing.T) {
 
 func TestCrashedModule(t *testing.T) {
 	f := newFake(t)
-	f.modules[0].rows = rows("English (America)|en-US|none")
+	// The module that takes over has a Portuguese voice too: only the name tells them apart.
+	f.modules[0].rows = rows("English (America)|en-US|none", "Portuguese (Brazil)|pt-BR|none")
 	e := f.listen().engine(speechdTiming)
 	ctx := context.Background()
 	if err := e.Speak(ctx, say("pt", "")); err != nil {
@@ -528,7 +535,7 @@ func TestCrashedModule(t *testing.T) {
 	if err := e.Speak(ctx, say("pt", "rhvoice/Letícia-F123")); err == nil || len(f.heard()) != 1 {
 		t.Errorf("another module spoke the line: %v, %q", err, f.heard())
 	}
-	if vs, _, err := e.Voices(ctx); err != nil || len(vs) != 1 {
+	if vs, _, err := e.Voices(ctx); err != nil || len(vs) != 2 {
 		t.Errorf("the crashed module still has voices: %+v, %v", vs, err)
 	}
 }
