@@ -153,6 +153,8 @@ func testLiveChecks(t *testing.T) {
 	checkHealthy(t, p)
 	c = w.Capture("setup-healthy-light")
 	checkHealthyPixels(t, p, c, style.Light)
+	scrollTo(t, w, p, p.rows[CheckSpeech].box)
+	requireMark(t, w.Capture("setup-healthy-end-light"), p, CheckSpeech, style.Light.OK, style.Light)
 
 	// Copy bindings: exact bytes on the (private) clipboard, visible and spoken feedback.
 	w.Style(style.WindowCSS(false))
@@ -865,7 +867,9 @@ func checkNarrowPixels(t *testing.T, p *Page, c desktop.Capture, pal style.Palet
 func checkHealthyPixels(t *testing.T, p *Page, c desktop.Capture, pal style.Palette) {
 	t.Helper()
 	for id := range p.rows {
-		requireMark(t, c, p, CheckID(id), pal.OK, pal)
+		if CheckID(id) != CheckSpeech { // below the fold: it has a frame of its own
+			requireMark(t, c, p, CheckID(id), pal.OK, pal)
+		}
 	}
 	requireText(t, c, "the healthy summary", rect(t, c, p.summary, p), pal.Card)
 }

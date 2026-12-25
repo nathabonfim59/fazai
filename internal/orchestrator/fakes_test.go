@@ -276,7 +276,7 @@ func (f *fakeTools) Prepare(ctx context.Context, name string, _ json.RawMessage)
 	if run := sp.run; run != nil {
 		p := tools.Prepared{Step: core.Step{Tool: name, Title: "Doing " + name, Detail: "exact " + name + " detail"},
 			Mutates: sp.mutates, Consequential: sp.consequential, MandatoryApproval: sp.mandatory,
-			RequiresTakeover: sp.mutates, FromSource: sp.source, AlwaysAsk: sp.always, Run: run}
+			RequiresTakeover: sp.mutates, FromSource: sp.source, AlwaysAsk: sp.always, Prose: sp.always, Run: run}
 		f.mu.Unlock()
 		return p, nil
 	}

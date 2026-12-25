@@ -109,6 +109,7 @@ type Approval struct {
 	StepID  string
 	Title   string // "Run a command?", "Send this message?"
 	Detail  string // exactly what will happen (command line, recipient + text, …)
+	Prose   bool   // Detail is fazai's own sentences, which wrap; else it is exact text, which never does
 	Risk    string // short reason it needs approval
 	Expires time.Time
 	Outcome ApprovalOutcome

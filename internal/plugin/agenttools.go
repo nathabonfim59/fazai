@@ -176,6 +176,7 @@ func (m *Manager) prepareCreate(ctx context.Context, raw json.RawMessage) (tools
 	return tools.Prepared{
 		Step:    core.Step{Tool: toolCreate, Title: cleanLine(title, maxTitle), Detail: detail},
 		Mutates: true, MandatoryApproval: true, AlwaysAsk: true, // it stays installed, so yolo asks too
+		Prose: true,
 		Run: func(ctx context.Context) (mcp.CallResult, error) {
 			if err := ctx.Err(); err != nil {
 				return mcp.CallResult{}, err

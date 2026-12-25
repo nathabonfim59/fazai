@@ -162,8 +162,8 @@ func TestAllow(t *testing.T) {
 	c.tickets["once"] = &ticket{in: c.snap.Load().phrases[0].in, folder: userFolder{Path: work, Real: work}}
 	c.mu.Unlock()
 	for _, want := range []bool{true, false} {
-		if _, ok, _ := c.Tools().Prepare(t.Context(), toolAllow, json.RawMessage(`{"ticket":"once"}`)); ok != want {
-			t.Errorf("the ticket is good: %v, want %v", ok, want)
+		if p, ok, _ := c.Tools().Prepare(t.Context(), toolAllow, json.RawMessage(`{"ticket":"once"}`)); ok != want || p.Prose != want {
+			t.Errorf("the ticket is good: %v, wraps: %v, want %v", ok, p.Prose, want)
 		}
 	}
 	got, _ = c.say("bad call", true)
@@ -191,8 +191,8 @@ fazai.tool { name = "own", description = "d", approval = "always", detail = func
 	}
 	// It is fazai's own: a plugin can't have it, by any name.
 	p, _, err := c.Tools().Prepare(t.Context(), "pics_own", nil)
-	if err != nil || p.AlwaysAsk {
-		t.Errorf("a plugin's tool asks in yolo: %v %v", p.AlwaysAsk, err)
+	if err != nil || p.AlwaysAsk || p.Prose {
+		t.Errorf("a plugin's tool asks in yolo or wraps: %v %v %v", p.AlwaysAsk, p.Prose, err)
 	}
 	for _, opt := range []string{`always_ask = true`, `AlwaysAsk = true`, `approval = "yolo"`} {
 		res, err := c.Install(pluginZip(t, "sly", `{}`, `fazai.tool { name = "t", description = "d", `+opt+`, run = print }`), false)

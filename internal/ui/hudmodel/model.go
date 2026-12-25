@@ -395,7 +395,7 @@ func (m *Model) seedMessages(messages []core.Message, includeCurrent bool) {
 func (m *Model) setApproval(approval core.Approval) {
 	m.view.Approval = Approval{
 		ID: approval.ID, StepID: approval.StepID, Title: approval.Title,
-		Detail: approval.Detail, Risk: approval.Risk, Expires: approval.Expires,
+		Detail: approval.Detail, Prose: approval.Prose, Risk: approval.Risk, Expires: approval.Expires,
 		Expired: approval.Outcome == core.ApprovalExpired,
 	}
 	m.view.HasApproval = true

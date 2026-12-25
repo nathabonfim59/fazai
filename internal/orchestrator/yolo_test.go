@@ -451,7 +451,7 @@ func TestAlwaysAskIsAskedInYolo(t *testing.T) {
 			a, _ := h.startTurn("q")
 			out := h.call(a, "r1", "outer")
 			ap := h.untilKind(core.EvApprovalRequested).Approval
-			if ap.Title != "Allow this for good?" || len(ran) != 0 {
+			if ap.Title != "Allow this for good?" || !ap.Prose || len(ran) != 0 {
 				t.Fatalf("%s: approval %+v, ran %d", mode, ap, len(ran))
 			}
 			h.c.Answer(ap.ID, allow)

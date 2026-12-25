@@ -42,6 +42,7 @@ type Approval struct {
 	ID      string
 	Title   string
 	Detail  string
+	Prose   bool // Detail wraps
 	Risk    string
 	Enabled bool
 }
@@ -150,7 +151,7 @@ func Present(v hudmodel.View) Scene {
 	if v.HasApproval {
 		s.HasApproval = true
 		s.Approval = Approval{
-			ID: v.Approval.ID, Title: v.Approval.Title, Detail: v.Approval.Detail, Risk: v.Approval.Risk,
+			ID: v.Approval.ID, Title: v.Approval.Title, Detail: v.Approval.Detail, Prose: v.Approval.Prose, Risk: v.Approval.Risk,
 			// Buttons and keys exist only for a live question: never while paused, and
 			// never again once answered or expired.
 			Enabled: v.State == core.StateWaiting && !v.Approval.Answered && !v.Approval.Expired,

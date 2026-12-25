@@ -309,6 +309,9 @@ func (h *HUD) resize(prev layout.Scene, fresh bool) {
 	h.w.expand.SetVisible(s.Reply != "" && (h.expand || s.Expanded))
 	// Before the panel is measured: a short reply sets the card's height, not its scrollbar.
 	h.w.setReplyScrolls(h.expand)
+	if s.Approval.Detail != "" {
+		h.w.fitDetail(s.Approval.Prose, inner-2*style.RowInset)
+	}
 
 	measured := 0
 	if s.Shape == layout.Panel {

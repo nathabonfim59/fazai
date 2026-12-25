@@ -95,6 +95,11 @@ func panelScenes() []reviewScene {
 			ID: "a-yolo", Title: "Run a command?", Risk: "Changes files",
 			Detail: "rm -rf ./build && make all",
 		}}
+	folder := question
+	folder.Yolo, folder.Approval = false, hudmodel.Approval{
+		ID: "a-folder", Title: "Allow this for good?", Risk: "It stays after this request", Prose: true,
+		Detail: "Let Study read ~/Documents/decks, from now on\nThat is every file in it and in the folders inside it. It can't change them.",
+	}
 	return []reviewScene{
 		{name: "hud-listening-tentative",
 			view: hudmodel.View{Visible: true, State: core.StateListening, Level: 0.6,
@@ -117,7 +122,30 @@ func panelScenes() []reviewScene {
 			view:  question,
 			check: checkYoloApproval, breaks: func(s *layout.Scene) { s.Yolo = false },
 			wants: []string{"yolo marker is hidden", "yolo marker has no ink"}},
+		{name: "hud-folder-approval",
+			view:  folder,
+			check: checkProse, breaks: func(s *layout.Scene) { s.Approval.Prose = false },
+			wants: []string{"is cut off"}},
 	}
+}
+
+// checkProse: fazai's own sentences are all readable without scrolling, and none is selected.
+func checkProse(l *liveHUD, _ reviewShot, v hudmodel.View) []string {
+	var out []string
+	w := l.h.w
+	if across := w.detailScroll.HAdjustment(); across.Upper() > across.PageSize() {
+		out = append(out, "the explanation is cut off at the side")
+	}
+	if down := w.detailScroll.VAdjustment(); down.Upper() > down.PageSize() {
+		out = append(out, "the explanation is cut off below")
+	}
+	if _, _, selected := w.detail.SelectionBounds(); selected {
+		out = append(out, "the explanation is selected")
+	}
+	if w.detail.Text() != v.Approval.Detail {
+		out = append(out, "the explanation isn't shown")
+	}
+	return out
 }
 
 // TestLiveHUDStates captures the busy and paused states: two banners, an island, a panel.

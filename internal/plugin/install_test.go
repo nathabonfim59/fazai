@@ -297,8 +297,8 @@ func TestPluginCreate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !p.Mutates || !p.MandatoryApproval || !p.AlwaysAsk {
-		t.Error("no approval")
+	if !p.Mutates || !p.MandatoryApproval || !p.AlwaysAsk || !p.Prose {
+		t.Error("no approval, or one that doesn't wrap")
 	}
 	for _, s := range r.sentences(`{"http":["api.example.com"],"ui":true,"html":true}`) {
 		if !strings.Contains(p.Step.Detail, s) {

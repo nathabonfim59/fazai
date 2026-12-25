@@ -277,6 +277,7 @@ func (m *Manager) prepareAllow(raw json.RawMessage) (tools.Prepared, bool, error
 	return tools.Prepared{
 		Step:    core.Step{Tool: toolAllow, Title: title, Detail: detail},
 		Mutates: true, MandatoryApproval: true,
+		Prose:     true,
 		AlwaysAsk: true, // yolo is about what a request does now, not about lasting access
 		Run: func(ctx context.Context) (mcp.CallResult, error) {
 			if err := ctx.Err(); err != nil {

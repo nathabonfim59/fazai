@@ -395,6 +395,8 @@ func (a *App) runGTKLoop(
 		// One watch, connected before the HUD exists: the seed is read once and every later
 		// change arrives on this thread. Shutdown disconnects it, on every exit path.
 		a.reduced, a.unwatchAnimations = watchAnimations(gtk.SettingsGetDefault(), a.setReduced)
+		// A question that takes the keyboard focuses its text; GTK would then select all of it.
+		gtk.SettingsGetDefault().SetObjectProperty("gtk-label-select-on-focus", false)
 
 		err := onActivate(func(model *hudmodel.Model, edge core.HUDEdge) (hudSurface, error) {
 			return hud.New(gtkApp, a.surfaces.Coordinator(), model, edge)

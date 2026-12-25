@@ -291,10 +291,11 @@ func (w *widgets) buildRows() {
 	w.risk = boundedLabel(riskLines, "fazai-approval-risk")
 	// The command is shown exactly, except that characters which draw nothing or reorder text
 	// show as U+FFFD (layout.VisibleCommand). No wrapping, no ellipsis, selectable, scrolling
-	// both ways inside a bounded box.
+	// both ways inside a bounded box. Only fazai's own sentences wrap (Approval.Prose).
 	w.detail = newLabel("fazai-approval-detail")
 	w.detail.SetSelectable(true)
 	w.detail.SetWrap(false)
+	w.detail.SetWrapMode(pango.WrapWordChar)
 	w.detail.SetEllipsize(pango.EllipsizeNone)
 	w.detail.SetYAlign(0)
 	w.detailScroll = gtk.NewScrolledWindow()
@@ -453,9 +454,11 @@ func (w *widgets) show(prev, s layout.Scene) {
 		w.risk.SetTooltipText(risk)
 	}
 	setVisible(w.detailScroll, pa.Detail != "", a.Detail != "")
+	if pa.Prose != a.Prose {
+		w.detail.SetWrap(a.Prose)
+	}
 	if pa.Detail != a.Detail {
 		w.detail.SetText(layout.VisibleCommand(a.Detail))
-		w.fitDetail()
 	}
 	if pa.ID != a.ID {
 		w.rebuildAnswer(a.ID)
@@ -507,13 +510,18 @@ func (w *widgets) setLead(l layout.Lead) {
 
 // fitDetail lets the command's box show its vertical scrollbar only when the command is taller
 // than the box: like the reply's, the scrollbar would hold a short one open (setReplyScrolls).
-func (w *widgets) fitDetail() {
-	_, natural, _, _ := w.detail.Measure(gtk.OrientationVertical, -1)
+// Prose wraps in width.
+func (w *widgets) fitDetail(prose bool, inner int) {
+	across, width := gtk.PolicyAutomatic, -1
+	if prose {
+		across, width = gtk.PolicyNever, inner
+	}
+	_, natural, _, _ := w.detail.Measure(gtk.OrientationVertical, width)
 	policy := gtk.PolicyExternal
 	if natural > detailMax {
 		policy = gtk.PolicyAutomatic
 	}
-	w.detailScroll.SetPolicy(gtk.PolicyAutomatic, policy)
+	w.detailScroll.SetPolicy(across, policy)
 }
 
 // rebuildAnswer gives each question its own Deny and Allow, bound to its ID. A press that

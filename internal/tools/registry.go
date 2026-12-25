@@ -69,6 +69,7 @@ type Prepared struct {
 	// AlwaysAsk asks in yolo mode too: for what outlasts the request, such as installing a plugin
 	// or giving one lasting access. Yolo is the user's yes to steps, not to standing permissions.
 	AlwaysAsk        bool
+	Prose            bool // Step.Detail is sentences of fazai's own, not a command or text to check exactly
 	RequiresTakeover bool // refuse when the physical-input watcher is unhealthy
 	FromSource       bool // set by the Registry: a plugin's tool, not one of fazai's own
 	Run              func(ctx context.Context) (mcp.CallResult, error)
