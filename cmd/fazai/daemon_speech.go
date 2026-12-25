@@ -8,6 +8,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/health"
 	"github.com/nathabonfim59/fazai/internal/orchestrator"
 	"github.com/nathabonfim59/fazai/internal/speech"
+	"github.com/nathabonfim59/fazai/internal/speech/local"
 	"github.com/nathabonfim59/fazai/internal/speech/system"
 )
 
@@ -18,7 +19,8 @@ type speechEngines func(core.SpeakEngine) speech.Engine
 // anything, and must return a plain nil, not a nil pointer in the interface.
 func newSpeechEngine(kind core.SpeakEngine) speech.Engine {
 	switch kind {
-	// case core.SpeakLocal: return local.New(helper, dir)
+	case core.SpeakLocal:
+		return local.New("", "")
 	case core.SpeakSystem:
 		return system.New()
 	}

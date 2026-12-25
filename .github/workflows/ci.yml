@@ -45,6 +45,34 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  voice:
+    # fazai-voice, the Rust program behind the local voice model. No model is downloaded and nothing
+    # is played. Only the Linux package ships it so far; the others show that it still compiles.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, windows-latest, macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Sound headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - name: Check
+        if: runner.os != 'Windows'
+        run: make voice-check
+      - name: Check on Windows
+        if: runner.os == 'Windows'
+        working-directory: voice
+        run: cargo test --release --locked
+
   windows:
     # Native Windows: pure Go (cgo only for the race step), no GTK, no secrets. Inherits the
     # read-only workflow permissions.

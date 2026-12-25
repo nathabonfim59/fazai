@@ -1,0 +1,24 @@
+[package]
+name = "fazai-voice"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+description = "Speaks fazai's lines with a local model. It has no network code."
+license = "MIT"
+publish = false
+
+# ptts is young and its output changes between releases: move the pin on purpose, and listen first.
+# The hub feature, the only part that can download, stays off.
+[dependencies]
+ptts = { version = "=0.10.2", default-features = false, features = ["hf"] }
+cpal = "=0.18.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# _exit, which skips exit handlers that would race with the sound thread.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[profile.release]
+strip = true
+lto = "thin"

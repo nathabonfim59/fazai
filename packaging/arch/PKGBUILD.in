@@ -9,8 +9,8 @@ arch=('x86_64' 'aarch64')
 url="https://github.com/nathabonfim59/fazai"
 license=('MIT')
 options=('!debug')
-depends=('gtk4' 'gtk4-layer-shell')
-makedepends=('go' 'pkgconf' 'gobject-introspection')
+depends=('gtk4' 'gtk4-layer-shell' 'alsa-lib')
+makedepends=('go' 'cargo' 'pkgconf' 'gobject-introspection')
 # Hex (dictation) and the claude CLI (your Claude Code subscription) are not
 # Arch packages; install and log in to both separately before using fazai.
 optdepends=(
@@ -19,6 +19,10 @@ optdepends=(
   'gtk3: launching .desktop apps via gtk-launch'
   'at-spi2-core: accessibility tree tools (AT-SPI bus)'
   'inter-font: recommended HUD font (falls back to system sans)'
+  'webkitgtk-6.0: custom HTML screens (off by default)'
+  'speech-dispatcher: reading steps aloud with a system voice (off by default)'
+  'espeak-ng: a basic system voice, English and Portuguese'
+  'rhvoice-voice-leticia-f123: a better Portuguese system voice'
 )
 provides=('fazai')
 conflicts=('fazai-git')
@@ -35,6 +39,9 @@ build() {
   go build -buildmode=pie -trimpath -mod=readonly -modcacherw \
     -ldflags "-linkmode=external -s -w -X main.version=@VERSION@" \
     -o "$srcdir/fazai-bin" ./cmd/fazai
+  # The local voice model's program. Its flags come from the Makefile and not from makepkg's
+  # RUSTFLAGS, which would replace those the model needs.
+  env -u RUSTFLAGS CARGO_TARGET_DIR="$srcdir/voice-target" make voice
 }
 
 check() {
@@ -45,6 +52,7 @@ check() {
 package() {
   cd "fazai-$pkgver"
   install -Dm755 "$srcdir/fazai-bin" "$pkgdir/usr/bin/fazai"
+  install -Dm755 "bin/fazai-voice" "$pkgdir/usr/lib/fazai/fazai-voice"
   install -Dm644 packaging/fazai.service "$pkgdir/usr/lib/systemd/user/fazai.service"
   install -Dm644 packaging/fazai.desktop "$pkgdir/usr/share/applications/fazai.desktop"
   install -Dm644 packaging/niri-binds.kdl "$pkgdir/usr/share/doc/fazai/niri-binds.kdl"
@@ -53,4 +61,5 @@ package() {
     install -Dm644 "extension/$f" "$pkgdir/usr/share/fazai/extension/$f"
   done
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "voice/THIRD-PARTY-NOTICES.txt" "$pkgdir/usr/share/licenses/$pkgname/THIRD-PARTY-NOTICES-fazai-voice.txt"
 }

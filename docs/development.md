@@ -38,6 +38,27 @@ WAYLAND_DISPLAY=wayland-2 NIRI_SOCKET=... FAZAI_SOCKET=/tmp/fz.sock ./bin/fazai 
 
 The UI's live scripts live in `internal/ui/testdata/` (`live-capture.sh`, `live-focus.sh`, `live-outputs.sh`, `live-niri.sh`).
 
+## Voice
+
+The local voice model runs in `fazai-voice`, a small Rust program in `voice/`. fazai builds and passes `make check` without it.
+
+```bash
+make voice            # bin/fazai-voice, beside bin/fazai, where fazai looks first
+make voice-check      # formatting, lints, tests, licences, and no network code
+```
+
+It needs Rust and, on Linux, alsa-lib. fazai looks for the program beside its own, then in `../lib/fazai`, then in `PATH`. The two talk in JSON lines, described at the top of `voice/src/main.rs`.
+
+The model library is pinned to an exact version, as is the model in `internal/speech/local/model.go`: change either on purpose, and listen to the result. After a change of `voice/Cargo.lock`, run `python3 scripts/voice-notices.py` to update the licence list.
+
+This speaks with the real model into a file and plays nothing:
+
+```bash
+./bin/fazai voice download
+FAZAI_LIVE_SPEECH=1 FAZAI_VOICE_HELPER=$PWD/bin/fazai-voice FAZAI_VOICE_DIR=$HOME/.local/share/fazai/voices \
+  go test -trimpath -count=1 -v -run Live ./internal/speech/local
+```
+
 ## How a turn works
 
 1. `fazai ctl talk` reaches the daemon over its socket. The daemon asks Hex's local API to record, and streams the words into the capsule.

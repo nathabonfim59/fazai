@@ -40,6 +40,8 @@ func main() {
 		err = runBrowserHost(args)
 	case "plugin":
 		err = runPlugin(args)
+	case "voice":
+		err = runVoice(args)
 	case "version", "--version":
 		fmt.Println("fazai", version)
 	case "help", "-h", "--help":
@@ -78,6 +80,7 @@ const usage = `usage: fazai [command]
   ctl yolo on|off|toggle  toggle approvals between yolo (ask for nothing) and the default
   ctl status        print the current state as JSON
   plugin <command>  list, install, turn on or write plugins; see "fazai plugin"
+  voice <command>   list voices, get the local voice model or try it; see "fazai voice"
   mcp               MCP stdio server for the selected agent (fazai starts it)
 ` + platformCommandsUsage + `  version
 `

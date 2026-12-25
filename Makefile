@@ -7,7 +7,7 @@ export MACOSX_DEPLOYMENT_TARGET ?= 14.0
 PKGS := ./...
 RACE_PKGS := ./internal/core/... ./internal/ipc/... ./internal/takeover/... ./internal/orchestrator/... ./internal/agent/... ./internal/hexapi/... ./internal/tools/... ./internal/mcp/... ./internal/desktop/atspi/... ./internal/desktop/ax/... ./internal/desktop/macos/... ./internal/health/... ./internal/desktop/wayland/... ./internal/browser/... ./internal/lua/... ./internal/plugin/... ./plugins/... ./internal/speech/...
 
-.PHONY: check fmt vet cross test race build run-demo js
+.PHONY: check fmt vet cross test race build run-demo js voice voice-check
 
 check: fmt vet cross test race build
 
@@ -41,3 +41,24 @@ run-demo: build
 # The browser extension's unit tests (pure Node, no browser).
 js:
 	node --test extension/*.test.js
+
+# fazai-voice, the program behind the local voice model, needs Rust (and alsa-lib on Linux). Nothing
+# above needs it: without it fazai works and says that the program isn't installed.
+CARGO ?= cargo
+# Cargo's own folder must be the current one, so that it reads voice/.cargo/config.toml. The remapped
+# paths would otherwise carry the name of whoever builds it, as -trimpath prevents for Go.
+VOICE_FLAGS = --release --locked --config "target.'cfg(all())'.rustflags=['--remap-path-prefix=$(or $(CARGO_HOME),$(HOME)/.cargo)=cargo', '--remap-path-prefix=$(CURDIR)=fazai']"
+VOICE_TARGET = $(or $(CARGO_TARGET_DIR),target)
+
+voice:
+	cd voice && $(CARGO) build $(VOICE_FLAGS)
+	mkdir -p bin
+	cd voice && install -m755 "$(VOICE_TARGET)/release/fazai-voice" "$(CURDIR)/bin/fazai-voice"
+
+voice-check: voice
+	cd voice && $(CARGO) fmt --check
+	cd voice && $(CARGO) clippy $(VOICE_FLAGS) --all-targets -- -D warnings
+	cd voice && $(CARGO) test $(VOICE_FLAGS)
+	python3 -I scripts/voice-notices.py --check
+	@if grep -aqF -- "$(HOME)/" bin/fazai-voice; then echo "bin/fazai-voice contains a local path"; exit 1; fi
+	@if [ "$$(uname -s)" = Linux ] && nm -D --undefined-only bin/fazai-voice | grep -wE '(connect|bind|getaddrinfo)(@.*)?'; then echo "bin/fazai-voice can open connections"; exit 1; fi

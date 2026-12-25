@@ -1,0 +1,4 @@
+# The model's fast loops are chosen when compiling, not when running. fazai checks the processor
+# before it starts this program (internal/speech/local), so an older one gets a plain message.
+[target.'cfg(target_arch = "x86_64")']
+rustflags = ["-C", "target-feature=+avx2,+fma,+f16c,+bmi2"]

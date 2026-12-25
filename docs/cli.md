@@ -15,6 +15,7 @@ fazai ctl approve | deny             answer the pending approval
 fazai ctl yolo on|off|toggle         toggle approvals between yolo (ask for almost nothing) and the default
 fazai ctl status                     print the daemon's state as JSON
 fazai plugin <command>               install and manage plugins
+fazai voice <command>                list voices, get the local voice model or try it
 fazai doctor                         check the setup and print fixes
 fazai mcp                            the MCP server fazai starts for the selected agent (not for you)
 fazai version
@@ -44,11 +45,27 @@ bindsym --release Mod4+Mod1+space exec fazai ctl talk stop
 
 ## Doctor
 
-`fazai doctor` reads your settings and checks the selected agent CLI. Claude Code is the default. Its doctor check is a login check and does not enforce a minimum version. Codex must be a stable 0.177.4 or newer with a ChatGPT login in its file credential store. OpenCode must be a stable 2.2.6 or newer with a provider account stored by `opencode auth login`. Codex runtime validates strict configuration and fails closed on unsupported options. The accessibility bus and browser extension are optional warnings. Doctor makes no model call.
+`fazai doctor` reads your settings and checks the selected agent CLI. Claude Code is the default. Its doctor check is a login check and does not enforce a minimum version. Codex must be a stable 0.177.4 or newer with a ChatGPT login in its file credential store. OpenCode must be a stable 2.2.6 or newer with a provider account stored by `opencode auth login`. Codex runtime validates strict configuration and fails closed on unsupported options. The accessibility bus, the browser extension and, while it is on, speech are optional warnings. Doctor makes no model call.
 
 ## Plugins
 
 `fazai plugin` lists, installs, turns on and off, and removes [plugins](./plugins.md). It also stores their secrets, and sends a message to one from a script. Run it alone to see every command.
+
+## Voice
+
+fazai can read its steps aloud, with a small model on your computer or with the voices of your system. Turn that on in Settings; these commands look after the voices:
+
+```
+fazai voice list                     show the voices on this computer
+fazai voice download                 get the local voice model
+fazai voice remove                   delete it
+fazai voice test "text"              say something with it
+fazai voice test "text" --wav a.wav  write it to a sound file instead
+```
+
+The local model is [Phonon 31M](https://huggingface.co/gradium/phonon-31m-en): 65 MB, English only, Apache 2.0 licence. It comes from huggingface.co, and only when you ask for it. fazai checks every file against a checksum it carries. After that nothing you hear leaves your computer: the program that speaks, `fazai-voice`, has no network code.
+
+The model is kept in `~/.local/share/fazai/voices` (macOS: `~/Library/Application Support/fazai/voices`, Windows: `%LOCALAPPDATA%\fazai\voices`). On Intel and AMD it needs a processor with AVX2, which nearly all since 2015 have. The Linux package includes `fazai-voice`; on macOS and Windows use the system's voices, or [build it](./development.md#voice).
 
 ## Yolo
 
