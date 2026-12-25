@@ -36,6 +36,12 @@ func newPlugins(opt *plugin.Options, ctl *atomic.Pointer[orchestrator.Controller
 		c := ctl.Load()
 		return c != nil && c.Settings().AllowHTML
 	}
+	o.Language = func() string {
+		if c := ctl.Load(); c != nil {
+			return c.Settings().Language
+		}
+		return ""
+	}
 	m, err := plugin.New(o)
 	if err != nil {
 		slog.Error("plugins are off", "err", err)

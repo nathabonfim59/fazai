@@ -116,7 +116,7 @@ func TestAllow(t *testing.T) {
 	if got, asked := c.say("file ~/Work/other/a.txt", true); got != "true no" || len(asked) != 1 || !strings.Contains(asked[0], "read ~/Work/other, from now on") {
 		t.Errorf("a file: %q %q", got, asked)
 	}
-	if err := c.SetFolder("pics", c.home+"/Work/other", false); err != nil {
+	if err := c.SetFolder("pics", c.home+"/Work/other", false, false); err != nil {
 		t.Fatal(err)
 	}
 	// Remembered: not asked again, for what is inside either, and shown.
@@ -145,7 +145,7 @@ func TestAllow(t *testing.T) {
 	if got, _ := c.say("peek ~/Work/designs", true); got != "false" {
 		t.Errorf("a swapped folder is open: %q", got)
 	}
-	if err := c.SetFolder("pics", work, false); err != nil {
+	if err := c.SetFolder("pics", work, false, false); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(c.get("pics").Folders); n != 0 {
@@ -234,13 +234,13 @@ func TestAllowOffLimits(t *testing.T) {
 			} else {
 				full += strings.TrimPrefix(p, "~")
 			}
-			if err := c.SetFolder("pics", full, true); err == nil {
+			if err := c.SetFolder("pics", full, true, false); err == nil {
 				t.Errorf("%s: the command line opened it", p)
 			}
 		}
 	}
 	// The error doesn't tell which private files there are.
-	if err := c.SetFolder("pics", c.home+"/.ssh/nothing", true); !errors.Is(err, errDenied) {
+	if err := c.SetFolder("pics", c.home+"/.ssh/nothing", true, false); !errors.Is(err, errDenied) {
 		t.Error(err)
 	}
 	if why := offLimits("/home/ana", []string{"/data/conf"}, "/data"); why == "" {

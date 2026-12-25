@@ -67,6 +67,20 @@ var (
 	errHung      = errors.New("it stopped responding; turn it off and on to try again")
 )
 
+// stopError is errStopped with a better reason.
+type stopError struct{ why string }
+
+func (e *stopError) Error() string        { return e.why }
+func (e *stopError) Is(target error) bool { return target == errStopped }
+
+// stopErr says why the plugin was stopped.
+func (in *instance) stopErr() error {
+	if e := in.stopWhy.Load(); e != nil {
+		return e
+	}
+	return errStopped
+}
+
 // callState is the call that is running; it belongs to the holder of the plugin's lock.
 type callState struct {
 	mode    mode
@@ -97,6 +111,8 @@ type instance struct {
 	ctx    context.Context // ends when the plugin is stopped
 	cancel context.CancelFunc
 	lock   chan struct{} // holds one token while a call runs
+	// stopWhy is set before ctx ends when there is more to say than "turned off".
+	stopWhy atomic.Pointer[stopError]
 
 	// Set while main.lua runs, read-only afterwards.
 	tools    []*toolDef
@@ -114,6 +130,7 @@ type instance struct {
 	posts, shows pace
 	lastPageAsk  time.Time
 	notified     []time.Time
+	lang         string // of the last phrase that says its language
 
 	matches  atomic.Pointer[[]phraseMatch] // phrases as they are now
 	calling  atomic.Bool                   // inside fazai.call, waiting for another tool
@@ -137,15 +154,16 @@ type instance struct {
 
 // hostHooks is what an instance asks of its manager.
 type hostHooks struct {
-	stage   core.Stage
-	notify  func(string)
-	ask     func(string) bool
-	allow   func(context.Context, *instance, userFolder) (mcp.CallResult, bool, error)
-	owner   func(tool string) string // id of the plugin a tool belongs to
-	opened  func() uint64            // a number that grows with each view opened
-	htmlOff func() string            // why pages can't be shown, "" when they can
-	changed func()                   // the phrases changed
-	failed  func(*instance, error)
+	stage    core.Stage
+	notify   func(string)
+	ask      func(string) bool
+	allow    func(context.Context, *instance, userFolder) (mcp.CallResult, bool, error)
+	owner    func(tool string) string // id of the plugin a tool belongs to
+	opened   func() uint64            // a number that grows with each view opened
+	language func() string            // the user's
+	htmlOff  func() string            // why pages can't be shown, "" when they can
+	changed  func()                   // the phrases changed
+	failed   func(*instance, error)
 }
 
 // phraseMatch is one phrase a user can say now.
@@ -256,11 +274,11 @@ func (in *instance) do(ctx context.Context, cs callState, timeout time.Duration,
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-in.ctx.Done():
-		return errStopped
+		return in.stopErr()
 	}
 	if in.ctx.Err() != nil {
 		<-in.lock
-		return errStopped
+		return in.stopErr()
 	}
 	cctx, cancel := context.WithCancel(ctx)
 	if timeout > 0 {
@@ -303,9 +321,9 @@ func (in *instance) do(ctx context.Context, cs callState, timeout time.Duration,
 	if in.ctx.Err() != nil && err != nil {
 		var ke *tools.GroupKillError
 		if errors.As(err, &ke) {
-			return errors.Join(errStopped, err)
+			return errors.Join(in.stopErr(), err)
 		}
-		return errStopped
+		return in.stopErr()
 	}
 	return err
 }
@@ -581,6 +599,9 @@ func (in *instance) toolResult(v lua.Value) (mcp.CallResult, error) {
 func (in *instance) runPhrase(ctx context.Context, d *phraseDef, captures map[string]string, text string) (orchestrator.LocalResult, error) {
 	var res orchestrator.LocalResult
 	err := in.do(ctx, callState{mode: modePhrase}, 0, func(ctx context.Context) error {
+		if d.lang != "" {
+			in.lang = d.lang
+		}
 		t := lua.NewTable()
 		for k, v := range captures {
 			if err := t.Set(k, v); err != nil {

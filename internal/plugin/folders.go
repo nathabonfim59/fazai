@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -21,7 +22,7 @@ import (
 
 // Folders the user names while using a plugin ("show me the pictures in ~/Work/designs"). The
 // plugin asks with fazai.allow, the user answers in the usual approval, and the plugin may read
-// that folder from then on.
+// that folder, or also change what is in it, from then on.
 
 // toolAllow asks the user about a folder. It is never listed, and a call is only known by the
 // ticket apiAllow made for it, so neither the agent nor a plugin can use it by name.
@@ -30,10 +31,12 @@ const (
 	maxUserFolders = 100
 )
 
-// userFolder is a folder the user let a plugin read.
+// userFolder is a folder the user let a plugin read, or with Write also change.
 type userFolder struct {
 	Path string `json:"path"` // as named
 	Real string `json:"real"` // where that led when the user agreed; if it changes, it no longer counts
+	// Write is missing in what older versions saved: those stay read-only.
+	Write bool `json:"write,omitempty"`
 }
 
 // ticket is one question to the user that is under way.
@@ -159,7 +162,20 @@ func (in *instance) apiAllow(c *lua.Call) ([]lua.Value, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := in.files.stat(path); err == nil {
+	write := false
+	switch mode, _ := textOf(c.Arg(1)); {
+	case c.Arg(1) == nil, mode == "read":
+	case mode == "write":
+		write = true
+	default:
+		return nil, errors.New(`the second argument is "read" or "write"`)
+	}
+	if write {
+		_, _, err = in.files.find(path, true)
+	} else {
+		_, err = in.files.stat(path)
+	}
+	if err == nil {
 		return []lua.Value{true}, nil
 	}
 	full := in.files.expand(path)
@@ -169,11 +185,18 @@ func (in *instance) apiAllow(c *lua.Call) ([]lua.Value, error) {
 		}
 	}
 	f, err := checkUserFolder(in.files.home, in.files.private, full)
-	if err != nil {
-		return nil, err
+	if err == nil {
+		err = in.files.checkGrant(f.Path, f.Real)
 	}
-	if len(in.files.folders) >= maxUserFolders {
-		return nil, fmt.Errorf("the user already allowed %d folders", maxUserFolders)
+	if f.Write = write; err == nil && write {
+		err = in.files.checkTarget(f.Real)
+	}
+	if err != nil {
+		return nil, in.callError(c, allowKind(err), err.Error())
+	}
+	others := slices.DeleteFunc(slices.Clone(in.files.folders), func(o userFolder) bool { return o.Path == f.Path })
+	if len(others) >= maxUserFolders {
+		return nil, in.callError(c, kindFailed, fmt.Sprintf("the user already allowed %d folders", maxUserFolders))
 	}
 	in.calling.Store(true)
 	defer in.calling.Store(false)
@@ -183,13 +206,24 @@ func (in *instance) apiAllow(c *lua.Call) ([]lua.Value, error) {
 		return nil, err
 	}
 	if granted {
-		in.files.folders = append(in.files.folders, f)
+		in.files.folders = append(others, f)
 		return []lua.Value{true}, nil
 	}
 	if callKind(res) == kindRefused {
-		return []lua.Value{false}, nil
+		return []lua.Value{false, kindRefused}, nil
 	}
 	return nil, in.callError(c, callKind(res), resultLines(res))
+}
+
+// allowKind is the kind of error for a folder the user isn't even asked about.
+func allowKind(err error) string {
+	switch {
+	case errors.Is(err, errDenied):
+		return kindOffLimits
+	case errors.Is(err, fs.ErrNotExist):
+		return kindMissing
+	}
+	return kindFailed
 }
 
 // allow asks the user through the controller, as a nested tool call.
@@ -227,13 +261,21 @@ func (m *Manager) prepareAllow(raw json.RawMessage) (tools.Prepared, bool, error
 		return tools.Prepared{}, false, nil
 	}
 	name := cleanLine(t.in.b.manifest.Name, 60)
-	detail := fmt.Sprintf("Let %s read %s, from now on", name, tilde(m.opt.Home, t.folder.Path))
+	title, what := "Letting "+name+" read a folder", "read"
+	if t.folder.Write {
+		title, what = "Letting "+name+" change a folder", "read AND CHANGE the files in"
+	}
+	detail := fmt.Sprintf("Let %s %s %s, from now on", name, what, tilde(m.opt.Home, t.folder.Path))
 	if t.folder.Real != t.folder.Path {
 		detail += fmt.Sprintf("\nIt leads to %s", t.folder.Real)
 	}
-	detail += "\nThat is every file in it and in the folders inside it."
+	if t.folder.Write {
+		detail += "\nIt can add, overwrite and delete any file in it and in the folders inside it."
+	} else {
+		detail += "\nThat is every file in it and in the folders inside it. It can't change them."
+	}
 	return tools.Prepared{
-		Step:    core.Step{Tool: toolAllow, Title: "Letting " + name + " read a folder", Detail: detail},
+		Step:    core.Step{Tool: toolAllow, Title: title, Detail: detail},
 		Mutates: true, MandatoryApproval: true,
 		AlwaysAsk: true, // yolo is about what a request does now, not about lasting access
 		Run: func(ctx context.Context) (mcp.CallResult, error) {
@@ -256,7 +298,7 @@ func (m *Manager) grant(t *ticket) error {
 	if err != nil {
 		return err
 	}
-	if now != t.folder {
+	if now.Path != t.folder.Path || now.Real != t.folder.Real {
 		return errors.New("the folder changed while the user was asked")
 	}
 	id := t.in.id
@@ -294,14 +336,21 @@ func addFolder(st *diskState, id string, f userFolder) []userFolder {
 	return list
 }
 
-// SetFolder lets a plugin read a folder, or takes that back. path is absolute.
-func (m *Manager) SetFolder(id, path string, on bool) error {
+// SetFolder lets a plugin read a folder, with write also change it, or takes both back. path is
+// absolute.
+func (m *Manager) SetFolder(id, path string, on, write bool) error {
 	path = filepath.Clean(path)
 	var f userFolder
 	if on {
 		var err error
 		if f, err = checkUserFolder(m.opt.Home, m.private, path); err != nil {
 			return err
+		}
+		if f.Write = write; write {
+			a := &fileAccess{programs: programFolders(m.opt.Environ(), m.opt.Home), links: m.linkFolders}
+			if err := a.checkTarget(f.Real); err != nil {
+				return err
+			}
 		}
 	}
 	return m.change(id, func(st *diskState) error {
@@ -311,7 +360,7 @@ func (m *Manager) SetFolder(id, path string, on bool) error {
 			}
 		}
 		if on {
-			if len(st.Folders[id]) >= maxUserFolders {
+			if len(st.Folders[id]) >= maxUserFolders && !slices.ContainsFunc(st.Folders[id], func(o userFolder) bool { return o.Path == f.Path }) {
 				return fmt.Errorf("it already has %d folders", maxUserFolders)
 			}
 			addFolder(st, id, f)
@@ -331,7 +380,11 @@ func (m *Manager) SetFolder(id, path string, on bool) error {
 func folderSentences(home string, list []userFolder) []string {
 	var out []string
 	for _, f := range list {
-		out = append(out, "Read files in "+tilde(home, f.Path)+", which you allowed")
+		what := "Read files in "
+		if f.Write {
+			what = "Read, change and delete files in "
+		}
+		out = append(out, what+tilde(home, f.Path)+", which you allowed")
 	}
 	return out
 }

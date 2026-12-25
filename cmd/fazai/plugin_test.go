@@ -132,6 +132,9 @@ func (p *pluginRun) lifecycle(running bool) {
 	p.want("which you allowed", "info", "my-tool")
 	p.fails("too broad", "folder", "my-tool", "add", filepath.Join(p.dir, "home"))
 	p.want("no folders", "folder", "my-tool", "remove", work)
+	p.want("(read, change and delete)", "folder", "my-tool", "add", work, "--write")
+	p.fails("goes with add", "folder", "my-tool", "remove", work, "--write")
+	p.want("no folders", "folder", "my-tool", "remove", work)
 
 	p.want("Removed", "remove", "my-tool")
 	p.fails("there is no plugin", "info", "my-tool")
@@ -170,9 +173,31 @@ func TestPluginCommandUsage(t *testing.T) {
 	p.fails("unknown plugin command", "frob")
 	p.fails("wrong number", "info")
 	p.fails("--yes and --link", "remove", "x", "--yes")
+	p.fails("--write is for", "remove", "x", "--write")
 	p.fails("-nope", "install", "x", "--nope")
 	p.fails("the id", "new", "Bad Id")
 	p.fails("not", "install", filepath.Join(p.dir, "nothing.zip"))
+}
+
+func TestPluginCommandTest(t *testing.T) {
+	p := newPluginRun(t)
+	src := filepath.Join(p.dir, "src")
+	p.want("Made", "new", "my-tool", src)
+	out, err := p.run("say hello\nsay say hello to Bia\nexpect Hello, Bia\n", "test", src)
+	if err != nil || !strings.Contains(out, "would go to the agent") || !strings.Contains(out, "No problems. Steps: 3") {
+		t.Errorf("%q %v", out, err)
+	}
+	if _, err = p.run("say say hello to Bia\nexpect Bye\n", "test", src, "-"); err == nil || !strings.Contains(err.Error(), "1 problem") {
+		t.Errorf("%v", err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "test.txt"), []byte("tool hello {\"name\":\"Bia\"}\nexpect Hello, Bia"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p.want("No problems. Steps: 2", "test", src)
+	p.fails("doesn't exist", "test", src, "other.txt")
+	if out, err := p.run("", "list"); err != nil || strings.Contains(out, "my-tool") {
+		t.Errorf("the test left something: %q %v", out, err)
+	}
 }
 
 // A plugin's texts can't drive the terminal they are printed in.

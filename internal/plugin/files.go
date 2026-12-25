@@ -27,10 +27,13 @@ type fileAccess struct {
 	pluginDir string   // readable: the plugin's own files
 	read      []string // clean absolute folders
 	write     []string
-	folders   []userFolder // to read, allowed by the user one by one
+	folders   []userFolder // allowed by the user one by one
 	private   []string     // see checkUserFolder
 	protected []string     // fazai's own folders: no permission reaches them
-	denied    bool         // something was refused by permission (see dryLoad)
+	programs  []string     // folders programs are started from: never written to
+	links     func() []string
+	only      string // in a test: nothing outside this folder is reached
+	denied    bool   // something was refused by permission (see dryLoad)
 }
 
 func newFileAccess(p *Permissions, home, dataDir, pluginDir string, protected []string) *fileAccess {
@@ -92,22 +95,26 @@ func realPath(p string) string {
 // errDenied marks a refusal by permission, as opposed to a file that isn't there.
 var errDenied = errors.New("not allowed")
 
-// open finds the grant that covers path and opens its folder. The caller closes the root. rel is
-// "." for the folder itself.
-func (a *fileAccess) open(path string, write bool) (root *os.Root, rel string, err error) {
+// find looks for the grant that covers path: the real folder it is about, and path inside it, "."
+// for the folder itself.
+func (a *fileAccess) find(path string, write bool) (dir, rel string, err error) {
 	defer func() { a.denied = a.denied || errors.Is(err, errDenied) }()
 	if path == "" || strings.ContainsRune(path, 0) {
-		return nil, "", errors.New("the path is empty or has a NUL character")
+		return "", "", errors.New("the path is empty or has a NUL character")
 	}
 	full := a.expand(path)
 	grants := append([]string{a.dataDir}, a.write...)
+	listed := a.write // by the manifest
 	if !write {
 		grants = append(grants, a.read...)
-		for _, f := range a.folders {
-			grants = append(grants, f.Path)
-		}
+		listed = append(slices.Clone(a.write), a.read...)
 		if a.pluginDir != "" {
 			grants = append(grants, a.pluginDir)
+		}
+	}
+	for _, f := range a.folders {
+		if f.Write || !write {
+			grants = append(grants, f.Path)
 		}
 	}
 	grant := ""
@@ -121,29 +128,70 @@ func (a *fileAccess) open(path string, write bool) (root *os.Root, rel string, e
 		if write {
 			what = "write"
 		}
-		return nil, "", fmt.Errorf("%w: %s is not in a folder listed in permissions.%s", errDenied, path, what)
+		return "", "", fmt.Errorf("%w: %s is not in a folder listed in permissions.%s", errDenied, path, what)
 	}
-	dir := grant
+	dir = grant
 	if grant != a.dataDir && grant != a.pluginDir {
 		dir = realPath(grant)
-		if !write && !slices.Contains(a.read, grant) && !slices.Contains(a.write, grant) {
+		if !slices.Contains(listed, grant) {
 			// Allowed by the user: it has to be the same place still.
 			for _, f := range a.folders {
 				if f.Path == grant && f.Real != dir {
-					return nil, "", fmt.Errorf("%w: %s leads somewhere else since you allowed it", errDenied, grant)
+					return "", "", fmt.Errorf("%w: %s leads somewhere else since you allowed it", errDenied, grant)
 				}
 			}
 			if _, err := checkUserFolder(a.home, a.private, grant); err != nil {
-				return nil, "", err
+				return "", "", err
 			}
 		}
 		if err := a.checkGrant(grant, dir); err != nil {
-			return nil, "", err
+			return "", "", err
 		}
+	}
+	rel = strings.TrimPrefix(full[len(grant):], string(filepath.Separator))
+	if rel == "" {
+		rel = "."
+	}
+	if !filepath.IsLocal(rel) {
+		return "", "", fmt.Errorf("%w: %s", errDenied, path)
+	}
+	if write {
+		if err := a.checkTarget(filepath.Join(dir, rel)); err != nil {
+			return "", "", err
+		}
+	}
+	return dir, rel, nil
+}
+
+// checkTarget keeps a plugin from writing what would then run with more rights than its own: a
+// program in a folder of PATH, or the code of a plugin that is used in place. target is below a
+// real folder.
+func (a *fileAccess) checkTarget(target string) error {
+	if a.dataDir != "" && inside(a.dataDir, target) {
+		return nil
+	}
+	real := strings.ToLower(realPath(target)) // some disks ignore upper case
+	within := func(dirs []string) bool {
+		return slices.ContainsFunc(dirs, func(d string) bool { return inside(strings.ToLower(realPath(d)), real) })
+	}
+	switch {
+	case within(a.programs):
+		return fmt.Errorf("%w: programs are started from the folder of %s", errDenied, target)
+	case a.links != nil && within(a.links()):
+		return fmt.Errorf("%w: %s belongs to the code of a plugin", errDenied, target)
+	}
+	return nil
+}
+
+// open is find, with the folder opened. The caller closes the root.
+func (a *fileAccess) open(path string, write bool) (root *os.Root, rel string, err error) {
+	dir, rel, err := a.find(path, write)
+	if err != nil {
+		return nil, "", err
 	}
 	if write {
 		perm := fs.FileMode(0o755)
-		if grant == a.dataDir {
+		if dir == a.dataDir {
 			perm = 0o700
 		}
 		if err := os.MkdirAll(dir, perm); err != nil {
@@ -154,20 +202,15 @@ func (a *fileAccess) open(path string, write bool) (root *os.Root, rel string, e
 	if err != nil {
 		return nil, "", plainPathError(path, err)
 	}
-	rel = strings.TrimPrefix(full[len(grant):], string(filepath.Separator))
-	if rel == "" {
-		rel = "."
-	}
-	if !filepath.IsLocal(rel) {
-		root.Close()
-		return nil, "", fmt.Errorf("%w: %s", errDenied, path)
-	}
 	return root, rel, nil
 }
 
 // checkGrant refuses a folder whose real place holds, or is in, fazai's own folders or the whole
 // home folder: a plugin that could write there could give itself any permission.
 func (a *fileAccess) checkGrant(grant, dir string) error {
+	if a.only != "" && !inside(realPath(a.only), dir) {
+		return fmt.Errorf("%w: a test reaches no files outside its own home folder, and %s is", errDenied, grant)
+	}
 	if inside(dir, realPath(a.home)) {
 		return fmt.Errorf("%w: %s holds the whole home folder", errDenied, grant)
 	}
@@ -280,6 +323,9 @@ func (a *fileAccess) writeFile(path string, fill func(io.Writer) error) (string,
 		if rel = filepath.Join(filepath.Dir(rel), target); filepath.IsAbs(target) || !filepath.IsLocal(rel) {
 			a.denied = true
 			return "", fmt.Errorf("%w: %s leads out of the allowed folder", errDenied, path)
+		}
+		if err := a.checkTarget(filepath.Join(root.Name(), rel)); err != nil {
+			return "", err
 		}
 	}
 	dir := filepath.Dir(rel)

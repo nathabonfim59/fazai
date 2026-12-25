@@ -33,10 +33,13 @@ const pluginUsage = `usage: fazai plugin <command>
   remove <id>                   delete an installed plugin
   folder <id>                   show the folders you let a plugin read
   folder <id> add <folder>      let it read one more; remove takes it back
+      --write                   let it also change and delete the files in it
   secret <id> <NAME>            set a value the plugin uses, typed or from stdin; empty forgets it
   send <id> [text]              give a message to a running plugin and print its answer
   new <id> [folder]             start a plugin
   check <folder or zip>         look for mistakes without installing
+  test <folder or zip> [script] try it without installing, screen or agent; the steps come from
+                                the script, its test.txt, or stdin ("-")
   pack <folder> [out.zip]       make a zip to share
 `
 
@@ -64,6 +67,7 @@ func (c *pluginCmd) run(args []string) error {
 	flags.SetOutput(io.Discard)
 	yes := flags.Bool("yes", false, "")
 	link := flags.Bool("link", false, "")
+	write := flags.Bool("write", false, "")
 	var rest []string
 	// Flags may come before or after the other arguments. A message is taken as it is.
 	for len(args) > 0 && name != "send" {
@@ -80,6 +84,9 @@ func (c *pluginCmd) run(args []string) error {
 	}
 	if (*yes || *link) && name != "install" {
 		return fmt.Errorf("--yes and --link are for plugin install\n\n%s", pluginUsage)
+	}
+	if *write && name != "folder" {
+		return fmt.Errorf("--write is for plugin folder\n\n%s", pluginUsage)
 	}
 	need := func(min, max int) error {
 		if len(rest) < min || len(rest) > max {
@@ -98,11 +105,12 @@ func (c *pluginCmd) run(args []string) error {
 		"on":      {1, 1, func() error { return c.turnOn(rest[0]) }},
 		"off":     {1, 1, func() error { return c.turnOff(rest[0]) }},
 		"remove":  {1, 1, func() error { return c.remove(rest[0]) }},
-		"folder":  {1, 3, func() error { return c.folder(rest) }},
+		"folder":  {1, 3, func() error { return c.folder(rest, *write) }},
 		"secret":  {2, 2, func() error { return c.secret(rest[0], rest[1]) }},
 		"send":    {1, 1 << 20, func() error { return c.send(rest[0], rest[1:]) }},
 		"new":     {1, 2, func() error { return c.scaffold(rest) }},
 		"check":   {1, 1, func() error { return c.check(rest[0]) }},
+		"test":    {1, 2, func() error { return c.test(rest) }},
 		"pack":    {1, 2, func() error { return c.pack(rest) }},
 	}[name]
 	if !ok {
@@ -353,18 +361,21 @@ func (c *pluginCmd) remove(id string) error {
 	})
 }
 
-func (c *pluginCmd) folder(args []string) error {
+func (c *pluginCmd) folder(args []string, write bool) error {
 	return c.with(func(a plugin.Admin) error {
 		id := args[0]
 		if len(args) > 1 {
 			if len(args) != 3 || args[1] != "add" && args[1] != "remove" {
 				return fmt.Errorf("say plugin folder %s add <folder>, or remove <folder>", id)
 			}
+			if write && args[1] != "add" {
+				return errors.New("--write goes with add; remove takes back everything")
+			}
 			path, err := filepath.Abs(args[2])
 			if err != nil {
 				return err
 			}
-			if err := a.SetFolder(c.ctx, id, path, args[1] == "add"); err != nil {
+			if err := a.SetFolder(c.ctx, id, path, args[1] == "add", write); err != nil {
 				return err
 			}
 		}
@@ -376,6 +387,9 @@ func (c *pluginCmd) folder(args []string) error {
 			c.printf("%s has no folders from you.\n", i.Name)
 		}
 		for _, f := range i.Folders {
+			if slices.Contains(i.Changes, f) {
+				f += "  (read, change and delete)"
+			}
 			c.printf("%s\n", f)
 		}
 		return nil
@@ -467,6 +481,29 @@ func (c *pluginCmd) check(path string) error {
 		c.printf("Warning: %s\n", w)
 	}
 	return nil
+}
+
+func (c *pluginCmd) test(args []string) error {
+	path, err := filepath.Abs(args[0])
+	if err != nil {
+		return err
+	}
+	opt := plugin.TryOptions{Path: path, In: c.in, Out: c.out, Typed: isTerminal(c.in)}
+	if len(args) > 1 {
+		opt.Script = args[1]
+	}
+	problems, err := plugin.Try(c.ctx, opt)
+	if err == nil && problems > 0 {
+		err = fmt.Errorf("the test found %s", plural(problems, "problem"))
+	}
+	return err
+}
+
+func plural(n int, what string) string {
+	if n == 1 {
+		return "1 " + what
+	}
+	return fmt.Sprintf("%d %ss", n, what)
 }
 
 func (c *pluginCmd) pack(args []string) error {

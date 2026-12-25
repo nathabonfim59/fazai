@@ -150,12 +150,32 @@ func (r *runner) checkProgram(name, p string) error {
 	if why := forbiddenProgram(real); why != "" && !multiCall[strings.TrimSuffix(filepath.Base(real), ".exe")] {
 		return fmt.Errorf("%w: %s is really %s, and %s", errDenied, name, filepath.Base(real), why)
 	}
-	for _, d := range append([]string{r.files.dataDir}, r.files.write...) {
+	dirs := append([]string{r.files.dataDir}, r.files.write...)
+	for _, f := range r.files.folders {
+		if f.Write {
+			dirs = append(dirs, f.Path, f.Real)
+		}
+	}
+	for _, d := range dirs {
 		if inside(realPath(d), real) || inside(d, p) {
 			return fmt.Errorf("%w: %s is in a folder this plugin can write to", errDenied, name)
 		}
 	}
 	return nil
+}
+
+// programFolders are those of PATH, trusted or not, and the ones environment adds.
+func programFolders(environ []string, home string) []string {
+	list := filepath.SplitList(systemPath())
+	for _, kv := range environ {
+		if k, v, _ := strings.Cut(kv, "="); strings.EqualFold(k, "PATH") {
+			list = append(list, filepath.SplitList(v)...)
+		}
+	}
+	if runtime.GOOS != "windows" {
+		list = append(list, filepath.Join(home, ".local/bin"), "/usr/local/bin", "/opt/homebrew/bin")
+	}
+	return slices.DeleteFunc(list, func(d string) bool { return !filepath.IsAbs(d) })
 }
 
 // environment is an allowlist: fazai's own environment can hold API keys and tokens. Folders of

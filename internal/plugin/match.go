@@ -174,6 +174,9 @@ func splitWords(text string) []word {
 	}
 	for i, r := range text {
 		switch {
+		case r == '~' && standsAlone(text, i): // the home folder, as in "open ~" and "open ~/notes"
+			flush()
+			out = append(out, word{fold: "~", start: i, end: i + 1})
 		case unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.Is(unicode.Mc, r):
 			if start < 0 {
 				start = i
@@ -191,6 +194,14 @@ func splitWords(text string) []word {
 	}
 	flush()
 	return out
+}
+
+// standsAlone reports whether the character at i has no letter, digit or other ~ beside it.
+func standsAlone(text string, i int) bool {
+	part := func(r rune) bool { return r == '~' || unicode.IsLetter(r) || unicode.IsDigit(r) }
+	before, _ := utf8.DecodeLastRuneInString(text[:i])
+	after, _ := utf8.DecodeRuneInString(text[i+1:])
+	return !part(before) && !part(after)
 }
 
 // requestWords is splitWords for a request, or an error when it can't be a phrase.

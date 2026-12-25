@@ -433,7 +433,8 @@ func (d *toolDef) argsTable(c *codec, args map[string]json.RawMessage) (*lua.Tab
 type phraseDef struct {
 	fixed   []pattern
 	dynamic *lua.Function
-	view    bool // only while the plugin has a view open
+	view    bool   // only while the plugin has a view open
+	lang    string // the language it is in, for fazai.language; "" when it doesn't say
 	run     *lua.Function
 }
 
@@ -444,6 +445,11 @@ func parsePhrase(t *lua.Table) (*phraseDef, error) {
 		f.fail("run is missing")
 	}
 	d.view = f.oneOf("when", "", "view") == "view"
+	if s := f.str("language"); s != "" {
+		if d.lang = shortLanguage(s); d.lang == "" {
+			f.fail("language is a code such as en or pt, not %q", clip(s, 20))
+		}
+	}
 	switch v := f.get("match").(type) {
 	case *lua.Function:
 		d.dynamic = v

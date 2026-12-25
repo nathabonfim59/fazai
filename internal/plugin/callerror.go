@@ -8,11 +8,15 @@ import (
 	"github.com/nathabonfim59/fazai/internal/orchestrator"
 )
 
-// What a failed fazai.call says about why, as the field kind of its error.
+// What a failed fazai.call or fazai.allow says about why, as the field kind of its error.
 const (
 	kindRefused = "refused" // the user said no or didn't answer
 	kindStopped = "stopped" // the user took over, or the request ended
 	kindFailed  = "failed"
+
+	// Only from fazai.allow, which then doesn't ask.
+	kindMissing   = "missing"    // there is no such file or folder
+	kindOffLimits = "off_limits" // no plugin gets it
 )
 
 // The controller answers a refused or stopped call with one of these texts and nothing else to

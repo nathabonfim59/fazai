@@ -22,6 +22,7 @@ type Info struct {
 	Linked  bool   // used in place from Folder
 	DataDir string
 	Folders []string // the user let it read
+	Changes []string // those of Folders it may also write to
 	Secrets []SecretInfo
 }
 
@@ -77,6 +78,9 @@ func (m *Manager) details(p core.PluginInfo) (Info, error) {
 	}
 	for _, f := range r.folders {
 		out.Folders = append(out.Folders, f.Path)
+		if f.Write {
+			out.Changes = append(out.Changes, f.Path)
+		}
 	}
 	out.Linked = r.entry.Link != ""
 	switch {
@@ -185,11 +189,11 @@ func (m *Manager) edit(id string, fn func(*diskState) error) error {
 	if err != nil {
 		// What runs goes on. Otherwise the permissions shown must be those of the files there now.
 		if r := m.current(id); r != nil && r.in == nil {
-			_ = m.refresh(id)
+			_ = m.refresh(id, "its files or settings")
 		}
 		return err
 	}
-	return m.refresh(id)
+	return m.refresh(id, "its files or settings")
 }
 
 func (m *Manager) change(id string, fn func(*diskState) error) error {

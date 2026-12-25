@@ -16,7 +16,7 @@ type Admin interface {
 	Enable(ctx context.Context, id, hash string) error
 	Disable(ctx context.Context, id string) error
 	Remove(ctx context.Context, id string) error
-	SetFolder(ctx context.Context, id, path string, on bool) error
+	SetFolder(ctx context.Context, id, path string, on, write bool) error
 	SetSecret(ctx context.Context, id, name, value string) error
 	Send(ctx context.Context, id, text string) (string, error)
 }
@@ -50,8 +50,8 @@ func (l local) Disable(_ context.Context, id string) error { return l.m.SetEnabl
 
 func (l local) Remove(_ context.Context, id string) error { return l.m.Remove(id) }
 
-func (l local) SetFolder(_ context.Context, id, path string, on bool) error {
-	return l.m.SetFolder(id, path, on)
+func (l local) SetFolder(_ context.Context, id, path string, on, write bool) error {
+	return l.m.SetFolder(id, path, on, write)
 }
 
 func (l local) SetSecret(_ context.Context, id, name, value string) error {
@@ -71,7 +71,7 @@ func (l local) Send(ctx context.Context, id, text string) (string, error) {
 // params is what every plugin.* method takes; each uses the fields it needs.
 type params struct {
 	ID, Path, Hash, Name, Value, Text string
-	Link, On                          bool
+	Link, On, Write                   bool
 }
 
 // Register adds the plugin.* methods to the daemon's socket.
@@ -93,7 +93,7 @@ func (m *Manager) Register(srv *ipc.Server) {
 	handle("disable", func(ctx context.Context, p params) (any, error) { return nil, l.Disable(ctx, p.ID) })
 	handle("remove", func(ctx context.Context, p params) (any, error) { return nil, l.Remove(ctx, p.ID) })
 	handle("folder", func(ctx context.Context, p params) (any, error) {
-		return nil, l.SetFolder(ctx, p.ID, p.Path, p.On)
+		return nil, l.SetFolder(ctx, p.ID, p.Path, p.On, p.Write)
 	})
 	handle("secret", func(ctx context.Context, p params) (any, error) {
 		return nil, l.SetSecret(ctx, p.ID, p.Name, p.Value)
@@ -133,8 +133,8 @@ func (r remote) Remove(ctx context.Context, id string) error {
 	return r.c.Call(ctx, "plugin.remove", params{ID: id}, nil)
 }
 
-func (r remote) SetFolder(ctx context.Context, id, path string, on bool) error {
-	return r.c.Call(ctx, "plugin.folder", params{ID: id, Path: path, On: on}, nil)
+func (r remote) SetFolder(ctx context.Context, id, path string, on, write bool) error {
+	return r.c.Call(ctx, "plugin.folder", params{ID: id, Path: path, On: on, Write: write}, nil)
 }
 
 func (r remote) SetSecret(ctx context.Context, id, name, value string) error {

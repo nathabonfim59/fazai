@@ -62,8 +62,13 @@ type Options struct {
 	Environ func() []string
 	// RunProcess starts programs; tools.RunProcess when nil.
 	RunProcess func(context.Context, tools.Cmd) (tools.CmdResult, error)
+	// Language is the language the user set for dictation, "" for none; nil is none. It may lock
+	// the controller.
+	Language func() string
 	// Network replaces DNS, dialing and TLS roots in tests.
 	Network Network
+
+	only string // see fileAccess.only
 }
 
 // Manager installs and runs plugins. It implements orchestrator.Extensions and core.Plugins;
@@ -72,9 +77,10 @@ type Manager struct {
 	opt      Options
 	log      *slog.Logger
 	disk     disk
-	reserved map[string]bool // names of fazai's own tools
-	browser  []string        // the browser_* ones
-	private  []string        // folders fazai.allow never opens
+	reserved map[string]bool            // names of fazai's own tools
+	schemas  map[string]json.RawMessage // and the arguments of those of the registry
+	browser  []string                   // the browser_* ones
+	private  []string                   // folders fazai.allow never opens
 	viewSeq  atomic.Uint64
 
 	ctx    context.Context
@@ -180,10 +186,10 @@ func New(opt Options) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &Manager{opt: opt, log: opt.Logger, disk: disk{dir}, reserved: map[string]bool{toolAllow: true}, records: map[string]*record{},
+	m := &Manager{opt: opt, log: opt.Logger, schemas: map[string]json.RawMessage{}, disk: disk{dir}, reserved: map[string]bool{toolAllow: true}, records: map[string]*record{},
 		tickets: map[string]*ticket{}, private: append(privatePlaces(opt.Environ()), opt.StateDir, opt.ConfigDir)}
 	for _, t := range reg.List() {
-		m.reserved[t.Name] = true
+		m.reserved[t.Name], m.schemas[t.Name] = true, t.InputSchema
 		if strings.HasPrefix(t.Name, "browser_") {
 			m.browser = append(m.browser, t.Name)
 		}
@@ -458,6 +464,8 @@ func (m *Manager) newInstance(b *bundle, dry bool, folders ...userFolder) (*inst
 		in.files = newFileAccess(p, m.opt.Home, data, dir, protected)
 		in.files.private = m.private
 		in.files.folders = slices.Clone(folders)
+		in.files.programs = programFolders(m.opt.Environ(), m.opt.Home)
+		in.files.links, in.files.only = m.linkFolders, m.opt.only
 		if in.kv, err = openStore(m.disk.dir.Sub("store"), id); err != nil {
 			return nil, err
 		}
@@ -476,7 +484,7 @@ func (m *Manager) newInstance(b *bundle, dry bool, folders ...userFolder) (*inst
 		}
 		in.host.stage, in.host.notify, in.host.ask, in.host.changed = m.opt.Stage, m.opt.Notify, m.opt.Ask, m.publish
 	}
-	in.host.htmlOff = m.htmlOff
+	in.host.htmlOff, in.host.language = m.htmlOff, m.language
 	if in.host.changed == nil {
 		in.host.changed = func() {}
 	}
@@ -498,6 +506,54 @@ func (m *Manager) newInstance(b *bundle, dry bool, folders ...userFolder) (*inst
 		in.runner.rules = append(in.runner.rules, r)
 	}
 	return in, nil
+}
+
+// linkFolders are the folders of plugins that are used in place.
+func (m *Manager) linkFolders() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []string
+	for _, r := range m.records {
+		if r.entry.Link != "" {
+			out = append(out, r.entry.Link)
+		}
+	}
+	return out
+}
+
+// language is the user's: the setting, else the system's, as "en" or "pt".
+func (m *Manager) language() string {
+	if m.opt.Language != nil {
+		if l := shortLanguage(m.opt.Language()); l != "" {
+			return l
+		}
+	}
+	env := map[string]string{}
+	for _, kv := range m.opt.Environ() {
+		k, v, _ := strings.Cut(kv, "=")
+		env[k] = v
+	}
+	for _, k := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
+		if env[k] != "" {
+			if l := shortLanguage(env[k]); l != "" {
+				return l
+			}
+			break
+		}
+	}
+	return "en"
+}
+
+// shortLanguage is the "pt" of "pt-BR" and "pt_BR.UTF-8", or "" for what names no language.
+func shortLanguage(s string) string {
+	s = strings.ToLower(s)
+	if i := strings.IndexFunc(s, func(r rune) bool { return r < 'a' || r > 'z' }); i >= 0 {
+		s = s[:i]
+	}
+	if len(s) != 2 && len(s) != 3 {
+		return ""
+	}
+	return s
 }
 
 // pluginFolder is where a plugin finds its own files. Those of a built-in one are unpacked, so
@@ -550,8 +606,9 @@ func (m *Manager) failed(in *instance, err error) {
 	m.publish()
 }
 
-// refresh reads one plugin again after a change on disk and restarts it. Call it with opMu.
-func (m *Manager) refresh(id string) error {
+// refresh reads one plugin again after a change on disk and restarts it. A call that this ends says
+// why, with changed as what happened. Call it with opMu.
+func (m *Manager) refresh(id, changed string) error {
 	st, err := m.disk.load()
 	if err != nil {
 		return err
@@ -578,6 +635,9 @@ func (m *Manager) refresh(id string) error {
 	}
 	m.mu.Unlock()
 	if old != nil {
+		if r != nil && r.enabled {
+			old.stopWhy.Store(&stopError{changed + " changed meanwhile, so it was loaded again; try again"})
+		}
 		old.stop()
 	}
 	if r != nil && m.started {
@@ -934,10 +994,16 @@ func (m *Manager) watchLinks() {
 			if folderStamp(r.entry.Link) == r.stamp {
 				continue
 			}
+			m.mu.Lock()
+			in := r.in
+			m.mu.Unlock()
+			if in != nil && in.calling.Load() {
+				continue // the user is being asked, or a tool runs: afterwards
+			}
 			m.opMu.Lock()
 			if m.current(id) == r && m.ctx.Err() == nil {
 				m.log.Info("plugin files changed: loading it again", "plugin", id)
-				if err := m.refresh(id); err != nil {
+				if err := m.refresh(id, "its files"); err != nil {
 					m.log.Error("plugins", "err", err)
 				}
 			}

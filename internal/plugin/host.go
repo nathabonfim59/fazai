@@ -102,6 +102,12 @@ func (in *instance) api() *lua.Table {
 		}
 		return []lua.Value{fullToolName(in.id, s)}, err
 	})
+	def("language", useAny, func(*lua.Call) ([]lua.Value, error) {
+		if in.lang != "" {
+			return []lua.Value{in.lang}, nil
+		}
+		return []lua.Value{in.host.language()}, nil
+	})
 	def("run", useOutside, in.apiRun)
 	def("which", useAny, in.apiWhich)
 	def("http", useOutside, in.apiHTTP)

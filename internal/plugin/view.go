@@ -90,7 +90,9 @@ func (p *viewParser) view(plugin string, t *lua.Table) (core.View, error) {
 
 // picture finds a picture's real path, or says why it can't be shown and notes that at its place.
 func (p *viewParser) picture(path, at string) (real, why string) {
+	denied := p.files.denied
 	real, err := viewPicture(p.files, path)
+	p.files.denied = denied // a missing picture doesn't make the plugin fail, see dryLoad
 	if err == nil {
 		return real, ""
 	}
@@ -129,6 +131,12 @@ func (p *viewParser) list(t *lua.Table, at string, depth int) ([]core.ViewItem, 
 		return nil, nil
 	}
 	n := t.Len()
+	for k, _, ok := t.Next(nil); ok; k, _, ok = t.Next(k) {
+		if i, isInt := k.(int64); !isInt || i < 1 || i > int64(n) {
+			name, _ := textOf(k)
+			return nil, fmt.Errorf("%s: must be a list of items, { { kind = … }, … }, and has the key %q", at, clip(name, 40))
+		}
+	}
 	if n > 0 && depth > maxViewDepth {
 		return nil, fmt.Errorf("%s: items are nested more than %d deep", at, maxViewDepth)
 	}
@@ -151,6 +159,16 @@ func (p *viewParser) list(t *lua.Table, at string, depth int) ([]core.ViewItem, 
 	return out, nil
 }
 
+// noText says what to do instead for the kinds whose text would never be drawn.
+var noText = map[core.ViewItemKind]string{
+	core.ItemImage:    "an image has no text; use title or caption",
+	core.ItemProgress: "a progress has no text; use title or caption",
+	core.ItemDivider:  "a divider has no text",
+	core.ItemRow:      "a row has no text; put a text item in its items",
+	core.ItemColumn:   "a column has no text; put a text item in its items",
+	core.ItemCard:     "a card has no text; put a text item in its items",
+}
+
 func (p *viewParser) item(t *lua.Table, at string, depth int) (core.ViewItem, error) {
 	f := &fields{t: t, what: at}
 	it := core.ViewItem{Kind: core.ViewItemKind(f.oneOf("kind", "", "image", "heading", "text", "code", "stat",
@@ -170,6 +188,10 @@ func (p *viewParser) item(t *lua.Table, at string, depth int) (core.ViewItem, er
 		f.fail("an image needs a path")
 	case it.Kind != core.ItemImage && path != "":
 		f.fail("only an image has a path")
+	case it.Text != "" && noText[it.Kind] != "":
+		f.fail("%s", noText[it.Kind])
+	case it.Kind == core.ItemButton && it.Text == "" && it.Title == "":
+		f.fail("a button needs a text")
 	case it.Kind == core.ItemButton && it.ID == "":
 		f.fail("a button needs an id")
 	case items != nil && !container:

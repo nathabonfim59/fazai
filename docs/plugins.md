@@ -154,11 +154,11 @@ Only install plugins from people you trust. The list limits what one can reach, 
 
 ## Folders
 
-A plugin can ask to read a folder that isn't on its list, for example when you say *“show me the files in ~/Work/designs”*. You see the folder's name, and a yes counts from then on, for every file in it. It is asked in [yolo mode](./cli.md#yolo) too. A plugin can never ask for your whole home folder, for system folders or hidden ones, or for places where keys, passwords and browser profiles are kept.
+A plugin can ask to read a folder that isn't on its list, for example when you say *“show me the files in ~/Work/designs”*. Some ask to change files too: that is a separate question, which says **read AND CHANGE**. You see the folder's name, and a yes counts from then on, for every file in it. It is asked in [yolo mode](./cli.md#yolo) too. A plugin can never ask for your whole home folder, for system folders or hidden ones, or for places where keys, passwords and browser profiles are kept.
 
 ```
 fazai plugin folder gallery                       # the folders you allowed
-fazai plugin folder gallery add ~/Work/designs
+fazai plugin folder gallery add ~/Work/designs    # to read; --write also lets it change and delete
 fazai plugin folder gallery remove ~/Work/designs
 ```
 
@@ -184,11 +184,12 @@ A plugin is a folder with two files: `plugin.json`, which says what it is and wh
 
 ```
 fazai plugin check my-plugin
+fazai plugin test my-plugin
 fazai plugin install --link my-plugin
 fazai plugin pack my-plugin
 ```
 
-`check` says what is wrong with it. `--link` uses the folder where it is, and loads it again when you change a file. `pack` makes the zip to share.
+`check` says what is wrong with it. `test` tries it without a screen or an agent, with steps you type or keep in its `test.txt`: see [testing](./plugins-api.md#fazai-plugin-test). `--link` uses the folder where it is, and loads it again when you change a file. `pack` makes the zip to share.
 
 The [plugin reference](./plugins-api.md) has everything it can use.
 

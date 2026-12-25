@@ -73,7 +73,7 @@ function M.look(path)
   if ok then return info end
   local allowed, answer = pcall(fazai.allow, path)
   if not allowed then
-    if tostring(answer):find("doesn't exist", 1, true) then return nil end
+    if answer.kind == "missing" then return nil end
     return nil, M.reason(answer)
   end
   if not answer then return nil, "the user didn't allow it", true end
