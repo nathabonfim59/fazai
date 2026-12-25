@@ -102,6 +102,7 @@ examples:
     - Find the tab with the invoice and download the PDF.
     - Turn on dark mode in the settings app.
     - What does this error mean?
+    - Show me the files in downloads.
   link: { text: Everything the agent can do, link: /tools }
 start:
   title: From install to first request

@@ -5,14 +5,14 @@ export GOFLAGS += -trimpath
 # The oldest macOS fazai supports, as in scripts/macos/build.sh. Other systems ignore it.
 export MACOSX_DEPLOYMENT_TARGET ?= 14.0
 PKGS := ./...
-RACE_PKGS := ./internal/core/... ./internal/ipc/... ./internal/takeover/... ./internal/orchestrator/... ./internal/agent/... ./internal/hexapi/... ./internal/tools/... ./internal/mcp/... ./internal/desktop/atspi/... ./internal/desktop/ax/... ./internal/desktop/macos/... ./internal/health/... ./internal/desktop/wayland/... ./internal/browser/...
+RACE_PKGS := ./internal/core/... ./internal/ipc/... ./internal/takeover/... ./internal/orchestrator/... ./internal/agent/... ./internal/hexapi/... ./internal/tools/... ./internal/mcp/... ./internal/desktop/atspi/... ./internal/desktop/ax/... ./internal/desktop/macos/... ./internal/health/... ./internal/desktop/wayland/... ./internal/browser/... ./internal/lua/... ./internal/plugin/... ./plugins/...
 
 .PHONY: check fmt vet cross test race build run-demo js
 
 check: fmt vet cross test race build
 
 fmt:
-	@out=$$(gofmt -l cmd internal); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
+	@out=$$(gofmt -l cmd internal plugins docs); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
 
 vet:
 	$(GO) vet $(PKGS)

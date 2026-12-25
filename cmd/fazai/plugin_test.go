@@ -1,0 +1,190 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/nathabonfim59/fazai/internal/ipc"
+	"github.com/nathabonfim59/fazai/internal/plugin"
+)
+
+// pluginRun runs `fazai plugin` with its own state folder and socket.
+type pluginRun struct {
+	t       *testing.T
+	builtIn fstest.MapFS
+	dir     string
+}
+
+func newPluginRun(t *testing.T) *pluginRun {
+	dir, err := os.MkdirTemp("", "fz") // a socket's path has to be short
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	for _, k := range []string{"XDG_STATE_HOME", "XDG_CONFIG_HOME", "LOCALAPPDATA", "APPDATA"} {
+		t.Setenv(k, filepath.Join(dir, k))
+	}
+	t.Setenv("HOME", filepath.Join(dir, "home"))
+	t.Setenv("USERPROFILE", filepath.Join(dir, "home"))
+	t.Setenv("FAZAI_SOCKET", filepath.Join(dir, "s"))
+	if err := os.MkdirAll(filepath.Join(dir, "home", "Work"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return &pluginRun{t: t, dir: dir, builtIn: fstest.MapFS{
+		"ship/plugin.json": {Data: []byte(`{"id":"ship","name":"Ship","version":"1","api":1}`)},
+		"ship/main.lua":    {Data: []byte(`fazai.phrase { match = "ahoy", run = print }`)},
+	}}
+}
+
+func (p *pluginRun) run(stdin string, args ...string) (string, error) {
+	p.t.Helper()
+	f, err := os.CreateTemp(p.t.TempDir(), "in")
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := f.WriteString(stdin); err != nil {
+		p.t.Fatal(err)
+	}
+	if _, err := f.Seek(0, 0); err != nil {
+		p.t.Fatal(err)
+	}
+	var out bytes.Buffer
+	ctx, cancel := context.WithTimeout(p.t.Context(), 30*time.Second)
+	defer cancel()
+	err = (&pluginCmd{in: f, out: &out, builtIn: p.builtIn, ctx: ctx}).run(args)
+	return out.String(), err
+}
+
+func (p *pluginRun) want(part string, args ...string) {
+	p.t.Helper()
+	out, err := p.run("", args...)
+	if err != nil {
+		p.t.Fatalf("%v: %v", args, err)
+	}
+	if !strings.Contains(out, part) {
+		p.t.Errorf("%v: %q, want %q", args, out, part)
+	}
+}
+
+func (p *pluginRun) fails(part string, args ...string) {
+	p.t.Helper()
+	if out, err := p.run("", args...); err == nil || !strings.Contains(err.Error(), part) {
+		p.t.Errorf("%v: %q %v, want an error with %q", args, out, err, part)
+	}
+}
+
+func (p *pluginRun) lifecycle(running bool) {
+	t := p.t
+	src := filepath.Join(p.dir, "src")
+	p.want("Made", "new", "my-tool", src)
+	p.fails("isn't empty", "new", "my-tool", src)
+	p.want("my_tool_hello", "check", src)
+	zip := filepath.Join(p.dir, "out.zip")
+	p.want("Packed 2 files", "pack", src, zip)
+	p.fails("already exists", "pack", src, zip)
+	p.want("It is off", "install", zip)
+	p.want("off ", "list")
+	p.want("My tool is on", "on", "my-tool")
+	p.want("stays on", "install", zip)
+	p.want("ship", "list")
+	if running { // only a running plugin has any
+		p.want("Tools:\n  my_tool_hello", "info", "my-tool")
+	}
+	p.want("my-tool is off", "off", "my-tool")
+	p.want("is on", "install", zip, "--yes")
+
+	manifest := `{"id":"my-tool","name":"My tool","version":"2","api":1,"permissions":{"secrets":["KEY"],"http":["api.example.com"]}}`
+	if err := os.WriteFile(filepath.Join(src, "plugin.json"), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "main.lua"), []byte(`fazai.on("message", function(m) return #m.text .. (fazai.secret("KEY") or "-") end)`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := p.run("", "install", src)
+	if err != nil || !strings.Contains(out, "Updated My tool from 0.1.0 to 2") || !strings.Contains(out, "Reach api.example.com") ||
+		!strings.Contains(out, plugin.SeesRequests) || !strings.Contains(out, "It is off") {
+		t.Errorf("%q %v", out, err)
+	}
+	p.want("plugin secret my-tool KEY", "on", "my-tool")
+	if out, err := p.run("s3cret\n", "secret", "my-tool", "KEY"); err != nil || !strings.Contains(out, "KEY is set") || strings.Contains(out, "s3cret") {
+		t.Errorf("%q %v", out, err)
+	}
+	p.want("Secret KEY: set", "info", "my-tool")
+	p.fails("NOPE", "secret", "my-tool", "NOPE")
+	if running {
+		// Flags are text here. A secret never comes out, also when the plugin returns it.
+		p.want("5•••\n", "send", "my-tool", "he", "--")
+		if out, err := p.run("from stdin", "send", "my-tool"); err != nil || out != "10•••\n" {
+			t.Errorf("%q %v", out, err)
+		}
+	} else {
+		p.fails("isn't running", "send", "my-tool", "x")
+	}
+	work := filepath.Join(p.dir, "home", "Work")
+	p.want("Work", "folder", "my-tool", "add", work)
+	p.want("which you allowed", "info", "my-tool")
+	p.fails("too broad", "folder", "my-tool", "add", filepath.Join(p.dir, "home"))
+	p.want("no folders", "folder", "my-tool", "remove", work)
+
+	p.want("Removed", "remove", "my-tool")
+	p.fails("there is no plugin", "info", "my-tool")
+	p.fails("can be turned off", "remove", "ship")
+	p.want("ship is off", "off", "ship")
+	p.want("Ship is on", "on", "ship")
+}
+
+func TestPluginCommandWithoutDaemon(t *testing.T) { newPluginRun(t).lifecycle(false) }
+
+func TestPluginCommandWithDaemon(t *testing.T) {
+	p := newPluginRun(t)
+	m, err := plugin.New(plugin.Options{BuiltIn: p.builtIn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if err := m.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	srv := &ipc.Server{}
+	m.Register(srv)
+	if err := srv.Listen(ipc.SocketPath()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(ctx) }()
+	defer func() { cancel(); <-done }()
+	p.lifecycle(true)
+}
+
+func TestPluginCommandUsage(t *testing.T) {
+	p := newPluginRun(t)
+	p.fails("usage:")
+	p.fails("unknown plugin command", "frob")
+	p.fails("wrong number", "info")
+	p.fails("--yes and --link", "remove", "x", "--yes")
+	p.fails("-nope", "install", "x", "--nope")
+	p.fails("the id", "new", "Bad Id")
+	p.fails("not", "install", filepath.Join(p.dir, "nothing.zip"))
+}
+
+// A plugin's texts can't drive the terminal they are printed in.
+func TestPluginCommandCleansOutput(t *testing.T) {
+	p := newPluginRun(t)
+	src := filepath.Join(p.dir, "src")
+	p.want("Made", "new", "evil", src)
+	if err := os.WriteFile(filepath.Join(src, "main.lua"), []byte("error('\\27]0;owned\\7')"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := p.run("", "check", src)
+	if err == nil || strings.ContainsRune(err.Error(), 27) {
+		t.Errorf("%q", err)
+	}
+}

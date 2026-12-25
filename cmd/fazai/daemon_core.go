@@ -26,6 +26,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/ipc"
 	"github.com/nathabonfim59/fazai/internal/mcp"
 	"github.com/nathabonfim59/fazai/internal/orchestrator"
+	"github.com/nathabonfim59/fazai/internal/plugin"
 	"github.com/nathabonfim59/fazai/internal/takeover"
 	"github.com/nathabonfim59/fazai/internal/tools"
 )
@@ -108,7 +109,10 @@ type coreDeps struct {
 	NewAgent orchestrator.AgentFactory
 	Agent    agent.Options // Executable, MCPExecutable, Socket, Env and timeouts
 	Watcher  watcher
-	Timing   orchestrator.Timing
+	// Plugins configures the plugin host; nil runs without plugins. Notify, Ask and AllowHTML are
+	// filled in here.
+	Plugins *plugin.Options
+	Timing  orchestrator.Timing
 
 	// The zero values take production defaults.
 	WatcherRetry time.Duration
@@ -121,7 +125,7 @@ type coreDeps struct {
 // takeover watcher, the settings and history store and the setup probes. Nothing is started or
 // opened here (the saved history is read); the first screenshot or dictation reports a missing
 // compositor protocol or Hex in plain words, and the probes run once Run starts.
-func newCore(ctx context.Context, overlay core.Overlay, _ daemonOptions) (corePart, error) {
+func newCore(ctx context.Context, overlay core.Overlay, opts daemonOptions) (corePart, error) {
 	store, err := config.New(config.Dirs{})
 	if err != nil {
 		return nil, fmt.Errorf("settings: %w", err)
@@ -154,6 +158,7 @@ func newCore(ctx context.Context, overlay core.Overlay, _ daemonOptions) (corePa
 		NewAgent:    orchestrator.StartAgent,
 		Agent:       agent.Options{Socket: ipc.SocketPath()},
 		Watcher:     takeover.New(),
+		Plugins:     daemonPlugins(opts.Stage),
 	})
 }
 
@@ -212,7 +217,22 @@ func buildCore(ctx context.Context, d coreDeps) (_ *daemonCore, err error) {
 		overlay = core.NopOverlay{}
 	}
 	var ctlRef atomic.Pointer[orchestrator.Controller]
+	// Nil interfaces, not nil pointers in them, when there are no plugins.
+	var (
+		source tools.Source
+		ext    orchestrator.Extensions
+	)
+	host := newPlugins(d.Plugins, &ctlRef)
+	if host != nil {
+		source, ext = host.Tools(), host
+		defer func() {
+			if err != nil {
+				_ = host.Close()
+			}
+		}()
+	}
 	reg, err := tools.New(tools.Dependencies{
+		Source:  source,
 		Screen:  d.Screen,
 		Input:   d.Input,
 		Windows: d.Windows,
@@ -249,6 +269,7 @@ func buildCore(ctx context.Context, d coreDeps) (_ *daemonCore, err error) {
 		ListModels:    d.ListModels,
 		Timing:        d.Timing,
 		TurnStarted:   turnStarted,
+		Extensions:    ext,
 	}, d.Settings)
 	if err != nil {
 		cancel()
@@ -260,7 +281,7 @@ func buildCore(ctx context.Context, d coreDeps) (_ *daemonCore, err error) {
 	}
 	ctlRef.Store(ctl)
 	c := &daemonCore{
-		ctl: ctl, watcher: d.Watcher, life: life, cancel: cancel, screen: screenCloser, a11y: closer, browser: bridge,
+		ctl: ctl, watcher: d.Watcher, life: life, cancel: cancel, screen: screenCloser, a11y: closer, browser: bridge, plugins: host,
 		retry: d.WatcherRetry, faultEvery: d.FaultEvery, closeTimeout: d.CloseTimeout,
 	}
 	if c.retry <= 0 {
@@ -280,6 +301,7 @@ type daemonCore struct {
 	ctl     *orchestrator.Controller
 	watcher watcher
 	browser *browser.Bridge
+	plugins *plugin.Manager // nil without plugins
 
 	life   context.Context // ends at Close or when the daemon's context ends
 	cancel context.CancelFunc
@@ -325,6 +347,9 @@ func (c *daemonCore) Run(ctx context.Context) error {
 	bg.Add(2)
 	go func() { defer bg.Done(); _ = c.ctl.Run(rctx) }()
 	go func() { defer bg.Done(); c.superviseWatcher(rctx) }()
+	if c.plugins != nil {
+		bg.Go(func() { c.runPlugins(rctx) })
+	}
 
 	<-rctx.Done()
 	done := make(chan struct{})
@@ -430,6 +455,11 @@ func (c *daemonCore) Close() error {
 	case <-t.C:
 		errs = append(errs, errors.New("core: background work did not stop in time"))
 	}
+	if c.plugins != nil {
+		if err := c.plugins.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("core: closing plugins: %w", err))
+		}
+	}
 	// The controller and background work have stopped, so tool cleanup no longer needs the
 	// bridge. Close it before the accessibility bus, which stays last because closing it can
 	// interrupt a stuck bus call owned by tool cleanup.
@@ -454,6 +484,9 @@ func (c *daemonCore) Close() error {
 // call: the socket is same-user only, and nothing here grants a client more than that capability.
 func (c *daemonCore) Register(srv *ipc.Server) {
 	c.browser.Register(srv)
+	if c.plugins != nil {
+		c.plugins.Register(srv)
+	}
 	srv.Handle("tools.list", func(context.Context, json.RawMessage) (any, error) {
 		ts := c.ctl.ListTools()
 		if ts == nil {

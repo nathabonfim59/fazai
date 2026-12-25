@@ -33,6 +33,7 @@ func TestBrowserUsageLinuxUnchanged(t *testing.T) {
   ctl show [hud|window]
   ctl yolo on|off|toggle  toggle approvals between yolo (ask for nothing) and the default
   ctl status        print the current state as JSON
+  plugin <command>  list, install, turn on or write plugins; see "fazai plugin"
   mcp               MCP stdio server for the selected agent (fazai starts it)
   doctor            check Hex, the selected agent, niri, input group, protocols
   browser install [--browser chrome|chromium|helium|brave|all]

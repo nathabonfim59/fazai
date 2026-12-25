@@ -1,0 +1,9 @@
+{
+  "id": "browser",
+  "name": "Browser",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "Reads and acts in the active tab of Chrome, Chromium, Helium or Brave by element instead of by pixel. Needs the fazai browser extension; without it fazai uses the screen as usual",
+  "author": "fazai",
+  "native": "browser"
+}

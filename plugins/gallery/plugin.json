@@ -1,0 +1,18 @@
+{
+  "id": "gallery",
+  "name": "Gallery",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "Shows the files of a folder or a list full screen, to go through and review by voice: next, show all, a note, I like this one",
+  "author": "fazai",
+  "main": "main.lua",
+  "permissions": {
+    "read": [
+      "~/Documents", "~/Documentos", "~/Downloads", "~/Desktop", "~/Área de Trabalho", "~/Pictures", "~/Imagens",
+      "~/Videos", "~/Vídeos", "~/Music", "~/Músicas", "~/Designs"
+    ],
+    "tools": ["open_file"],
+    "ui": true,
+    "ask": true
+  }
+}

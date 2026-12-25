@@ -126,12 +126,14 @@ export default defineConfig({
           { text: 'Settings', link: '/settings' },
           { text: 'Command line', link: '/cli' },
           { text: 'Browser extension', link: '/browser' },
+          { text: 'Plugins', link: '/plugins' },
         ],
       },
       {
         text: 'Reference',
         items: [
           { text: 'What Claude can do', link: '/tools' },
+          { text: 'Plugin reference', link: '/plugins-api' },
           { text: 'Safety and privacy', link: '/safety' },
           { text: 'Troubleshooting', link: '/troubleshooting' },
         ],

@@ -20,6 +20,7 @@ Change settings on the Settings page of the fazai window (`fazai ctl show window
 | **Show markers and annotations** | on | The ring before each click, and the circles, arrows and labels the agent draws to point things out. |
 | **HUD position** | Top | The edge of the screen the capsule appears on. |
 | **Theme** | System | How the fazai window looks: like your desktop, always light or always dark. The capsule is always dark. On Linux only. |
+| **Custom HTML screens** | off | Lets plugins and the agent show pages they wrote themselves. Needs WebKitGTK 6, and works on Linux only. See [Plugins](./plugins.md). |
 
 ## Agent, model and effort
 
@@ -57,13 +58,14 @@ The valid values are Low, Medium, High, X-high and Max (`low`, `medium`, `high`,
 |---|---|
 | settings | `~/.config/fazai/settings.json` (or `$XDG_CONFIG_HOME/fazai`) |
 | conversation history | `~/.local/state/fazai/history/` (or `$XDG_STATE_HOME/fazai`), one JSON file per conversation |
+| plugins, their data and secrets | `~/.local/state/fazai/plugins/` |
 | daemon socket | `$XDG_RUNTIME_DIR/fazai/fazai.sock` |
 
 These are the Linux paths. [Windows](./windows.md#settings-and-data) and [macOS](./macos.md#settings-and-data) have their own.
 
 History holds your requests, the agent's answers and a one-line summary of each step. It never holds screenshots or audio. Delete conversations from the Conversations page, or remove the folder.
 
-`settings.json` is written by the window; you rarely need to edit it. If you do, stop the daemon first. Fields you leave out keep their defaults, and if fazai can't read the file it reports the problem and runs with the defaults. The field names are `agent` (`claude`, `codex` or `opencode`, with empty meaning `claude`), `model`, `effort`, `approvals` (`consequential`, `everything`, `nothing` or `yolo`), `need_takeover`, `language`, `continue_within` (in nanoseconds), `show_overlay`, `hud_edge` (`top` or `bottom`) and `theme` (`light` or `dark`, with empty following the desktop).
+`settings.json` is written by the window; you rarely need to edit it. If you do, stop the daemon first. Fields you leave out keep their defaults, and if fazai can't read the file it reports the problem and runs with the defaults. The field names are `agent` (`claude`, `codex` or `opencode`, with empty meaning `claude`), `model`, `effort`, `approvals` (`consequential`, `everything`, `nothing` or `yolo`), `need_takeover`, `language`, `continue_within` (in nanoseconds), `show_overlay`, `hud_edge` (`top` or `bottom`), `theme` (`light` or `dark`, with empty following the desktop) and `allow_html`.
 
 ## Environment
 

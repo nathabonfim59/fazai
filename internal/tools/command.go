@@ -292,6 +292,15 @@ func sanitizeEnv(environ []string) []string {
 	return out
 }
 
+// touchesPlugins reports a command line that may install a plugin or give one access, through
+// "fazai plugin" or fazai's plugin folder. Without it, yolo mode would skip the question that
+// plugin_create always asks. It stops the obvious way only: a line can hide what it does, and
+// yolo mode is the user's yes to that.
+func touchesPlugins(cmdline string) bool {
+	plain := strings.ToLower(strings.NewReplacer(`"`, "", "'", "", `\`, "", "^", "", "`", "").Replace(cmdline))
+	return strings.Contains(plain, "fazai") && strings.Contains(plain, "plugin")
+}
+
 func runCommandDef() *toolDef {
 	return &toolDef{
 		name: "run_command",
@@ -340,7 +349,7 @@ func runCommandDef() *toolDef {
 			// The approval dialog shows Detail: the exact command line first, then where and for how long.
 			actual := fmt.Sprintf("%s\n(in %s, stops after %s)", cmdline, dir, timeout)
 			step := core.Step{Tool: "run_command", Title: "Running a command", Detail: stepDetail(actual, args)}
-			return Prepared{Step: step, MandatoryApproval: true, Run: func(ctx context.Context) (mcp.CallResult, error) {
+			return Prepared{Step: step, MandatoryApproval: true, AlwaysAsk: touchesPlugins(cmdline), Run: func(ctx context.Context) (mcp.CallResult, error) {
 				if err := ctx.Err(); err != nil {
 					return mcp.CallResult{}, err
 				}

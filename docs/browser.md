@@ -2,7 +2,7 @@
 
 The fazai browser extension lets your selected agent (Claude Code, Codex or OpenCode) see and act in the active tab of a Chromium-based browser (Chrome, Chromium, Helium or Brave). Instead of reading a page from screenshots, it gets a tree of elements with stable refs and acts on them directly, which is faster and more reliable on long pages. This page is also published at https://nathabonfim59.github.io/fazai/browser.
 
-Without the extension, or while it is not connected, the browser tools answer “Browser extension is not connected” and fazai works in the page with the desktop tools as usual.
+Without the extension, or while it is not connected, the browser tools answer “Browser extension is not connected” and fazai works in the page with the desktop tools as usual. Its tools are the **Browser** [plugin](./plugins.md#browser): turn that off and the agent no longer has them.
 
 ## What you need
 

@@ -20,6 +20,8 @@ import (
 type daemonOptions struct {
 	Demo     bool
 	Headless bool
+
+	Stage core.Stage // where plugins draw their views; nil without a UI that can
 }
 
 // uiPart is the GTK face (daemon_ui.go). Run owns the main thread until ctx ends or the user quits.
@@ -74,6 +76,7 @@ func runDaemon(args []string) (retErr error) {
 	if opts.Demo {
 		c = demoCore{fake.New()}
 	} else {
+		opts.Stage = stageOf(ui)
 		var err error
 		if c, err = newCore(ctx, ui.Overlay(), opts); err != nil {
 			return err
@@ -102,6 +105,7 @@ func runDaemon(args []string) (retErr error) {
 			slog.Error("core", "err", err)
 		}
 	}()
+	showPlugins(ui, c)
 	return ui.Run(ctx, c.Controller())
 }
 

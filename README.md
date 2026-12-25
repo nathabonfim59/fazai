@@ -94,6 +94,7 @@ HUD cancels the current turn (or bind `fazai ctl cancel` to a key, see
     fazai ctl new                        start a new conversation
     fazai ctl approve | deny             answer a pending approval
     fazai ctl status                     print the daemon state as JSON
+    fazai plugin list|install|on|off     manage plugins, see docs/plugins.md
     fazai doctor                         check the setup, print fixes
     fazai mcp                            MCP stdio server (fazai starts it for claude)
     fazai version
@@ -105,6 +106,11 @@ Debug logs: GLib and GTK messages below warning level are hidden unless you set
 `G_MESSAGES_DEBUG=all` is set. For everything: `FAZAI_DEBUG=1 G_MESSAGES_DEBUG=all fazai daemon`,
 or `systemctl --user edit fazai` and add both as `Environment=` lines, then
 `journalctl --user -u fazai -f`.
+
+## Plugins
+
+Plugins add tools, phrases and screens. fazai comes with a few, and you can install others from
+a zip or write your own in Lua. See [docs/plugins.md](docs/plugins.md).
 
 ## Safety
 
