@@ -268,11 +268,16 @@ func (c *Controller) Submit(text string) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.submitLocked(text)
+}
+
+func (c *Controller) submitLocked(text string) bool {
 	if c.closed || c.state.Busy() {
-		return
+		return false
 	}
 	tr := c.beginTurnLocked(phaseAgent)
 	c.askLocked(tr, text)
+	return true
 }
 
 // askLocked records the user's request and starts the agent on it, or the plugin action that
