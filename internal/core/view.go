@@ -129,6 +129,50 @@ type PluginInfo struct {
 	Permissions []string // plain sentences: "Run “ttb pane ls”", "Reach api.example.com"
 	Tools       []string // names of the tools it adds
 	Phrases     []string // what the user can say, as written in the plugin
+
+	Settings []PluginSetting // what the plugin lets the user choose, in its order
+	// Folders is every folder it may use: those it asks for, which the user can switch off, and
+	// those the user added. TakesFolders says whether adding one makes sense for this plugin.
+	Folders      []PluginFolder
+	TakesFolders bool
+}
+
+// PluginSettingType is the kind of control a plugin's setting gets.
+type PluginSettingType string
+
+const (
+	SettingToggle PluginSettingType = "toggle" // bool
+	SettingNumber PluginSettingType = "number" // float64, typed
+	SettingSlider PluginSettingType = "slider" // float64, dragged between Min and Max
+	SettingText   PluginSettingType = "text"   // string, one line
+	SettingChoice PluginSettingType = "choice" // string, the Value of one of Choices
+)
+
+// PluginSetting is one setting a plugin declares, with what the user chose. Its label, hint and
+// choices are the plugin's words: show them as text only.
+type PluginSetting struct {
+	Key     string
+	Type    PluginSettingType
+	Label   string
+	Hint    string // "" for none
+	Value   any    // bool, float64 or string by Type; always valid
+	Default any    // the same type
+	// Min and Max bound a number or slider; nil means no bound, and a slider always has both.
+	Min, Max *float64
+	Step     float64 // of a number or slider, always above 0
+	Unit     string  // shown after a number, such as "s"; "" for none
+	Choices  []PluginChoice
+}
+
+// PluginChoice is one answer to a SettingChoice.
+type PluginChoice struct{ Value, Label string }
+
+// PluginFolder is one folder a plugin may use.
+type PluginFolder struct {
+	Path  string // for people and for SetFolder: "~/Pictures"
+	On    bool   // false when the user switched off one the plugin asks for
+	Write bool   // it may also change and delete what is in it
+	Added bool   // by the user: SetFolder with on false removes it from the list
 }
 
 // Plugins is what the UI and ctl can ask of the plugin system. Every method may touch the disk:
@@ -138,4 +182,10 @@ type Plugins interface {
 	// SetEnabled turns a plugin on or off. Turning one on grants the permissions List reports.
 	SetEnabled(id string, on bool) error
 	Remove(id string) error
+	// SetSetting changes one setting at once; a nil value goes back to the default. The error says
+	// in plain words why a value isn't allowed.
+	SetSetting(id, key string, value any) error
+	// SetFolder switches a folder on or off, or adds one. path is absolute or starts with "~/".
+	// The error says why a folder can't be had, for example because it keeps keys.
+	SetFolder(id, path string, on, write bool) error
 }

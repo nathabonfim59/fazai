@@ -89,3 +89,9 @@ var errNoPlugin = errors.New("no such plugin")
 func (p *Plugins) index(id string) int {
 	return slices.IndexFunc(p.list, func(i core.PluginInfo) bool { return i.ID == id })
 }
+
+// SetSetting implements core.Plugins.
+func (p *Plugins) SetSetting(id, key string, value any) error { return errors.New("not yet") }
+
+// SetFolder implements core.Plugins.
+func (p *Plugins) SetFolder(id, path string, on, write bool) error { return errors.New("not yet") }
