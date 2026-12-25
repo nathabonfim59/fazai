@@ -142,6 +142,7 @@ type Health struct {
 	Capture  string // "" or "compositor has no screencopy"
 	A11y     string // "" or "accessibility bus unavailable" (optional feature)
 	Browser  string // "" when the fazai browser extension is connected, else why not (optional feature)
+	Speech   string // "" when speech is off or works, else why it is silent (optional feature)
 }
 
 // Settings are the user's choices. The orchestrator persists them.
@@ -155,10 +156,25 @@ type Settings struct {
 	Language       string        `json:"language"`        // dictation language hint, "" = Hex's setting
 	ShowOverlay    bool          `json:"show_overlay"`    // draw click markers and annotations
 	HUDEdge        HUDEdge       `json:"hud_edge"`        // where the HUD sits
-	SpeakReplies   bool          `json:"speak_replies"`   // reserved (no TTS yet)
+	SpeakReplies   bool          `json:"speak_replies"`   // read the first sentence of the answer aloud; off by default
 	Theme          Theme         `json:"theme"`           // the Linux window's look; the HUD is always dark
 	AllowHTML      bool          `json:"allow_html"`      // let plugins and the agent show their own HTML pages; off by default
+	SpeakSteps     bool          `json:"speak_steps"`     // read the capsule's steps aloud; off by default
+	SpeakEngine    SpeakEngine   `json:"speak_engine"`    // what speaks; never replaced by another when it fails
+	SpeakVoiceEN   string        `json:"speak_voice_en"`  // the engine's id of the English voice, "" = its default
+	SpeakVoicePT   string        `json:"speak_voice_pt"`  // the same for Portuguese
+	SpeakSpeed     int           `json:"speak_speed"`     // percent, 50 to 200; 0 = 100
+	SpeakVolume    int           `json:"speak_volume"`    // percent, 1 to 100; 0 = 80
 }
+
+// SpeakEngine is what turns text into speech. All of them work on this computer only.
+type SpeakEngine string
+
+const (
+	SpeakNone   SpeakEngine = ""       // not chosen yet: nothing is spoken
+	SpeakLocal  SpeakEngine = "local"  // the small model fazai downloads when asked to
+	SpeakSystem SpeakEngine = "system" // the voices of the operating system
+)
 
 // Effort is how hard the model thinks, for agents that support it.
 type Effort string
