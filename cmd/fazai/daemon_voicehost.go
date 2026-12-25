@@ -42,7 +42,6 @@ type voiceHost struct {
 }
 
 type voiceTest struct {
-	eng    speech.Engine
 	cancel context.CancelFunc
 	done   chan struct{} // closed once nothing of the test can be heard
 }
@@ -108,7 +107,7 @@ func (h *voiceHost) Test(ctx context.Context, l uivoice.Line) error {
 	return h.use(l.Engine, func(eng speech.Engine) error {
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
-		t := &voiceTest{eng: eng, cancel: cancel, done: make(chan struct{})}
+		t := &voiceTest{cancel: cancel, done: make(chan struct{})}
 		h.mu.Lock()
 		if h.cur != nil {
 			h.mu.Unlock()
@@ -126,6 +125,21 @@ func (h *voiceHost) Test(ctx context.Context, l uivoice.Line) error {
 		if s := h.state(); s == core.StateListening || s == core.StateTranscribing {
 			return errTestListening
 		}
+		// Whatever ends the test silences the engine too, and Test returns only after that.
+		silent := make(chan struct{})
+		calledOff := context.AfterFunc(ctx, func() {
+			defer close(silent)
+			stop, cancel := context.WithTimeout(context.Background(), testStop)
+			defer cancel()
+			if err := eng.Stop(stop); err != nil {
+				slog.Warn("speech: stopping a voice test", "err", err)
+			}
+		})
+		defer func() {
+			if !calledOff() {
+				<-silent
+			}
+		}()
 		err := eng.Speak(ctx, speech.Utterance{Text: l.Text, Lang: l.Lang, Voice: l.Voice, Speed: l.Speed, Volume: l.Volume})
 		switch {
 		case ctx.Err() != nil, errors.Is(err, speech.ErrStopped):
@@ -150,11 +164,6 @@ func (h *voiceHost) quiet(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, testQuiet)
 	defer cancel()
 	t.cancel()
-	stop, cancelStop := context.WithTimeout(ctx, testStop)
-	defer cancelStop()
-	if err := t.eng.Stop(stop); err != nil {
-		slog.Warn("speech: stopping a voice test", "err", err)
-	}
 	select {
 	case <-t.done:
 	case <-ctx.Done():

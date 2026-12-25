@@ -49,10 +49,11 @@ func (e *Engine) Status(context.Context) error {
 func (e *Engine) Voices(context.Context) ([]speech.Voice, int, error) { return e.Known, 0, nil }
 
 func (e *Engine) Speak(ctx context.Context, u speech.Utterance) error {
-	if ctx.Err() != nil {
+	e.mu.Lock()
+	if ctx.Err() != nil { // with the lock, so a Stop after the end of ctx finds the line or prevents it
+		e.mu.Unlock()
 		return speech.ErrStopped
 	}
-	e.mu.Lock()
 	e.said = append(e.said, u)
 	n := len(e.said)
 	if e.Fail != nil {
