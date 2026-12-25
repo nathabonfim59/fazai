@@ -8,6 +8,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/health"
 	"github.com/nathabonfim59/fazai/internal/orchestrator"
 	"github.com/nathabonfim59/fazai/internal/speech"
+	"github.com/nathabonfim59/fazai/internal/speech/system"
 )
 
 // speechEngines makes the voice engine of a kind, or nil when this build doesn't have it.
@@ -18,7 +19,8 @@ type speechEngines func(core.SpeakEngine) speech.Engine
 func newSpeechEngine(kind core.SpeakEngine) speech.Engine {
 	switch kind {
 	// case core.SpeakLocal: return local.New(helper, dir)
-	// case core.SpeakSystem: return system.New()
+	case core.SpeakSystem:
+		return system.New()
 	}
 	return nil // Settings and the capsule then say it isn't available in this build
 }
