@@ -100,7 +100,8 @@ func (c *Controller) ReportTakeover(h takeover.Health) {
 
 // HandleTakeover reacts to the user's own input. Escape cancels any busy state. Other input
 // pauses a turn that is thinking or acting; it is ignored while dictating, waiting for an
-// approval or already paused, so the user can speak and click the HUD.
+// approval or already paused, so the user can speak and click the HUD. A local turn that acts is
+// cancelled instead of paused: its script can't continue from the middle.
 func (c *Controller) HandleTakeover(ev takeover.Event) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -117,10 +118,18 @@ func (c *Controller) HandleTakeover(ev takeover.Event) {
 	if tr == nil || tr.phase != phaseAgent || (c.state != core.StateThinking && c.state != core.StateActing) {
 		return
 	}
+	if tr.local != nil {
+		// Typing "next" and moving the mouse must not stop a phrase that only changes a view.
+		if tr.localActs {
+			c.stopLocalLocked(pauseReason(ev.Kind))
+		}
+		return
+	}
 	c.pauseLocked(tr, pauseReason(ev.Kind))
 }
 
 // Pause pauses a thinking or acting turn as a takeover does (the tray's Pause); Resume continues.
+// A local turn can't be resumed, so it is cancelled.
 func (c *Controller) Pause() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -129,6 +138,10 @@ func (c *Controller) Pause() {
 	}
 	tr := c.cur
 	if tr == nil || tr.phase != phaseAgent || (c.state != core.StateThinking && c.state != core.StateActing) {
+		return
+	}
+	if tr.local != nil {
+		c.stopLocalLocked("You paused it")
 		return
 	}
 	c.pauseLocked(tr, "Paused")

@@ -51,6 +51,9 @@ type Dependencies struct {
 	// Nil means always draw. The pre-input delay happens either way.
 	ShowOverlay func() bool
 
+	// Source adds tools and can turn built-in ones off (plugins); nil adds and hides nothing.
+	Source Source
+
 	// Exec configures spawned processes (run_command, launch_app, open_url, clipboard tools).
 	// The zero value runs real processes; tests inject a Runner.
 	Exec Exec
@@ -64,6 +67,7 @@ type Prepared struct {
 	Consequential     bool // the model declared this sends/deletes/buys/submits/…
 	MandatoryApproval bool // always ask first (e.g. run_command)
 	RequiresTakeover  bool // refuse when the physical-input watcher is unhealthy
+	FromSource        bool // set by the Registry: a plugin's tool, not one of fazai's own
 	Run               func(ctx context.Context) (mcp.CallResult, error)
 }
 
@@ -104,6 +108,8 @@ type Registry struct {
 	defs   []*toolDef
 	byName map[string]*toolDef
 
+	browserFrom int // defs from here on are the browser tools
+
 	delay time.Duration // pulse → input pause; tests shorten it
 
 	mu      sync.Mutex
@@ -130,7 +136,9 @@ func New(deps Dependencies) (*Registry, error) {
 		delay:  pulseDelay,
 		shots:  map[string]shot{},
 	}
-	for _, d := range append(toolDefs(), browserDefs(deps.Browser)...) {
+	own := toolDefs()
+	r.browserFrom = len(own)
+	for _, d := range append(own, browserDefs(deps.Browser)...) {
 		raw, err := buildSchema(d)
 		if err != nil {
 			return nil, err
@@ -162,25 +170,95 @@ func (r *Registry) Reset() {
 	r.mu.Unlock()
 }
 
-// List returns fresh MCP tool descriptors in registration order.
+// hidden reports whether the Source turned a built-in tool off.
+func (r *Registry) hidden(name string) bool {
+	return r.deps.Source != nil && r.deps.Source.Hidden(name)
+}
+
+// BrowserHidden reports whether every built-in browser tool is turned off, so the prompt should
+// not mention them. A Source's own tools don't count, whatever they are called.
+func (r *Registry) BrowserHidden() bool {
+	for _, d := range r.defs[r.browserFrom:] {
+		if !r.hidden(d.name) {
+			return false
+		}
+	}
+	return true
+}
+
+// List returns fresh MCP tool descriptors: the built-in tools that aren't hidden in registration
+// order, then the Source's. A Source tool named like a built-in one (hidden or not) or like an
+// earlier Source tool is left out: agents refuse an inventory with duplicate names.
 func (r *Registry) List() []mcp.Tool {
 	out := make([]mcp.Tool, 0, len(r.defs))
 	for _, d := range r.defs {
+		if r.hidden(d.name) {
+			continue
+		}
 		out = append(out, mcp.Tool{
 			Name:        d.name,
 			Description: d.desc,
 			InputSchema: append(json.RawMessage(nil), d.schemaJSON...),
 		})
 	}
+	if r.deps.Source == nil {
+		return out
+	}
+	seen := map[string]bool{}
+	for _, t := range r.deps.Source.List() {
+		if r.byName[t.Name] != nil || seen[t.Name] {
+			continue
+		}
+		seen[t.Name] = true
+		out = append(out, t)
+	}
 	return out
 }
 
+// prepareSource prepares a Source's tool. The Source's flags are kept, except that a tool that
+// changes something always needs the takeover watcher, as a built-in one does.
+func (r *Registry) prepareSource(ctx context.Context, name string, raw json.RawMessage) (Prepared, error) {
+	if r.deps.Source == nil {
+		return Prepared{}, unknownTool(name)
+	}
+	p, ok, err := r.deps.Source.Prepare(ctx, name, raw)
+	if !ok {
+		return Prepared{}, unknownTool(name)
+	}
+	if err != nil {
+		return Prepared{}, err
+	}
+	if p.Run == nil {
+		return Prepared{}, fmt.Errorf("tools: %s can't run", name)
+	}
+	p.Step.Tool = name
+	p.FromSource = true
+	p.RequiresTakeover = p.RequiresTakeover || p.Mutates
+	if p.Mutates {
+		p.Run = r.notingEffect(p.Run)
+	}
+	return p, nil
+}
+
+func (r *Registry) notingEffect(run func(context.Context) (mcp.CallResult, error)) func(context.Context) (mcp.CallResult, error) {
+	return func(ctx context.Context) (mcp.CallResult, error) {
+		defer r.noteEffect()
+		return run(ctx)
+	}
+}
+
+func unknownTool(name string) error { return fmt.Errorf("tools: unknown tool %q", name) }
+
 // Prepare validates name and arguments and grounds the target. It performs no overlay or desktop
-// side effects beyond reads needed for grounding (output geometry, window titles).
+// side effects beyond reads needed for grounding (output geometry, window titles). A hidden tool is
+// unknown, and its name never reaches the Source: a plugin can't take a built-in tool's place.
 func (r *Registry) Prepare(ctx context.Context, name string, raw json.RawMessage) (Prepared, error) {
 	d, ok := r.byName[name]
 	if !ok {
-		return Prepared{}, fmt.Errorf("tools: unknown tool %q", name)
+		return r.prepareSource(ctx, name, raw)
+	}
+	if r.hidden(name) {
+		return Prepared{}, unknownTool(name)
 	}
 	args, err := d.decode(raw)
 	if err != nil {
@@ -195,11 +273,7 @@ func (r *Registry) Prepare(ctx context.Context, name string, raw json.RawMessage
 	}
 	p.Mutates = d.mutates
 	if d.mutates && p.Run != nil {
-		run := p.Run
-		p.Run = func(ctx context.Context) (mcp.CallResult, error) {
-			defer r.noteEffect()
-			return run(ctx)
-		}
+		p.Run = r.notingEffect(p.Run)
 	}
 	p.RequiresTakeover = d.mutates || d.takeover
 	p.Consequential = argBool(args, "consequential")

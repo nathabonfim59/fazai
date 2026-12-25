@@ -3,8 +3,10 @@ package orchestrator
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -58,7 +60,37 @@ type call struct {
 	running  bool // between StepStarted and the effect's return
 	mutating bool
 	covered  bool // a release batch already waits for this effect
-	approval *approvalWait
+
+	// Nesting: the tool this call runs may call others through its Invoker (see nested.go). A
+	// local turn's action is a call too, without a session or a step of its own (see local.go).
+	parent  *call           // the call whose tool made this one; nil for the agent's own calls
+	depth   int             // how many calls are above this one
+	nest    chan struct{}   // one nested call at a time
+	over    chan struct{}   // closed once Run returned: its Invoker refuses from then on
+	nested  bool            // a nested step ran, so the agent's grounding may be out of date
+	refused bool            // the user denied this call or didn't answer
+	halted  *mcp.CallResult // the answer to every further nested call, after one was refused
+}
+
+// restState is the state to go back to when this call's step or approval ends: still acting while
+// the tool that made it runs, else thinking.
+func (cl *call) restState() core.State {
+	for p := cl.parent; p != nil; p = p.parent {
+		if p.running {
+			return core.StateActing
+		}
+	}
+	return core.StateThinking
+}
+
+// within reports whether cl is outer or was made, directly or not, by outer's tool.
+func (cl *call) within(outer *call) bool {
+	for p := cl; p != nil; p = p.parent {
+		if p == outer {
+			return true
+		}
+	}
+	return false
 }
 
 // stopped reports whether the call was stopped (paused, cancelled, stale) rather than finished.
@@ -115,8 +147,17 @@ func (c *Controller) authorizedLocked(capability string) (*session, error) {
 	return s, nil
 }
 
-// ListTools returns the tool descriptors for tools/list.
-func (c *Controller) ListTools() []mcp.Tool { return c.deps.Tools.List() }
+// ListTools returns the tool descriptors for tools/list. While a session exists it is the list
+// captured when its process started: plugins can come and go at any time, and Codex and OpenCode
+// must be offered exactly the inventory their init is checked against.
+func (c *Controller) ListTools() []mcp.Tool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.sess != nil {
+		return slices.Clone(c.sess.tools)
+	}
+	return c.deps.Tools.List()
+}
 
 // CallTool runs one tools.call from the MCP proxy. A Go error means the call was refused before
 // admission (bad capability or request ID); every admitted outcome is a tool result. The work
@@ -185,8 +226,7 @@ func (c *Controller) admitLocked(p mcp.CallParams, callerGone bool) (*call, mcp.
 		s.ids[p.RequestID] = idDone
 		return nil, errResult(noTaskText), nil
 	}
-	ctx, cancel := context.WithCancelCause(tr.ctx)
-	cl := &call{id: p.RequestID, tr: tr, sess: s, ctx: ctx, cancel: cancel, done: make(chan struct{})}
+	cl := newCall(tr.ctx, p.RequestID, tr, s)
 	s.ids[cl.id] = idLive
 	s.live[cl.id] = cl
 	tr.calls[cl.id] = cl
@@ -199,7 +239,7 @@ func (c *Controller) finishCall(cl *call) {
 	defer c.mu.Unlock()
 	delete(cl.tr.calls, cl.id)
 	delete(c.effects, cl)
-	if s := cl.sess; s.ids != nil {
+	if s := cl.sess; cl.parent == nil && s.ids != nil {
 		if s.ids[cl.id] == idLive {
 			s.ids[cl.id] = idDone
 		}
@@ -209,8 +249,7 @@ func (c *Controller) finishCall(cl *call) {
 	close(cl.done)
 }
 
-// runCall serializes, prepares, approves and runs one admitted call, rechecking admission after
-// every wait and immediately before the effect. A stopped call never reports success.
+// runCall runs one admitted call once the calls before it finished.
 func (c *Controller) runCall(cl *call, p mcp.CallParams) mcp.CallResult {
 	tr := cl.tr
 	select {
@@ -219,10 +258,18 @@ func (c *Controller) runCall(cl *call, p mcp.CallParams) mcp.CallResult {
 	case <-cl.ctx.Done():
 		return interrupted(cl)
 	}
+	return c.execCall(cl, p.Name, p.Arguments)
+}
+
+// execCall prepares, approves and runs one call, rechecking admission after every wait and
+// immediately before the effect. A stopped call never reports success. The caller made sure no
+// other call of the turn runs, except the ones cl is nested in.
+func (c *Controller) execCall(cl *call, name string, args json.RawMessage) mcp.CallResult {
+	tr := cl.tr
 	if r, stop := c.check(cl, false); stop {
 		return r
 	}
-	prep, err := c.deps.Tools.Prepare(cl.ctx, p.Name, p.Arguments)
+	prep, err := c.deps.Tools.Prepare(cl.ctx, name, args)
 	if cl.stopped() {
 		return interrupted(cl)
 	}
@@ -233,6 +280,9 @@ func (c *Controller) runCall(cl *call, p mcp.CallParams) mcp.CallResult {
 	if acts {
 		// Effects of a paused or ended turn must finish and input be released first.
 		c.mu.Lock()
+		if tr.local != nil {
+			tr.localActs = true // from here on the user's own input stops the turn
+		}
 		var rel chan struct{}
 		if c.releasePendingLocked() {
 			rel = c.rel.batch.done
@@ -266,7 +316,7 @@ func (c *Controller) runCall(cl *call, p mcp.CallParams) mcp.CallResult {
 	// draw (a pulse, an annotation) or it would erase it.
 	if r, stop := c.settleOverlayLocked(cl, acts); stop {
 		if c.state == core.StateWaiting {
-			c.setStateLocked(core.StateThinking, "")
+			c.setStateLocked(cl.restState(), "")
 		}
 		c.mu.Unlock()
 		return r
@@ -282,11 +332,17 @@ func (c *Controller) runCall(cl *call, p mcp.CallParams) mcp.CallResult {
 	if acts {
 		tr.acted = true
 	}
-	c.setStateLocked(core.StateActing, "")
+	if cl.parent != nil {
+		cl.root().nested = true
+	}
+	if c.state != core.StateActing { // a nested step starts while its outer one is acting
+		c.setStateLocked(core.StateActing, "")
+	}
 	c.emitLocked(core.Event{Kind: core.EvStepStarted, Step: copyStep(&step)})
 	c.mu.Unlock()
 
-	res, err := prep.Run(cl.ctx)
+	res, err := prep.Run(tools.WithInvoker(cl.ctx, c.invoker(cl)))
+	c.closeInvoker(cl)
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -306,6 +362,11 @@ func (c *Controller) runCall(cl *call, p mcp.CallParams) mcp.CallResult {
 	}
 	if !c.currentLocked(tr) {
 		return interrupted(cl)
+	}
+	if cl.parent == nil && cl.nested {
+		// A nested screenshot or element list replaced the one the agent last saw, and it never
+		// got the new one: its next pointer call must not be mapped through that.
+		c.deps.Tools.Reset()
 	}
 	step.End = c.now()
 	out := res
@@ -331,8 +392,8 @@ func (c *Controller) runCall(cl *call, p mcp.CallParams) mcp.CallResult {
 	}
 	c.addMessageLocked(core.Message{Role: core.RoleStep, Step: &step})
 	c.emitLocked(core.Event{Kind: core.EvStepFinished, Step: copyStep(&step)})
-	if c.state == core.StateActing {
-		c.setStateLocked(core.StateThinking, "")
+	if rest := cl.restState(); c.state == core.StateActing && rest != core.StateActing {
+		c.setStateLocked(rest, "")
 	}
 	return out
 }
@@ -383,8 +444,12 @@ func (c *Controller) checkLocked(cl *call, acts bool) (mcp.CallResult, bool) {
 	if tr.paused {
 		return errResult(PausedText), true
 	}
-	s := cl.sess
-	if s.revoked || c.sess != s || s.active != tr {
+	if s := cl.sess; s == nil {
+		// A local turn has no session: its calls are good while its action runs.
+		if tr.local == nil || !cl.within(tr.local) {
+			return errResult(noTaskText), true
+		}
+	} else if s.revoked || c.sess != s || s.active != tr {
 		return errResult(noTaskText), true
 	}
 	if !acts {
@@ -432,6 +497,8 @@ func (c *Controller) requestApprovalLocked(cl *call, step core.Step, p tools.Pre
 		a.Detail = step.Title
 	}
 	switch {
+	case p.MandatoryApproval && p.FromSource:
+		a.Title, a.Risk = "Allow this action?", "It comes from a plugin that asks every time"
 	case p.MandatoryApproval:
 		a.Title, a.Risk = "Run this command?", "It runs a command on your computer"
 	case p.Consequential:
@@ -441,7 +508,6 @@ func (c *Controller) requestApprovalLocked(cl *call, step core.Step, p tools.Pre
 	}
 	aw := &approvalWait{a: a, step: step, call: cl, acts: acts, decided: make(chan struct{})}
 	c.pending = aw
-	cl.approval = aw
 	c.setStateLocked(core.StateWaiting, "")
 	c.emitLocked(core.Event{Kind: core.EvApprovalRequested, Approval: copyApproval(&a)})
 	return aw
@@ -458,7 +524,6 @@ func (c *Controller) awaitApproval(cl *call, aw *approvalWait, acts bool) (mcp.C
 	}
 	t.Stop()
 	c.mu.Lock()
-	cl.approval = nil
 	if !c.currentLocked(cl.tr) {
 		c.mu.Unlock()
 		return interrupted(cl), true
@@ -471,6 +536,7 @@ func (c *Controller) awaitApproval(cl *call, aw *approvalWait, acts bool) (mcp.C
 		c.resolveLocked(aw, outcome)
 	}
 	if aw.a.Outcome != core.ApprovalAllowed {
+		cl.refused = true
 		c.mu.Unlock()
 		switch {
 		case cl.ctx.Err() != nil:
@@ -482,7 +548,7 @@ func (c *Controller) awaitApproval(cl *call, aw *approvalWait, acts bool) (mcp.C
 	}
 	if r, stop := c.checkLocked(cl, acts); stop {
 		if c.state == core.StateWaiting {
-			c.setStateLocked(core.StateThinking, "")
+			c.setStateLocked(cl.restState(), "")
 		}
 		c.mu.Unlock()
 		return r, true
@@ -514,7 +580,7 @@ func (c *Controller) resolveLocked(aw *approvalWait, outcome core.ApprovalOutcom
 	c.addMessageLocked(core.Message{Role: core.RoleStep, Step: &st})
 	c.emitLocked(core.Event{Kind: core.EvStepFinished, Step: copyStep(&st)})
 	if c.state == core.StateWaiting {
-		c.setStateLocked(core.StateThinking, "")
+		c.setStateLocked(aw.call.restState(), "")
 	}
 }
 
@@ -564,7 +630,8 @@ func (c *Controller) CancelTool(p mcp.CancelParams) error {
 	s.ids[p.RequestID] = idCancelled
 	if cl := s.live[p.RequestID]; cl != nil {
 		cl.cancel(errToolCancelled)
-		if aw := cl.approval; aw != nil && c.currentLocked(cl.tr) {
+		// The approval may belong to a call its tool made.
+		if aw := c.pending; aw != nil && aw.call.within(cl) && c.currentLocked(cl.tr) {
 			c.resolveLocked(aw, core.ApprovalDenied)
 		}
 	}

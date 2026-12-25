@@ -157,6 +157,7 @@ type Settings struct {
 	HUDEdge        HUDEdge       `json:"hud_edge"`        // where the HUD sits
 	SpeakReplies   bool          `json:"speak_replies"`   // reserved (no TTS yet)
 	Theme          Theme         `json:"theme"`           // the Linux window's look; the HUD is always dark
+	AllowHTML      bool          `json:"allow_html"`      // let plugins and the agent show their own HTML pages; off by default
 }
 
 // Effort is how hard the model thinks, for agents that support it.
