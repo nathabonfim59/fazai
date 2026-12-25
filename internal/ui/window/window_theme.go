@@ -73,6 +73,7 @@ type appearance struct {
 	handlers  []coreglib.SignalHandle
 	theme     core.Theme
 	light     bool
+	changed   func() // runs after light changed
 	closed    bool
 }
 
@@ -88,7 +89,15 @@ func newAppearance(display *gdk.Display) (*appearance, error) {
 		}
 		a.providers[i] = p
 	}
-	if s := gtk.SettingsGetForDisplay(display); s != nil {
+	a.changed = a.install
+	a.watch()
+	a.install()
+	return a, nil
+}
+
+// watch reads the desktop's appearance and follows it from now on.
+func (a *appearance) watch() {
+	if s := gtk.SettingsGetForDisplay(a.display); s != nil {
 		a.settings = coreglib.BaseObject(s)
 		for _, prop := range []string{propColorScheme, propPreferDark, propThemeName} {
 			if a.has(prop) {
@@ -97,9 +106,29 @@ func newAppearance(display *gdk.Display) (*appearance, error) {
 		}
 	}
 	a.light = a.read().isLight()
-	a.install()
-	return a, nil
 }
+
+// Look follows whether fazai's windows are light, for windows with a stylesheet of their own.
+type Look struct{ a *appearance }
+
+// NewLook starts following display's appearance under the saved theme t; changed runs on the
+// GTK main thread with each new answer.
+func NewLook(display *gdk.Display, t core.Theme, changed func(light bool)) *Look {
+	a := &appearance{display: display, theme: t}
+	a.watch()
+	a.light = a.read().lightFor(t)
+	a.changed = func() { changed(a.light) }
+	return &Look{a}
+}
+
+// Light is the appearance now.
+func (l *Look) Light() bool { return l.a.light }
+
+// Choose applies a saved theme.
+func (l *Look) Choose(t core.Theme) { l.a.choose(t) }
+
+// Close stops following the desktop.
+func (l *Look) Close() { l.a.close() }
 
 func appearanceName(light bool) string {
 	if light {
@@ -145,7 +174,7 @@ func (a *appearance) update() {
 		return
 	}
 	a.light = light
-	a.install()
+	a.changed()
 }
 
 // install puts the current appearance's provider on the display, the new one before the

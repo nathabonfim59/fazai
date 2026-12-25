@@ -16,6 +16,7 @@ type PageID int
 const (
 	PageConversations PageID = iota
 	PageSettings
+	PagePlugins
 	PageSetup
 
 	pageCount
@@ -29,6 +30,8 @@ func (id PageID) String() string {
 		return "conversations"
 	case PageSettings:
 		return "settings"
+	case PagePlugins:
+		return "plugins"
 	case PageSetup:
 		return "setup"
 	}
@@ -51,10 +54,12 @@ type Page interface {
 // never before, and at most once per window.
 type Factory func() Page
 
-// Factories builds the window's pages. Every one is required.
+// Factories builds the window's pages. Every one is required, except Plugins: without it the
+// window has no such page.
 type Factories struct {
 	Conversations Factory
 	Settings      Factory
+	Plugins       Factory
 	Setup         Factory
 
 	// Version and Agent fill the sidebar's foot; either may be left out. Agent names the saved
@@ -71,6 +76,7 @@ func (f Factories) byID() [pageCount]Factory {
 	return [pageCount]Factory{
 		PageConversations: f.Conversations,
 		PageSettings:      f.Settings,
+		PagePlugins:       f.Plugins,
 		PageSetup:         f.Setup,
 	}
 }
@@ -92,7 +98,7 @@ type router struct {
 func newRouter(f Factories, attach func(PageID, Page), selected func(PageID)) (*router, error) {
 	r := &router{factories: f.byID(), current: -1, attach: attach, selected: selected}
 	for id, build := range r.factories {
-		if build == nil {
+		if build == nil && PageID(id) != PagePlugins {
 			return nil, fmt.Errorf("window: the %s page factory is required", PageID(id))
 		}
 	}
@@ -113,7 +119,7 @@ func (r *router) page(id PageID) Page {
 // navigate makes id the current page, built if it wasn't. The page opens now if the
 // window is shown, otherwise when it is.
 func (r *router) navigate(id PageID) {
-	if r.closed || !id.valid() || id == r.current {
+	if r.closed || !id.valid() || r.factories[id] == nil || id == r.current {
 		return
 	}
 	p := r.page(id)

@@ -452,7 +452,7 @@ func TestSettingsCopy(t *testing.T) {
 		copybook.SettingsTakeover, copybook.SettingsTakeoverHint, copybook.SettingsGroupDictation,
 		copybook.SettingsLanguage, copybook.SettingsLanguageHint, copybook.SettingsLanguagePlaceholder,
 		copybook.SettingsFollowUp, copybook.SettingsFollowUpHint, copybook.SettingsGroupScreen,
-		copybook.SettingsOverlay, copybook.SettingsOverlayHint, copybook.SettingsHUDEdge,
+		copybook.SettingsHTML, copybook.SettingsHTMLHint, copybook.SettingsOverlay, copybook.SettingsOverlayHint, copybook.SettingsHUDEdge,
 		copybook.SettingsHUDEdgeHint, copybook.SettingsEdgeTop, copybook.SettingsEdgeBottom,
 		copybook.SettingsTheme, copybook.SettingsThemeHint, copybook.SettingsThemeSystem,
 		copybook.SettingsThemeLight, copybook.SettingsThemeDark,

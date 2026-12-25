@@ -3,7 +3,7 @@
 # Run it through the container so host flags stay behind the opt-in boundary:
 #
 #   scripts/ci.sh env FAZAI_LIVE_UI=1 internal/ui/testdata/live-outputs.sh \
-#       [smoke|canvas|overlay|conversations|settings|setup|pages|window|shell|pointer|both]
+#       [smoke|canvas|overlay|conversations|settings|setup|pages|window|shell|pointer|stage|html|both]
 #
 # Every session boots its own private headless sway (software renderer, no input
 # devices, three outputs) in a fresh /tmp/fazai-live.*/xdg runtime, so nothing
@@ -36,6 +36,10 @@
 #                  built before the first compositor starts, then each runs in
 #                  a fresh session (settings runs the page and picker in separate
 #                  processes)
+#   stage          ./internal/ui               ^TestLiveStage$ (plugin views and the Plugins
+#                  page, on one 1600x900 output)
+#   html           ./internal/ui               ^TestLivePages$ (plugins' own HTML pages, on the
+#                  same output; needs WebKitGTK 6, bubblewrap and xdg-dbus-proxy)
 #   both     canvas then overlay, each in a fresh runtime with all outputs clean.
 # A run where the named test does not pass (including "no tests to run" and
 # skips) fails; the page and window modes also fail when they export no PNG, and the
@@ -77,9 +81,9 @@ if [[ -z ${FAZAI_OUTPUTS_BOUND:-} ]]; then
 	exec timeout --signal=TERM --kill-after=10s 1500s "$dir/live-outputs.sh" "$@"
 fi
 mode=${1:-both}
-usage="usage: live-outputs.sh [smoke|canvas|overlay|conversations|settings|setup|pages|window|interaction|ime|shell|pointer|both]"
+usage="usage: live-outputs.sh [smoke|canvas|overlay|conversations|settings|setup|pages|window|interaction|ime|shell|pointer|stage|html|both]"
 case "$mode" in
-	smoke|canvas|overlay|conversations|settings|setup|pages|window|interaction|ime|shell|pointer|both) ;;
+	smoke|canvas|overlay|conversations|settings|setup|pages|window|interaction|ime|shell|pointer|stage|html|both) ;;
 	*) die "$usage" ;;
 esac
 (($# <= 1)) || die "$usage"
@@ -104,6 +108,11 @@ declare -A SCALE=([HEADLESS-1]=2 [HEADLESS-2]=1 [HEADLESS-3]=1)
 # Scale after TestLiveCanvas's rescale step (swaymsg output HEADLESS-2 scale 2), for the
 # PNG markers of its scenes named rescaled*.
 declare -A RESCALED=([HEADLESS-2]=2)
+if [[ $mode == stage || $mode == html ]]; then
+	OUTPUTS=(HEADLESS-1)
+	RECT=([HEADLESS-1]="0 0 1600 900")
+	SCALE=([HEADLESS-1]=1)
+fi
 declare -A PIXELS POS
 layout=""
 for o in "${OUTPUTS[@]}"; do
@@ -446,6 +455,14 @@ case "$mode" in
 	shell)
 		build_test shell ./internal/ui/window ./internal/ui/window
 		run_test shell ./internal/ui/window TestLiveShell 4
+		;;
+	stage)
+		build_test stage ./internal/ui ./internal/ui,./internal/ui/stage,./internal/ui/plugins
+		run_test stage ./internal/ui TestLiveStage 10
+		;;
+	html)
+		build_test html ./internal/ui ./internal/ui,./internal/ui/stage,./internal/ui/webview
+		run_test html ./internal/ui TestLivePages 5
 		;;
 	both)
 		build_test canvas ./internal/ui/canvas ./internal/ui,./internal/ui/canvas

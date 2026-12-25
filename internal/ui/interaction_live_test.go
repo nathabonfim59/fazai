@@ -224,7 +224,7 @@ func TestLiveInteraction(t *testing.T) {
 	win, err := window.New(app, coord, window.Factories{
 		Conversations: func() window.Page { x.conv = conversations.New(ctl, x.post); return x.conv },
 		Settings: func() window.Page {
-			x.set = settings.New(ctl, x.post, func(core.Settings) {}, func() { x.win.OpenSetup() })
+			x.set = settings.New(ctl, x.post, func(core.Settings) {}, func() { x.win.OpenSetup() }, nil)
 			return x.set
 		},
 		Setup: func() window.Page { x.stp = setup.New(ctl, x.post); return x.stp },
@@ -1047,7 +1047,11 @@ func (x *ix) openPage(id window.PageID) [3]*gtk.ToggleButton {
 func (x *ix) openPageSel(id window.PageID, selectRow bool) [3]*gtk.ToggleButton {
 	x.t.Helper()
 	nav := x.nav()
-	nav[id].SetActive(true)
+	at := int(id)
+	if id > window.PagePlugins {
+		at-- // this window has no Plugins page
+	}
+	nav[at].SetActive(true)
 	x.waitState("the page shown", func() bool {
 		var root gtk.Widgetter
 		switch id {

@@ -307,7 +307,7 @@ func (w *liveWindow) settingsPage(conv frames) frames {
 	w.waitPage("Settings", []string{copybook.Text(copybook.SettingsOverlay), copybook.Text(copybook.SettingsHUDEdge), winHexDetail},
 		[]string{winTitleA, winTitleB, copybook.Text(copybook.SetupIntro)})
 	w.requireSettingsShown("saved settings", true, "bottom")
-	w.scrollSettingsToEnd()
+	w.scrollToScreenGroup()
 	return w.held("settings", func(fr frames) string {
 		if diffFrames(fr, conv, []string{w.focus.Name}) == "" {
 			return "the window still shows Conversations"
@@ -361,12 +361,12 @@ func (w *liveWindow) untilEqual(what string, ref frames, scene string) (frames, 
 	}
 }
 
-// scrollSettingsToEnd scrolls the Settings controls to their end, as the user would to reach
-// the screen group, and waits until the overlay switch and both edge segments are in view.
+// scrollToScreenGroup scrolls the Settings controls until the overlay switch is near the top, as
+// the user would to reach the screen group, and waits until the overlay switch and both edge segments are in view.
 // The header with Save sits outside that scroller and stays in view.
-func (w *liveWindow) scrollSettingsToEnd() {
+func (w *liveWindow) scrollToScreenGroup() {
 	w.t.Helper()
-	w.gtkDo("scroll Settings to the end", func() error {
+	w.gtkDo("scroll Settings to the screen group", func() error {
 		win, err := w.mainWindow()
 		if err != nil {
 			return err
@@ -375,8 +375,16 @@ func (w *liveWindow) scrollSettingsToEnd() {
 		if err != nil {
 			return err
 		}
+		sw, err := winOverlaySwitch(win)
+		if err != nil {
+			return err
+		}
+		r, ok := gtk.BaseWidget(sw).ComputeBounds(sc)
+		if !ok {
+			return errors.New("the overlay switch has no place in the scroller")
+		}
 		adj := sc.VAdjustment()
-		adj.SetValue(adj.Upper() - adj.PageSize())
+		adj.SetValue(adj.Value() + float64(r.Y()) - style.Space48)
 		return nil
 	})
 	w.untilGTK("Settings controls in view", func(win *gtk.Window) string {

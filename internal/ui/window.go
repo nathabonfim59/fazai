@@ -8,6 +8,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/conversations"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
+	"github.com/nathabonfim59/fazai/internal/ui/plugins"
 	"github.com/nathabonfim59/fazai/internal/ui/settings"
 	"github.com/nathabonfim59/fazai/internal/ui/setup"
 	"github.com/nathabonfim59/fazai/internal/ui/window"
@@ -40,9 +41,14 @@ var _ mainWindow = (*window.Window)(nil)
 // drops its work after shutdown.
 func (a *App) gtkWindow(ctl core.Controller, hooks windowHooks) (mainWindow, error) {
 	post := a.dispatch.Post
+	var pluginsPage window.Factory
+	if a.plugins != nil {
+		pluginsPage = func() window.Page { return plugins.New(a.plugins, post) }
+	}
 	w, err := window.New(a.gtkApp, a.surfaces.Coordinator(), window.Factories{
 		Conversations: func() window.Page { return conversations.New(ctl, post) },
-		Settings:      func() window.Page { return settings.New(ctl, post, hooks.applied, hooks.openSetup) },
+		Settings:      func() window.Page { return settings.New(ctl, post, hooks.applied, hooks.openSetup, a.stage.HTMLStatus) },
+		Plugins:       pluginsPage,
 		Setup:         func() window.Page { return setup.New(ctl, post) },
 		Version:       a.version,
 		Agent:         func() string { return copybook.Text(copybook.AgentName(ctl.Settings().Agent)) },
@@ -90,6 +96,7 @@ func (a *App) applySettings(s core.Settings) {
 	if a.ctl == nil || a.model == nil || a.hud == nil {
 		return
 	}
+	a.stage.applySettings(s)
 	change := a.settings.apply(s)
 	if change.edgeChanged {
 		a.hud.SetEdge(change.edge)

@@ -45,6 +45,10 @@ type hudSurface interface {
 	Refresh()
 	SetEdge(edge core.HUDEdge)
 	SetReduced(on bool)
+	// TrackKeyboard reports when the HUD asks for the keyboard and gives it back.
+	TrackKeyboard(changed func(wants bool))
+	// SetCovered says whether a full-screen view hides the windows under the HUD.
+	SetCovered(on bool)
 	Close()
 }
 
@@ -62,9 +66,11 @@ type mainLoopRunner func(
 type App struct {
 	dispatch *dispatcher
 	surfaces *surfaceOverlay
+	stage    *stageHost
 	runLoop  mainLoopRunner
 
-	version string // shown in the main window; empty when the host didn't say
+	version string       // shown in the main window; empty when the host didn't say
+	plugins core.Plugins // what the Plugins page shows; nil leaves the page out
 
 	runMu   sync.Mutex
 	running bool
@@ -114,6 +120,13 @@ type Option func(*App)
 // WithVersion shows v at the foot of the main window's sidebar.
 func WithVersion(v string) Option { return func(a *App) { a.version = v } }
 
+// WithPlugins adds the Plugins page to the main window, showing and changing p. A nil p leaves
+// the page out.
+func WithPlugins(p core.Plugins) Option { return func(a *App) { a.SetPlugins(p) } }
+
+// SetPlugins is WithPlugins for a host that has its plugins only later. Call it before Run.
+func (a *App) SetPlugins(p core.Plugins) { a.plugins = p }
+
 func newApp(schedule mainLoopSchedule, displaySync capture.Sync, runLoop mainLoopRunner) *App {
 	d := newDispatcher(schedule)
 	var capDispatch capture.Dispatch
@@ -128,6 +141,8 @@ func newApp(schedule mainLoopSchedule, displaySync capture.Sync, runLoop mainLoo
 	if a.runLoop == nil {
 		a.runLoop = a.runGTKLoop
 	}
+	a.stage = newStageHost(d.Post, a.surfaces.Err())
+	a.stage.build = a.gtkStage
 	a.canvases = a.gtkCanvases
 	a.windows = a.gtkWindow
 	return a
@@ -198,12 +213,13 @@ func (a *App) Run(ctx context.Context, ctl core.Controller) error {
 				a.tray.stop()
 			}
 			a.dispatch.Close()
-			// The window unregisters from capture and closes its pages before the
+			// The window and the plugin views unregister from capture before the
 			// coordinator and the overlay go.
 			if a.win != nil {
 				a.win.Close()
 				a.win = nil
 			}
+			a.stage.close()
 			a.surfaces.Close()
 			if a.hud != nil {
 				a.hud.Close()
@@ -251,6 +267,8 @@ func (a *App) Run(ctx context.Context, ctl core.Controller) error {
 		// The overlay host must exist before buffered Annotate and Pulse calls drain.
 		a.surfaces.attach(a.canvases, status.Settings.ShowOverlay)
 		a.surfaces.bindHUD(h)
+		h.TrackKeyboard(a.stage.setHUDKeys)
+		a.stage.start(ctl, status.State)
 		// Motion is settled before the first frame of the HUD or a ring.
 		a.pushReduced()
 
@@ -263,8 +281,11 @@ func (a *App) Run(ctx context.Context, ctl core.Controller) error {
 				if ev.Kind == core.EvSettings && a.ctl != nil {
 					a.applySettings(a.ctl.Settings())
 				}
-				if ev.Kind == core.EvState && a.tray != nil {
-					a.tray.setState(ev.State)
+				if ev.Kind == core.EvState {
+					a.stage.setState(ev.State)
+					if a.tray != nil {
+						a.tray.setState(ev.State)
+					}
 				}
 				if a.model != nil {
 					a.model.Apply(ev)

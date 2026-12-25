@@ -1,7 +1,7 @@
 //go:build linux
 
 // Package window is fazai's main window: a normal GTK toplevel with a sidebar of pages
-// (conversations, settings, setup) beside a raised content panel. It builds pages lazily
+// (conversations, settings, plugins, setup) beside a raised content panel. It builds pages lazily
 // from factories the host supplies and never imports them. The window follows the
 // desktop's light or dark appearance unless the settings pick one, and takes part in capture hiding like every other
 // fazai surface.
@@ -21,11 +21,6 @@ import (
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
-// releaseFrames is how many frames the window keeps its fixed size after a map: the frame
-// that commits the first buffer, then one more, so the compositor has made its floating
-// decision against min = max size before the constraint goes.
-const releaseFrames = 2
-
 // Window is the main window. Every method runs on the GTK main thread. It is created
 // hidden; Present shows it. Closing it from the compositor only hides it; Close destroys
 // it for good.
@@ -43,7 +38,7 @@ type Window struct {
 
 	raise  bool        // the next map was asked for by the user: present and raise
 	last   monitorSize // the size at the last unmap; zero before the first map
-	tick   uint        // the tick callback that releases the fixed size, or 0
+	unpin  func()      // drops the pending release of the fixed size, nil before the first map
 	closed bool
 }
 
@@ -62,7 +57,7 @@ func New(app *gtk.Application, coord *capture.Coordinator, pages Factories) (*Wi
 		return nil, err
 	}
 	w.router = r
-	w.shell = newShell(w.navigate)
+	w.shell = newShell(w.navigate, func(id PageID) bool { return r.factories[id] != nil })
 	w.version, w.agent, w.choice = pages.Version, pages.Agent, pages.Theme
 	w.refreshAbout()
 
@@ -180,9 +175,8 @@ func (w *Window) Close() {
 	w.surface.Unregister()
 	w.router.close()
 	w.theme.close()
-	if w.tick != 0 {
-		w.win.RemoveTickCallback(w.tick)
-		w.tick = 0
+	if w.unpin != nil {
+		w.unpin()
 	}
 	w.win.Destroy()
 }
@@ -248,30 +242,12 @@ func (w *Window) setMapped(visible bool) {
 	}
 }
 
-// fixSize pins the size for a map from hidden: a fixed size (min = max) makes tiling
-// compositors (niri, sway) map the window floating, also when it maps again after a
-// capture or a close, which are new maps to the compositor. The size is the one the window
-// had, so a user's resize survives. The constraint goes a couple of frames after the map,
-// so the user can resize it again.
+// fixSize pins the size for a map from hidden to the one the window had, so a user's resize
+// survives.
 func (w *Window) fixSize() {
-	if w.tick != 0 {
-		w.win.RemoveTickCallback(w.tick)
-		w.tick = 0
+	if w.unpin != nil {
+		w.unpin()
 	}
 	width, height := fitSize(w.last, displayMonitors(w.win.Widget.Display()))
-	w.win.SetDefaultSize(width, height)
-	// The request pins the size even if GTK sizes a non-resizable window by its content.
-	w.shell.root.SetSizeRequest(width, height)
-	w.win.SetResizable(false)
-	frames := 0
-	w.tick = w.win.AddTickCallback(func(gtk.Widgetter, gdk.FrameClocker) bool {
-		frames++
-		if frames < releaseFrames {
-			return true
-		}
-		w.tick = 0
-		w.shell.root.SetSizeRequest(-1, -1)
-		w.win.SetResizable(true)
-		return false
-	})
+	w.unpin = Pin(w.win, w.shell.root, width, height)
 }

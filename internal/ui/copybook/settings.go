@@ -74,6 +74,8 @@ const (
 	// Screen group.
 	SettingsGroupScreen Key = "Screen"
 	SettingsOverlay     Key = "Show markers and annotations"
+	SettingsHTML        Key = "Custom HTML screens"
+	SettingsHTMLHint    Key = "Plugins and the agent can show pages they made themselves. The pages have no network."
 	SettingsOverlayHint Key = "Mark where fazai is about to click or type, and draw the circles, arrows and labels it adds."
 	SettingsHUDEdge     Key = "HUD position"
 	SettingsHUDEdgeHint Key = "The edge of the screen the HUD appears on."
@@ -159,3 +161,6 @@ func SettingsModelDefaultMeta(id string) string {
 func SettingsAbout(title, hint Key) string {
 	return Text(title) + ". " + Text(hint)
 }
+
+// SettingsHTMLMissing says what keeps custom HTML screens from working here.
+func SettingsHTMLMissing(why string) string { return why + "." }

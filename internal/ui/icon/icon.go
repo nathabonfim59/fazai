@@ -46,6 +46,10 @@ const (
 	Pointer   Icon = "M 10 10 L 20.5 14 L 15.7 15.7 L 14 20.5 L 10 10 M 4 4 L 6 6 M 9 2.5 L 9 5 M 2.5 9 L 5 9"
 	Edge      Icon = "R 3 4 18 16 2 M 8 8 L 16 8"
 	Moon      Icon = "M 20.95 12.89 A 12 12 9 5.7 264.3 M 20.95 12.89 A 16.5 7.5 7 50.5 219.5"
+	Plug      Icon = "M 9 3 L 9 8 M 15 3 L 15 8 M 6 8 L 18 8 L 18 11 A 12 11 6 0 180 L 6 8 M 12 17 L 12 21"
+	Left      Icon = "M 14.5 5.5 L 8 12 L 14.5 18.5"
+	Right     Icon = "M 9.5 5.5 L 16 12 L 9.5 18.5"
+	Picture   Icon = "R 3 5 18 14 2 C 8.5 10 1.5 M 4 17 L 10 13 L 13 15.5 L 16.5 12 L 20 15.5"
 )
 
 // All is every icon by name, for the tests.
@@ -55,6 +59,7 @@ var All = map[string]Icon{
 	"warn": Warn, "info": Info, "pause": Pause, "hand": Hand, "bolt": Bolt, "pencil": Pencil,
 	"agent": Agent, "effort": Effort, "shield": Shield, "mouse": Mouse, "mic": Mic,
 	"clock": Clock, "pointer": Pointer, "edge": Edge, "moon": Moon,
+	"plug": Plug, "left": Left, "right": Right, "picture": Picture,
 }
 
 // Pen takes an outline. A cairo context is one.

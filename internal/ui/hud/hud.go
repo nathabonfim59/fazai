@@ -98,6 +98,8 @@ type HUD struct {
 	// signal watch is connected to.
 	onPlaced func(Placement)
 	onMapped func()
+	onKeys   func(wants bool)
+	covered  bool // a full-screen view hides the windows
 	placed   Placement
 	mon      *gdk.Monitor
 	unplaced int
@@ -129,6 +131,7 @@ func New(app *gtk.Application, coord *capture.Coordinator, model *hudmodel.Model
 	}
 	// Until the host tracks the capsule, nobody is told.
 	h.Track(func(Placement) {}, func() {})
+	h.TrackKeyboard(func(bool) {})
 	win := h.w.win
 	win.SetApplication(app)
 	layershell.Init(win, namespace)
@@ -350,11 +353,9 @@ func (h *HUD) setKeyboard(k layout.Keyboard) {
 		return
 	}
 	h.keyboard = k
-	mode := layershell.KeyboardNone
-	if k == layout.KeyboardOnDemand {
-		mode = layershell.KeyboardOnDemand
-	}
-	layershell.SetKeyboard(h.w.win, mode)
+	// Whoever holds the keyboard lets go before the HUD asks for it.
+	h.onKeys(k != layout.KeyboardNone)
+	h.askKeyboard()
 	if k == layout.KeyboardNone {
 		h.held.Reset()
 	}

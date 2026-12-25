@@ -171,6 +171,7 @@ type spyHUD struct {
 	actualVis    bool
 	closed       bool
 	onSetVisible func(bool)
+	keys         func(bool) // TrackKeyboard's hook
 }
 
 func newSpyHUD(capCoord *capture.Coordinator, model *hudmodel.Model, edge core.HUDEdge) (*spyHUD, error) {
@@ -237,6 +238,11 @@ type reducedCall struct {
 
 // SetReduced records every call exactly as given, with the refreshes before it, so a host
 // that pushed late or repeated a value shows up.
+// TrackKeyboard keeps the hook so a test can play the HUD asking for the keyboard.
+func (h *spyHUD) TrackKeyboard(changed func(bool)) { h.keys = changed }
+
+func (h *spyHUD) SetCovered(bool) {}
+
 func (h *spyHUD) SetReduced(on bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

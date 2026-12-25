@@ -34,6 +34,7 @@ type Form struct {
 	ShowOverlay    bool
 	HUDEdge        core.HUDEdge
 	Theme          core.Theme
+	AllowHTML      bool // shown on Linux only
 
 	base core.Settings
 }
@@ -75,6 +76,7 @@ func (f *Form) Reset() {
 	f.ShowOverlay = f.base.ShowOverlay
 	f.HUDEdge = f.base.HUDEdge
 	f.Theme = f.base.Theme
+	f.AllowHTML = f.base.AllowHTML
 }
 
 // SetAgent selects agent and clears Model on a real switch: a model ID belongs to the agent
@@ -122,6 +124,7 @@ func (f *Form) settings() (core.Settings, error) {
 	set.ShowOverlay = f.ShowOverlay
 	set.HUDEdge = f.HUDEdge
 	set.Theme = f.Theme
+	set.AllowHTML = f.AllowHTML
 	return set, nil
 }
 

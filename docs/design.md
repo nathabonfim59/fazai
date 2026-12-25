@@ -7,12 +7,13 @@ system and goldens (MIT); part B owns this file and may refine it.
 ## Surfaces
 
 - **HUD capsule** (layer-shell, overlay layer, top-center of the focused output, exclusive zone
-  -1, exactly 12 px from the output edge, bottom option 24 px). A bar on that edge sits under the
-  capsule. Always dark, whatever the theme. Never takes keyboard focus unless the user opens the
-  text field or an approval is pending (then on-demand). The capsule maps again whenever a canvas
-  maps after it, so it stays above the overlay canvas, and every canvas keeps the capsule and an
-  8 px margin around it free of dim, shapes and pulses. The capsule adjusts its width and height
-  limits when the output resizes.
+  -1, exactly 12 px from the output edge, bottom option 24 px). A bar on that edge sits under
+  the capsule. Always dark, whatever the theme. Never takes keyboard focus unless the user opens
+  the text field or an approval is pending (then on-demand, or exclusive while a full-screen
+  view covers the windows, since a compositor may otherwise leave the keys with the view). The
+  capsule maps again whenever a canvas maps after it, so it stays above the overlay canvas, and
+  every canvas keeps the capsule and an 8 px margin around it free of dim, shapes and pulses.
+  The capsule adjusts its width and height limits when the output resizes.
 - **Yolo marker**. While Yolo is on, the capsule carries the quiet text "Yolo mode" in every
   state. Whenever the HUD would otherwise hide, a compact idle island remains for the marker.
   Screenshots still hide it.
@@ -21,6 +22,8 @@ system and goldens (MIT); part B owns this file and may refine it.
   annotations.
 - **Main window**. The main window is a normal toplevel with a 200 px sidebar and a content
   panel. See Main window below.
+- **Plugin views**. What a plugin shows, over the whole screen, in a window or in a corner panel.
+  See Views below.
 - **Pointer pass-through**. Before a tool click, move, drag or scroll is sent, the HUD capsule
   and main window ignore pointer input. The overlay canvas already does. The surfaces stay
   visible. Any already-mapped GTK popups are dismissed once at the start, and the action waits
@@ -179,6 +182,10 @@ Open it with `fazai ctl show window`.
   activation. Hiding effort moves focus to the agent choice. Focus on Save, Discard changes
   or Dismiss moves on when they become unavailable. When activating a paging button disables
   it, focus moves to the first model row.
+- **Custom HTML screens.** A switch under Screen, off by default, lets plugins and the agent show
+  pages of their own. When WebKitGTK 6 or its sandbox can't be used, the row says why; the check
+  runs off the main thread each time the page opens. Only Linux has the switch, and the other
+  systems keep the saved value. Turning it off closes open pages.
 - **Approvals.** The choices are "Important steps", "Every change", "Commands only" and "Yolo".
   Commands only still asks before shell commands. Yolo asks for nothing and warns that even
   shell commands run without asking. "Require takeover detection" means fazai acts only while
@@ -187,6 +194,14 @@ Open it with `fazai ctl show window`.
   approval. Esc dismisses an open entry. Without an open entry, it denies a live approval,
   cancels a busy turn, or closes the resting HUD. Key repeats do nothing. Closing the resting
   HUD leaves the Yolo idle marker while Yolo is on.
+- **Plugins.** Between Settings and Setup, and absent when fazai runs without plugins. One card
+  per plugin: name, switch, version and author ("Comes with fazai" for the built-in ones),
+  description, what it may do, and what one can say. Turning on a plugin that asks for anything
+  opens a question in its card with the full list, and only "Turn on" there does it. If the list
+  changed meanwhile, the card asks again. Turning off never asks. Remove asks once, and built-in
+  plugins have no Remove. A plugin that is on but failed shows its error. With none installed the
+  page shows `fazai plugin install file.zip`. Every call to the plugin host runs off the main
+  thread, and text from a plugin has its hidden characters made visible.
 - **Setup.** A card on top says whether anything needs fixing. Then seven checks in fixed order,
   each with a mark: a circled check, a circled exclamation, a triangle for an optional check that
   fails, or a small ring while unchecked. The first six match `fazai doctor`. They are the saved
@@ -201,6 +216,48 @@ Open it with `fazai ctl show window`.
   [the extension page](https://nathabonfim59.github.io/fazai/browser). The niri shortcuts have
   a Copy button and mirror `packaging/niri-binds.kdl`, which is where the bindings are defined.
   The start-at-login command is selectable text and is never run.
+
+## Views
+
+`internal/ui/stage` draws what plugins show. [The plugin API](plugins-api.md) says what authors
+can put in a view; this is how it looks and behaves.
+
+- **Places.** Full screen is a layer surface under the capsule, on the monitor where it opened.
+  A window opens at 1100 × 760 px or what the monitor has room for. The panel is 360 px wide, as
+  high as its content, in the bottom right corner, or the top right one when the HUD is at the
+  bottom. Full screen and panel are always dark, like the HUD. A window follows the theme.
+- **Frame.** Title and quiet subtitle at the top left, a cross at the top right, the hint at the
+  bottom right. Nothing lies in the capsule's place, and the capsule stays on top.
+- **Slides.** One item, as large as fits. The next two and the one before are read ahead, and so
+  are the images a plugin names in `preload`.
+- **Grid.** Cards of 280 px or more with a 16:10 picture. Headings and dividers take a row. The
+  item in focus has the blue ring and is scrolled into sight.
+- **Stack.** One centered column, 760 px wide, or up to 1280 px when it has rows.
+- **Rows.** Parts with a weight share the width that the others leave. When a part would get less
+  than 140 px the row folds: its parts go below each other. Lines of text stay under 760 px.
+- **Buttons.** The accent tone is the white primary button. A view starts with no button focused,
+  so Space and Enter go to the plugin. Tab moves to the buttons, and from then on Space and Enter
+  press the focused one.
+- **Updates.** Showing a view again changes only what differs. Pictures stay until their
+  successors are ready, so nothing flickers. Reduced motion turns off the scrolling animation.
+- **Keyboard.** Esc always closes, before the content sees it. Full screen takes the keyboard,
+  except while fazai thinks or acts, when keys belong to the windows underneath, and while the
+  HUD asks for something. A panel never takes it.
+- **Images.** PNG, JPEG and GIF always work; a GIF shows its first frame. WebP needs
+  webp-pixbuf-loader or glycin, and SVG needs librsvg or glycin. A file is known by its content,
+  not its name. Images are decoded on two workers at the size they are shown, up to 100
+  megapixels, and at most 160 MB of pixels are kept, except that the image on screen always is.
+  Small images grow four times at most. See-through ones lie on a gray checkerboard. A missing,
+  damaged or unsupported file is a plain sentence in the image's place.
+- **HTML pages.** With "Custom HTML screens" on, a view can be a page, drawn by WebKitGTK 6 below
+  the title bar. In a panel it is 270 px high. The library is opened the first time a page is
+  shown and is no dependency. A page has no network, no clipboard, no dialogs and no files but
+  its own folder. Its menus close and can't reopen while the HUD wants the keyboard. A page that
+  hangs, crashes or sends too much is covered or replaced by one plain sentence, and Esc closes
+  it as usual.
+
+Views take part in screenshot hiding and pointer pass-through like every surface.
+`fazai-stage.css` holds their rules, scoped under `.fazai-stage` with `.fz-dark` or `.fz-light`.
 
 ## System tray
 

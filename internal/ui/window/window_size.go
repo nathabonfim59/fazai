@@ -4,6 +4,7 @@ package window
 
 import (
 	"github.com/diamondburned/gotk4/pkg/gdk/v4"
+	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
@@ -13,6 +14,11 @@ const (
 	openW = 960
 	openH = 650
 )
+
+// releaseFrames is how many frames a window keeps its fixed size after a map: the frame
+// that commits the first buffer, then one more, so the compositor has made its floating
+// decision against min = max size before the constraint goes.
+const releaseFrames = 2
 
 // screenMargin is kept free around the window on each axis when the display is too small
 // for the open size, so the compositor can still center it with some desktop around it.
@@ -47,6 +53,42 @@ func capAxis(size int) int {
 		return size - screenMargin
 	}
 	return size
+}
+
+// Fit is fitSize for another window of fazai's that wants to open at w x h on d.
+func Fit(d *gdk.Display, w, h int) (int, int) {
+	return fitSize(monitorSize{w, h}, displayMonitors(d))
+}
+
+// Pin holds win at w x h for its next map: a fixed size (min = max) makes tiling compositors
+// (niri, sway) map the window floating, also when it maps again after a capture or a close,
+// which are new maps to the compositor. The constraint goes a couple of frames after the map,
+// so the user can resize the window again. root is the window's child. release drops the
+// constraint's frame callback, for a window that is pinned again or destroyed before it ran.
+func Pin(win *gtk.Window, root gtk.Widgetter, w, h int) (release func()) {
+	box := gtk.BaseWidget(root)
+	win.SetDefaultSize(w, h)
+	// The request pins the size even if GTK sizes a non-resizable window by its content.
+	box.SetSizeRequest(w, h)
+	win.SetResizable(false)
+	frames := 0
+	var tick uint
+	tick = win.AddTickCallback(func(gtk.Widgetter, gdk.FrameClocker) bool {
+		frames++
+		if frames < releaseFrames {
+			return true
+		}
+		tick = 0
+		box.SetSizeRequest(-1, -1)
+		win.SetResizable(true)
+		return false
+	})
+	return func() {
+		if tick != 0 {
+			win.RemoveTickCallback(tick)
+			tick = 0
+		}
+	}
 }
 
 // displayMonitors lists the logical size of every monitor of d.

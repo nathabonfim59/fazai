@@ -42,6 +42,30 @@ func (h *HUD) Track(placed func(Placement), mapped func()) {
 	h.onPlaced, h.onMapped = placed, mapped
 }
 
+// TrackKeyboard reports each time the HUD starts or stops wanting the keyboard, on the GTK main
+// thread, so a full-screen view under it can let go of the keys. changed must not be nil.
+func (h *HUD) TrackKeyboard(changed func(wants bool)) { h.onKeys = changed }
+
+// SetCovered says whether a full-screen view hides the windows under the HUD. Keys meant for the
+// HUD must not reach a window the user can't see then, which on-demand focus would allow.
+func (h *HUD) SetCovered(on bool) {
+	if h.covered != on {
+		h.covered = on
+		h.askKeyboard()
+	}
+}
+
+func (h *HUD) askKeyboard() {
+	mode := layershell.KeyboardNone
+	if h.keyboard == layout.KeyboardOnDemand {
+		mode = layershell.KeyboardOnDemand
+		if h.covered {
+			mode = layershell.KeyboardExclusive
+		}
+	}
+	layershell.SetKeyboard(h.w.win, mode)
+}
+
 // Raise maps the shown window again, on the monitor it is on, so it stacks above canvases
 // that mapped after it. It does nothing, and reports false, unless the window is mapped
 // now. A window hidden for a capture, one that has faded out and a closed HUD stay as they

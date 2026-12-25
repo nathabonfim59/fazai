@@ -2,8 +2,17 @@
 
 package main
 
-import "github.com/nathabonfim59/fazai/internal/ui"
+import (
+	"github.com/nathabonfim59/fazai/internal/core/fake"
+	"github.com/nathabonfim59/fazai/internal/ui"
+)
 
 // Part B (UI lead) owns this file: build the GTK UI here.
 
-func newUI(daemonOptions) uiPart { return ui.NewApp(ui.WithVersion(version)) }
+func newUI(o daemonOptions) uiPart {
+	opts := []ui.Option{ui.WithVersion(version)}
+	if o.Demo {
+		opts = append(opts, ui.WithPlugins(fake.NewPlugins()))
+	}
+	return ui.NewApp(opts...)
+}

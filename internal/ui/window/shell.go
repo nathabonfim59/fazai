@@ -24,6 +24,7 @@ type navItem struct {
 var navItems = [pageCount]navItem{
 	PageConversations: {copybook.WindowNavConversations, icon.Chat},
 	PageSettings:      {copybook.WindowNavSettings, icon.Sliders},
+	PagePlugins:       {copybook.WindowNavPlugins, icon.Plug},
 	PageSetup:         {copybook.WindowNavSetup, icon.Checklist},
 }
 
@@ -36,7 +37,7 @@ const navPressName = "fazai-nav-press"
 // scrolls, so each page scrolls on its own.
 type shell struct {
 	root   *gtk.Box
-	nav    [pageCount]*gtk.ToggleButton
+	nav    [pageCount]*gtk.ToggleButton // nil for a page the window doesn't have
 	stack  *gtk.Stack
 	about  *gtk.Label // the version, hidden when it isn't known
 	agent  *gtk.Label // the saved agent, hidden when it isn't known
@@ -46,15 +47,15 @@ type shell struct {
 }
 
 // newShell builds the tree. pressed runs when a page button is pressed or activated from
-// the keyboard; it must make that page current (see selectPage).
-func newShell(pressed func(PageID)) *shell {
+// the keyboard; it must make that page current (see selectPage). has reports the pages there are.
+func newShell(pressed func(PageID), has func(PageID) bool) *shell {
 	s := &shell{cur: -1}
 
 	content := gtk.NewBox(gtk.OrientationVertical, 0)
 	content.AddCSSClass(style.ClassSidebar)
 	content.SetSizeRequest(style.SidebarW, -1)
 	content.Append(brandRow())
-	content.Append(s.navList(pressed))
+	content.Append(s.navList(pressed, has))
 	content.Append(s.footer())
 	// A scrolled window that never scrolls and does not propagate its child's natural size
 	// asks for the child's minimum as its natural size too: the column is SidebarW wide
@@ -207,7 +208,7 @@ func brandMark() gtk.Widgetter {
 
 // navList builds the grouped page buttons. Grouped toggle buttons give assistive
 // technology a pressed state on the current page; selection lands on press.
-func (s *shell) navList(pressed func(PageID)) gtk.Widgetter {
+func (s *shell) navList(pressed func(PageID), has func(PageID) bool) gtk.Widgetter {
 	list := gtk.NewBox(gtk.OrientationVertical, style.Space2)
 	list.SetMarginStart(style.Space8)
 	list.SetMarginEnd(style.Space8)
@@ -215,6 +216,9 @@ func (s *shell) navList(pressed func(PageID)) gtk.Widgetter {
 
 	for i, item := range navItems {
 		id := PageID(i)
+		if !has(id) {
+			continue
+		}
 		b := gtk.NewToggleButton()
 		b.AddCSSClass(style.ClassNav)
 		b.SetChild(navContent(item))
@@ -273,6 +277,9 @@ func (s *shell) reassert(id PageID) {
 func (s *shell) selectPage(id PageID, root gtk.Widgetter) {
 	s.cur = id
 	for i, b := range s.nav {
+		if b == nil {
+			continue
+		}
 		if PageID(i) == id {
 			b.AddCSSClass(style.ClassSelected)
 		} else {

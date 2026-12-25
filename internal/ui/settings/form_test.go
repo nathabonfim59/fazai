@@ -576,3 +576,35 @@ func TestEffortSupported(t *testing.T) {
 		}
 	}
 }
+
+func TestAllowHTMLIsKept(t *testing.T) {
+	set := core.DefaultSettings()
+	if set.AllowHTML {
+		t.Fatal("custom HTML screens are on by default")
+	}
+	f := newForm(set)
+	f.AllowHTML = true
+	if !f.Dirty() {
+		t.Error("the change isn't one to save")
+	}
+	// Another part of fazai saves something else meanwhile.
+	other := set
+	other.Theme = core.ThemeLight
+	f.rebase(other)
+	if !f.AllowHTML || f.Theme != core.ThemeLight {
+		t.Errorf("after the other change: html %v theme %q", f.AllowHTML, f.Theme)
+	}
+	got, err := f.settings()
+	if err != nil || !got.AllowHTML {
+		t.Errorf("saved %v, %v", got.AllowHTML, err)
+	}
+	// A page that doesn't show the switch, as on Windows, passes the field on untouched.
+	set.AllowHTML = true
+	if got, err := newForm(set).settings(); err != nil || !got.AllowHTML {
+		t.Errorf("an untouched form lost it: %v", err)
+	}
+	f.Reset()
+	if f.AllowHTML {
+		t.Error("discard kept the switch")
+	}
+}

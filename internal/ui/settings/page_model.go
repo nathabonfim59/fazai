@@ -313,5 +313,8 @@ func (f *Form) rebase(fresh core.Settings) {
 	if f.Theme == old.Theme {
 		f.Theme = fresh.Theme
 	}
+	if f.AllowHTML == old.AllowHTML {
+		f.AllowHTML = fresh.AllowHTML
+	}
 	f.base = fresh
 }
