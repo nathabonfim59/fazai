@@ -69,7 +69,7 @@ type winStory struct {
 type charRange struct{ from, to int32 }
 
 func newWinStory(parent, id uintptr, on *skin) (*winStory, error) {
-	if err := outsideControls(msftedit.Load); err != nil {
+	if err := msftedit.Load(); err != nil {
 		return nil, fmt.Errorf("winhud: load the text control: %w", err)
 	}
 	hwnd, err := createControl(wsExClientEdge, richEditClass, "",
