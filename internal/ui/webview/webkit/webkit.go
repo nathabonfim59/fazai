@@ -72,11 +72,16 @@ type View struct {
 	run  int // counts web views: what an ended one still says is dropped
 	web  Web // nil before Load made one, and after it ended
 
-	at     Rect
+	at      Rect
+	wanted  bool // Show's
+	held    bool // HoldMenus'
+	visible bool // the window is on screen
+	through bool // clicks go through the window
+	focus   bool
+
 	shown  bool
 	since  time.Time // when it was last shown
-	focus  bool
-	held   bool
+	shut   bool      // no menus
 	blind  int
 	closed bool
 	stop   chan struct{}
@@ -86,7 +91,8 @@ type View struct {
 
 type engine struct{ v *View }
 
-// New prepares a page and starts loading it. It is hidden until Show.
+// New prepares a page and starts loading it. It is hidden until Show and
+// Window have it on screen.
 func New(o page.Options, newWeb Maker) *View {
 	v := start(o, newWeb, time.Now)
 	go v.ticks()
@@ -94,7 +100,7 @@ func New(o page.Options, newWeb Maker) *View {
 }
 
 func start(o page.Options, newWeb Maker, now func() time.Time) *View {
-	v := &View{make: newWeb, now: now, stop: make(chan struct{}), reads: make(chan struct{}, maxReads), live: map[uint64]chan struct{}{}}
+	v := &View{make: newWeb, now: now, stop: make(chan struct{}), reads: make(chan struct{}, maxReads), live: map[uint64]chan struct{}{}, shut: true}
 	v.Core = page.NewCore(o, engine{v}, true)
 	v.Start()
 	return v
@@ -152,6 +158,10 @@ func (v *View) log(what string, err error) {
 
 func (e engine) Load() {
 	v := e.v
+	if why := page.Refused(); why != "" { // by the check of another page, meanwhile
+		v.later(func() { v.fail(why) })
+		return
+	}
 	if v.web == nil {
 		// Its memory, its storage and its fate are shared with no other page.
 		s := Settings{Scheme: page.Scheme, Policy: page.CSP, Script: page.NativeScript(v.Options()), Off: off, Must: must}
@@ -165,7 +175,7 @@ func (e engine) Load() {
 		}
 		v.web, v.blind = web, 0
 		v.log("place a page", web.Place(v.at))
-		web.HoldMenus(v.held)
+		web.HoldMenus(v.shut)
 		web.Show(v.shown)
 		if v.focus {
 			web.Focus()
@@ -296,16 +306,39 @@ func (v *View) Place(at Rect) {
 	}
 }
 
-// Show follows the window on and off the screen.
+// Show puts the page in its place or takes it away.
 func (v *View) Show(on bool) {
-	if on == v.shown {
-		return
+	v.wanted = on
+	v.sync()
+}
+
+// HoldMenus closes what the page has open outside its own place, and keeps it closed while on.
+func (v *View) HoldMenus(on bool) {
+	v.held = on
+	v.sync()
+}
+
+// Window follows the page's window on and off the screen, and to letting clicks through. What a
+// page has open is a window of its own, which neither would reach.
+func (v *View) Window(visible, through bool) {
+	v.visible, v.through = visible, through
+	v.sync()
+}
+
+func (v *View) sync() {
+	shown, shut := v.wanted && v.visible, v.held || v.through || !v.visible
+	if shut != v.shut {
+		if v.shut = shut; v.web != nil {
+			v.web.HoldMenus(shut)
+		}
 	}
-	if v.shown = on; on {
-		v.since = v.now()
-	}
-	if v.web != nil {
-		v.web.Show(on)
+	if shown != v.shown {
+		if v.shown = shown; shown {
+			v.since = v.now()
+		}
+		if v.web != nil {
+			v.web.Show(shown)
+		}
 	}
 }
 
@@ -323,13 +356,6 @@ func (v *View) Focus() {
 func (v *View) Blur() {
 	if v.focus = false; v.web != nil {
 		v.web.Blur()
-	}
-}
-
-// HoldMenus closes what the page has open outside its own place, and keeps it closed while on.
-func (v *View) HoldMenus(on bool) {
-	if v.held = on; v.web != nil {
-		v.web.HoldMenus(on)
 	}
 }
 

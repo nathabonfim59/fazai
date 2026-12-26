@@ -255,8 +255,8 @@ func TestAnotherPageAfterACrash(t *testing.T) {
 	r.arrive()
 	r.Place(Rect{0, 40, 300, 200})
 	r.Show(true)
+	r.Window(true, true)
 	r.Focus()
-	r.HoldMenus(true)
 	old := r.last()
 	old.ev.Gone()
 	if !old.closed || r.State() != page.Failed {
@@ -341,6 +341,7 @@ func TestHangs(t *testing.T) {
 		t.Error("a hidden page is asked")
 	}
 	r.Show(true)
+	r.Window(true, false)
 	step(time.Second)
 	if w.pings != 0 {
 		t.Error("asked before macOS can have woken it")
@@ -452,5 +453,30 @@ func TestNoKeysInAPanel(t *testing.T) {
 	r.Focus()
 	if slices.Contains(r.last().calls, "focus") {
 		t.Error("a panel's page has the keyboard")
+	}
+}
+
+// Neither a menu nor the page itself is left on screen without its window.
+func TestTheWindowAndThePage(t *testing.T) {
+	r := newRig(t, nil)
+	w := r.last()
+	for _, c := range []struct {
+		do   func()
+		want []string
+	}{
+		{func() { r.Show(true) }, nil},
+		{func() { r.Window(true, false) }, []string{"hold false", "show true"}},
+		{func() { r.Window(true, true) }, []string{"hold true"}},
+		{func() { r.HoldMenus(true) }, nil},
+		{func() { r.Window(true, false) }, nil},
+		{func() { r.HoldMenus(false) }, []string{"hold false"}},
+		{func() { r.Show(false) }, []string{"show false"}},
+		{func() { r.Show(true) }, []string{"show true"}},
+		{func() { r.Window(false, false) }, []string{"hold true", "show false"}},
+	} {
+		w.calls = nil
+		if c.do(); !slices.Equal(w.calls, c.want) {
+			t.Errorf("told %q, want %q", w.calls, c.want)
+		}
 	}
 }
