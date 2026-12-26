@@ -288,6 +288,17 @@ a.focus();a.select();fazai.send("ready")</script>`, "")
 	if got := get(); got != "mine" {
 		l.t.Errorf("a page wrote %q while the user pasted", got)
 	}
+
+	// fazai's own Copy button works while a page is open. The paste above ended the moment in which
+	// a page's copy is let through, so this passes only because fazai is the one that asks.
+	onMain(func() {
+		if !l.web.copyText("copied by fazai") {
+			l.t.Error("the clipboard didn't take fazai's text")
+		}
+	})
+	if got := get(); got != "copied by fazai" {
+		l.t.Errorf("after fazai's own copy with a page open the clipboard has %q", got)
+	}
 }
 
 // mute checks that WebKit hears nothing of the pointer while fazai uses it.

@@ -135,3 +135,70 @@ func TestHighContrastBeatsThePagesTheme(t *testing.T) {
 		}
 	}
 }
+
+func TestMoreContrastKeepsTheTheme(t *testing.T) {
+	for _, light := range []bool{false, true} { // the system's look
+		for theme, want := range map[core.Theme]bool{core.ThemeLight: true, core.ThemeDark: false, core.ThemeSystem: light} {
+			n := &nativeView{st: &nativeStage{theme: theme, look: viewLook{light: light, stronger: true}}, view: core.View{Mode: core.ViewWindow}}
+			if got := n.lightNow(); got != want {
+				t.Errorf("theme %q on a system with light %t: light %t", theme, light, got)
+			}
+		}
+	}
+}
+
+func TestStrongerViewColors(t *testing.T) {
+	for _, light := range []bool{false, true} {
+		plain := colorsFor(light)
+		c := plain.stronger(light)
+		grounds := []style.RGB{c.base, c.card, c.hover}
+		check := func(what string, ink, was style.RGB, on []style.RGB, least float64) {
+			for _, g := range on {
+				got := roleRatio(ink, g)
+				if got < least {
+					t.Errorf("light %t: %s %s on %s is %.2f:1, want %.1f", light, what, ink.Hex(), g.Hex(), got, least)
+				}
+				if before := roleRatio(was, g); got <= before {
+					t.Errorf("light %t: %s on %s went from %.2f:1 to %.2f:1", light, what, g.Hex(), before, got)
+				}
+			}
+		}
+		check("text", c.text, plain.text, grounds, 4.5)
+		check("muted", c.muted, plain.muted, grounds, 4.5)
+		check("accent words", c.accentText, plain.accentText, grounds, 4.5)
+		check("ok", c.ok, plain.ok, grounds, 4.5)
+		check("warn", c.warn, plain.warn, grounds, 4.5)
+		check("outline", c.hairline, plain.hairline, grounds, 3)
+		check("a control's edge", c.edge, plain.edge, grounds, 3)
+		check("what is chosen", c.accent, plain.accent, grounds, 3)
+		check("a meter's bar on its track", c.accent, plain.accent, []style.RGB{c.hairline}, 3)
+		for _, g := range []style.RGB{c.primary, c.primaryHover} {
+			if got := roleRatio(c.primaryInk, g); got < 4.5 {
+				t.Errorf("light %t: a main button's words on %s are %.2f:1", light, g.Hex(), got)
+			}
+		}
+	}
+}
+
+func TestLinksCanBeReadInHighContrast(t *testing.T) {
+	grey := func(v uint8) style.RGB { return style.RGB{R: v, G: v, B: v} }
+	yellow := style.RGB{R: 0xff, G: 0xff}
+	for name, c := range map[string]struct {
+		link, face, text style.RGB
+		own              bool // keeps its colour
+	}{
+		"yellow on black":           {yellow, grey(0), grey(255), true},
+		"pale on a light button":    {grey(0xe0), grey(0xf5), grey(0), false},
+		"yellow on a white button":  {yellow, grey(255), grey(0), false},
+		"dark blue on a black face": {style.RGB{B: 0x9f}, grey(0), grey(255), false},
+	} {
+		r := roles{window: c.face, down: c.face, link: c.link, text: c.text}.readableLinks()
+		if r.underline == c.own || c.own != (r.link == c.link) || !c.own && r.link != c.text {
+			t.Errorf("%s: link %v, underlined %t", name, r.link, r.underline)
+		}
+		nrgba := func(c style.RGB) color.NRGBA { return color.NRGBA{R: c.R, G: c.G, B: c.B, A: 0xff} }
+		if got := uitest.ContrastRatio(nrgba(r.link), nrgba(c.face)); got < 4.5 {
+			t.Errorf("%s: %.2f:1", name, got)
+		}
+	}
+}

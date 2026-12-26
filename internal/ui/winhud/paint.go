@@ -36,6 +36,7 @@ type painter struct {
 	sc    scale
 	comp  *Composer
 	frame *Frame
+	hints answerHints // for the next prepare
 
 	texts  []mask   // one per Frame.Texts entry, empty for an empty line
 	labels []mask   // one per Frame.Buttons entry, shared by its rest and hover looks
@@ -82,6 +83,7 @@ func newPainter(t textRaster) (*painter, error) {
 // nil until a later prepare succeeds, so the caller hides the capsule rather than keep showing
 // an older frame (a stale question, or one missing its Yolo marker).
 func (p *painter) prepare(v hudmodel.View, b Bounds) (changed bool, err error) {
+	p.comp.hint(p.hints)
 	f, _ := p.comp.Update(v, b)
 	if err := p.text.takeErr(); err != nil {
 		p.fail()

@@ -5,6 +5,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
+	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
 func TestMacWindowsFollowTheTheme(t *testing.T) {
@@ -45,4 +46,35 @@ func TestMacSettingsSaveTheTheme(t *testing.T) {
 	}
 	r.ctl.events <- core.Event{Kind: core.EvSettings} // as every save is announced
 	r.until("the dark window", func() bool { return f.theme == cocoa.ThemeDark })
+}
+
+// More contrast keeps the chosen theme, as in fazai's other windows, and only strengthens it.
+func TestMacViewFollowsTheContrast(t *testing.T) {
+	r := newMacRig(t)
+	r.main(func() { r.m.light = true })
+	r.ctl.set(func(s *core.Status) { s.Settings.Theme = core.ThemeDark })
+	r.ctl.events <- core.Event{Kind: core.EvSettings}
+	v := r.showView(core.ViewWindow)
+	has := func(c style.RGB) bool {
+		for i := 0; i < len(v.pix); i += 4 {
+			if v.pix[i] == c.B && v.pix[i+1] == c.G && v.pix[i+2] == c.R {
+				return true
+			}
+		}
+		return false
+	}
+	plain, strong := colorsFor(false).hairline, colorsFor(false).stronger(false).hairline
+	r.until("the dark theme", func() bool { return !v.light && has(plain) && !has(strong) })
+	for _, on := range []bool{true, false} {
+		r.main(func() {
+			r.m.contrast = on
+			v.ev.Tell(cocoa.ViewEvent{Kind: cocoa.ViewLooks})
+		})
+		r.until("the outlines with the setting changed", func() bool { return has(strong) == on && has(plain) != on })
+		r.main(func() {
+			if v.light {
+				t.Errorf("with more contrast %t the dark theme is gone", on)
+			}
+		})
+	}
 }

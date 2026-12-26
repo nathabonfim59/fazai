@@ -145,11 +145,11 @@ func (v *View) state() viewState {
 	return viewState{s.visible != 0, s.can_key != 0, s.main != 0, s.ignores != 0, s.everywhere != 0, int(s.level)}
 }
 
-// Looks is the system's appearance and whether it asks for less motion.
-func Looks() (dark, reduced bool) {
-	var d, r C.int
-	C.fz_ui_looks(&d, &r)
-	return d != 0, r != 0
+// Looks is the system's appearance, and whether it asks for less motion and for more contrast.
+func Looks() (dark, reduced, contrast bool) {
+	var d, r, c C.int
+	C.fz_ui_looks(&d, &r, &c)
+	return d != 0, r != 0, c != 0
 }
 
 // MainScreen is the index in Screens of the display with the keyboard focus, -1 when there is

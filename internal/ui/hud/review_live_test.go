@@ -125,7 +125,7 @@ func panelScenes() []reviewScene {
 		{name: "hud-folder-approval",
 			view:  folder,
 			check: checkProse, breaks: func(s *layout.Scene) { s.Approval.Prose = false },
-			wants: []string{"is cut off"}},
+			wants: []string{"is marked like a command"}},
 	}
 }
 
@@ -133,8 +133,8 @@ func panelScenes() []reviewScene {
 func checkProse(l *liveHUD, _ reviewShot, v hudmodel.View) []string {
 	var out []string
 	w := l.h.w
-	if across := w.detailScroll.HAdjustment(); across.Upper() > across.PageSize() {
-		out = append(out, "the explanation is cut off at the side")
+	if w.wrapMarks.Visible() {
+		out = append(out, "the explanation is marked like a command")
 	}
 	if down := w.detailScroll.VAdjustment(); down.Upper() > down.PageSize() {
 		out = append(out, "the explanation is cut off below")

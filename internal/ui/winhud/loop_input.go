@@ -191,13 +191,9 @@ func (l *hudLoop) runClick() {
 	}
 	switch c.t.Action {
 	case ActionAllow, ActionDeny:
-		if !l.frame.Answerable(c.t.ApprovalID) || st.State != core.StateWaiting || !answerable(st.Pending, c.t.ApprovalID, l.now()) {
+		if !l.answer(c.t, st) {
 			return
 		}
-		if c.t.Action == ActionAllow && !samePayload(l.frame.Scene.Approval, l.model.View(), st.Pending) {
-			return
-		}
-		l.model.Answer(c.t.ApprovalID, c.t.Action == ActionAllow)
 	case ActionStop:
 		if !st.State.Busy() {
 			return
@@ -212,4 +208,16 @@ func (l *hudLoop) runClick() {
 		return
 	}
 	l.dirty = true
+}
+
+// answer gives t's answer to the question on screen, if the controller waits on that very one.
+func (l *hudLoop) answer(t Target, st core.Status) bool {
+	if !l.frame.Answerable(t.ApprovalID) || st.State != core.StateWaiting || !answerable(st.Pending, t.ApprovalID, l.now()) {
+		return false
+	}
+	if t.Action == ActionAllow && !samePayload(l.frame.Scene.Approval, l.model.View(), st.Pending) {
+		return false
+	}
+	l.model.Answer(t.ApprovalID, t.Action == ActionAllow)
+	return true
 }

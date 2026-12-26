@@ -43,7 +43,18 @@ Being logged in to an agent is separate from being signed in to Windows, and faz
 
 Started from Explorer, a browser or a shortcut, fazai closes the console window Windows opens for it and writes its messages to a [log file](#settings-and-data). The window may flash while fazai starts. If the log can't be created, the window stays open, and closing it ends fazai. Started from a terminal, or with `--headless`, fazai keeps using that terminal. To stop fazai, choose **Quit** in the tray menu.
 
-Ctrl+Alt+Shift+Space opens the [prompt](#the-prompt) to type a request. fazai has no global shortcut for talking. Use a tool of your choice to bind a key to one of these commands.
+Two shortcuts work in any app. Change or remove them under **Shortcuts** in the [settings window](#the-settings-window).
+
+| shortcut | what it does |
+|---|---|
+| Ctrl+Alt+Shift+V | Starts listening. Press it again to send, or hold it while you talk and let go to send. |
+| Ctrl+Alt+Shift+Space | Opens the [prompt](#the-prompt) to type a request, and closes it again. |
+
+If another app already uses one, the capsule says so when fazai starts. Holding to talk can't work over a window of a program run as administrator: there, press the shortcut twice.
+
+fazai doesn't start when you sign in unless you turn on **Start fazai when I log in**, at the end of the settings window. It adds one entry to your account's Startup apps, and turning it off removes only that. The switch follows a change made in Task Manager.
+
+These commands do the same and more.
 
 | command | what it does |
 |---|---|
@@ -52,6 +63,7 @@ Ctrl+Alt+Shift+Space opens the [prompt](#the-prompt) to type a request. fazai ha
 | `fazai ctl ask <text>` | Sends a typed request. |
 | `fazai ctl cancel`, `resume`, `new` | Ends the turn, continues after a pause, or starts a new conversation. |
 | `fazai ctl show` | Opens the [settings window](#the-settings-window). |
+| `fazai ctl show conversations` | Opens the [conversations window](#the-conversations-window). |
 | `fazai ctl show hud` | Opens the [prompt](#the-prompt). |
 | `fazai ctl status` | Prints the state, any pending approval and the setup checks as JSON. |
 | `fazai ctl approve`, `deny` | Answers the pending approval. Read `pending` in `fazai ctl status` first, since these commands don't show the question. |
@@ -90,7 +102,9 @@ An approval shows the exact text of the step. A long one wraps, and the capsule 
 - Ctrl+Alt+Page Up and Ctrl+Alt+Page Down do the same while a paged approval is on screen, unless another program already uses those keys.
 - The mouse wheel also works over one of the capsule's buttons, if Windows sends it there.
 
-These keys only turn pages. **Allow** in the capsule always takes a click. The capsule never has the keyboard, so that an Enter you meant for another app, just as a question appears, can't approve a step. Taking the keyboard would also take it from the app fazai is working in. Esc still cancels the turn, and with it the question, through takeover detection.
+To answer from the keyboard, press **Ctrl+Alt+Enter** to allow or **Ctrl+Alt+Backspace** to deny. The buttons show both. They work only while the button is on screen, so a long question has to be read to its last page before it can be allowed, and not in its first half second. A press counts only if you made it on a real keyboard: one sent by another program, the on-screen keyboard included, does nothing. Without takeover detection, or when another app has the shortcut, the button shows no shortcut and takes a click.
+
+A plain Enter never approves a step. The capsule never has the keyboard, so an Enter you meant for another app, just as a question appears, stays there. Taking the keyboard would also take it from the app fazai is working in. Esc still cancels the turn, and with it the question, through takeover detection.
 
 If the text contains unsafe or invisible characters that could disguise it, fazai offers only **Deny**, and you can ask for a simpler step. This check doesn't cover the font, which may lack a glyph for some characters. Deny a step if any part of its text looks wrong or shows as an empty box.
 
@@ -98,7 +112,7 @@ An unanswered approval is denied after two minutes. A click counts only for the 
 
 ## The prompt
 
-Press **Ctrl+Alt+Shift+Space** in any app to open the prompt, a text field near the top of the screen. **Type a request** in the tray menu and `fazai ctl show hud` open it too. The shortcut can't be changed yet. If another app already uses it, the capsule says so when fazai starts, and so does [Setup](#the-setup-window). Close that app and press **Check again** there.
+Press **Ctrl+Alt+Shift+Space** in any app to open the prompt, a text field near the top of the screen. **Type a request** in the tray menu and `fazai ctl show hud` open it too. If another app already uses the shortcut, close that app and press **Check again** in [Setup](#the-setup-window), or choose other keys in the [settings window](#the-settings-window).
 
 - Enter sends the request, and Shift+Enter starts a new line.
 - Esc closes the prompt, as does the shortcut pressed again or a click in another app. Your text is there when you open it again, until fazai quits.
@@ -118,6 +132,7 @@ The notification area icon opens a menu with these entries.
 | **Type a request** | Opens the [prompt](#the-prompt). |
 | **New conversation** | Starts fresh. |
 | **Open fazai** | Opens the [settings window](#the-settings-window). |
+| **Conversations…** | Opens the [conversations window](#the-conversations-window). |
 | **Plugins…** | Opens the [plugins window](#the-plugins-window). |
 | **Yolo mode** | Turns approvals off or back on. A check mark shows that it is on. |
 | **Pause** or **Resume** | Pauses a running turn or continues it. |
@@ -148,15 +163,29 @@ The tray entry and `fazai ctl yolo on|off|toggle` change the same setting. Turni
 
 Use Tab, the arrow keys and the Alt shortcuts to move around. The list of models scrolls, and **Search models** filters it by name or ID.
 
-**Theme** sets how the settings window, the plugins window and the windows of plugins look: like Windows, always light or always dark. On **System** they change as soon as you change the app mode in Windows. In high contrast the settings and plugins windows always use your own colours, and a plugin's window is light or dark to match them. The file chooser and the tray menu belong to Windows: it has no documented way for an app to choose their look, so they don't follow this setting. On Windows 10 before version 2004 the title bars stay light.
+**Theme** sets how the settings, conversations, Setup and plugins windows and the windows of plugins look: like Windows, always light or always dark. On **System** they change as soon as you change the app mode in Windows. The [prompt](#the-prompt) is always dark, like the capsule. In high contrast fazai's own windows always use your own colours, and a plugin's window is light or dark to match them. The file chooser and the tray menu belong to Windows: it has no documented way for an app to choose their look, so they don't follow this setting. On Windows 10 before version 2004 the title bars stay light.
 
 Under **Voice** you choose what reads aloud, and what you see depends on it. The system voice lists the English and Portuguese voices fazai knows to work offline, each language with a button to test its voice, and counts the ones it leaves out. For the local model the window shows its size and source, then **Download**, its progress and **Cancel the download**. The model runs in the program `fazai-voice`, which has to stay in the same folder as `fazai.exe`. Without it the window says so and offers no download. Only your own click or key starts a download. Testing, downloading and removing happen at once; the choices wait for **Save**. Closing the window silences a test, and a download goes on.
 
+Under **Shortcuts**, press **Change…** and then the keys you want. It needs at least two of Ctrl, Alt, Shift and Win, or one with a function key, and says so when another app or fazai itself has the keys. Esc keeps the shortcut you have. **Remove** leaves you without one, and **Save** applies the change.
+
 The agent can't use this window. It is left out of screenshots and of the window list, so the window and element tools can't reach it. While fazai clicks or types, the window is hidden, and it ignores input until that ends. When it comes back it doesn't take the keyboard focus, so it may be behind the window the agent was working in. It has no right-click menus.
+
+## The conversations window
+
+**Conversations…** in the tray menu and at the top of the settings window opens it, and so does `fazai ctl show conversations`. It is the Conversations page of the Linux window: past conversations at the left, and the messages and steps of the selected one beside them. In a narrow window you see one at a time, and **Back** or Esc returns to the list.
+
+Reading an old conversation doesn't continue it. Your next request always goes to the current one, and **New conversation** starts another. **Delete**, or the Delete key on a row, asks first and can't be undone.
+
+A step with a long command or text shows its start. Click **Show more** to open it, or turn on **Show every step in full**. You can select and copy text. New messages come in while you read, without moving the text or your selection.
+
+Tab moves between the parts, and the arrow keys through the list. In the text, Enter on a step opens or closes it, and screen readers say so.
+
+The agent can't use this window, for the same reasons as the settings window.
 
 ## The Setup window
 
-**Setup…** at the top of the settings window opens it. It lists what fazai needs and whether it works: your agent and its login, Hex, takeover detection, input, screen capture, UI Automation, the browser extension and speaking aloud. A check that fails says what to do. **Check again** repeats the checks and tries the prompt's shortcut again. The window also shows the shortcuts and how to start fazai when you sign in.
+**Setup…** at the top of the settings window opens it. It lists what fazai needs and whether it works: your agent and its login, Hex, takeover detection, input, screen capture, UI Automation, the browser extension and speaking aloud. A check that fails says what to do. **Check again** repeats the checks and tries again a shortcut that another app had. The window also shows the shortcuts.
 
 The agent can't use this window either.
 
@@ -172,11 +201,11 @@ The agent can't use this window, for the same reasons as the settings window. fa
 
 [Plugins](./plugins.md) show their screens here as on Linux: full screen on the monitor you are working on, in a window, or as a panel in the corner across from the capsule. The keys and the mouse do the same. The capsule and its questions always stay above them.
 
-A full screen takes the keyboard when it opens, and gives it back while fazai works or asks you something. If Windows doesn't let it have the keyboard, click it once. Plugin screens are left out of screenshots like the capsule, and fazai's own clicks pass through them.
+A full screen takes the keyboard when it opens, and gives it back while fazai works or asks you something. If Windows doesn't let it have the keyboard, Esc still closes it, and a click gives it the other keys. Plugin screens are left out of screenshots like the capsule, and fazai's own clicks pass through them.
 
 An animated WebP shows its first frame.
 
-[HTML screens](./plugins.md#html-screens) use the Microsoft Edge WebView2 Runtime, version 125 or later. Windows 11 comes with it, and most Windows 10 computers have it. If it is missing or too old, the settings window says so, and Microsoft offers it for free. The screens are as closed off as on Linux: each one runs in a private browser of its own that can't reach the network, and what it leaves is deleted when it closes. Each time, fazai first checks that a page can't get out. If one could, it shows no HTML screens and says why. They also stay off when a policy or an environment variable changes how WebView2 runs, because that could open them up.
+[HTML screens](./plugins.md#html-screens) use the Microsoft Edge WebView2 Runtime, version 125 or later. Windows 11 comes with it, and most Windows 10 computers have it. If it is missing or too old, the settings window says so, and Microsoft offers it for free. The screens are as closed off as on Linux: each one runs in a private browser of its own that can't reach the network, and what it leaves is deleted when it closes. A page can't write to the clipboard; your own copy and paste keys work in it. Each time, fazai first checks that a page can't get out. If one could, it shows no HTML screens and says why. They also stay off when a policy or an environment variable changes how WebView2 runs, because that could open them up.
 
 So far HTML screens have only been tried under Wine, not on a real Windows.
 
@@ -189,12 +218,12 @@ The GTK window is part of the Linux build only. Windows has a native [settings w
 | Text field in the capsule | The [prompt](#the-prompt) |
 | Settings page in the main window | The settings window. The model list scrolls instead of using pages |
 | Plugins page in the main window | The [plugins window](#the-plugins-window) |
-| Conversations page | History files on disk |
+| Conversations page | The [conversations window](#the-conversations-window) |
 | Setup page | The [Setup window](#the-setup-window) |
 | **Open fazai** in the tray | Opens the settings window |
 | Enter and Esc in the capsule | The capsule's [buttons](#approvals), and Esc through takeover detection |
 
-`fazai ctl show` and `fazai ctl show window` (or `settings`) open the settings window. `fazai ctl show hud` opens the prompt.
+`fazai ctl show` and `fazai ctl show window` (or `settings`) open the settings window. `fazai ctl show conversations` opens the conversations window and `fazai ctl show hud` the prompt.
 
 ### What replaces what
 
@@ -202,7 +231,7 @@ The GTK window is part of the Linux build only. Windows has a native [settings w
 |---|---|---|
 | Screen capture | wlr-screencopy | DXGI Desktop Duplication, with GDI as the fallback |
 | Pointer and keys | Wayland virtual input | `SendInput` |
-| Window list and focus | niri IPC | Win32 window calls |
+| Window list and focus | niri or sway IPC | Win32 window calls |
 | Elements by name | AT-SPI | UI Automation |
 | Takeover detection | evdev | Low-level keyboard and mouse hooks |
 | Shell for `run_command` | `/bin/sh` | The system's `cmd.exe` |
@@ -217,11 +246,11 @@ The GTK window is part of the Linux build only. Windows has a native [settings w
 | Settings | `%APPDATA%\fazai\settings.json` |
 | Conversation history | `%LOCALAPPDATA%\fazai\history\` |
 | Daemon socket | `%LOCALAPPDATA%\fazai\run\fazai.sock` |
-| Messages, when fazai has no terminal | `%LOCALAPPDATA%\fazai\logs\fazai.log`, and `fazai.old.log` from the run before |
+| Messages, when fazai has no terminal | `%LOCALAPPDATA%\fazai\logs\fazai.log`, and `fazai.old.log` before it. Only your account can read them, and each stops at 5 MiB. What you type and ask is not in them. |
 | Hex's connection file, which fazai only reads | `%APPDATA%\hex\local-api.json` |
 | Temporary agent folders | `%LOCALAPPDATA%\fazai\private\` |
 
-Change settings in the [settings window](#the-settings-window). To edit the file by hand, quit fazai before you edit `settings.json`. Create the file if it isn't there yet, and save it as UTF-8 without a byte order mark. Fields you leave out keep their defaults. [Settings](./settings.md#where-things-are-kept) describes the fields, which are `agent`, `model`, `effort`, `approvals`, `need_takeover`, `continue_within`, `language`, `show_overlay` and `hud_edge`.
+Change settings in the [settings window](#the-settings-window). To edit the file by hand, quit fazai before you edit `settings.json`. Create the file if it isn't there yet, and save it as UTF-8 without a byte order mark. Fields you leave out keep their defaults. [Settings](./settings.md#where-things-are-kept) describes the fields, which are `agent`, `model`, `effort`, `approvals`, `need_takeover`, `continue_within`, `language`, `show_overlay`, `hud_edge`, `talk_shortcut` and `type_shortcut`.
 
 ```json
 {
@@ -235,7 +264,7 @@ An absolute `XDG_CONFIG_HOME` or `XDG_STATE_HOME` moves the settings or the hist
 
 These folders are readable by your account only, apart from Windows itself and administrators. fazai refuses a settings or history path that is a link or that other accounts can open. The socket accepts only programs running as your user.
 
-History holds text and step summaries. Screenshots and audio are never written to disk. To delete a conversation, quit fazai and remove its file from the history folder.
+History holds text and step summaries. Screenshots and audio are never written to disk. You can delete a conversation in the [conversations window](#the-conversations-window).
 
 ### Timing trace
 
@@ -280,7 +309,7 @@ The command writes one manifest, `%LOCALAPPDATA%\fazai\browser\com.fazai.browser
 % ! " ^ & | < >
 ```
 
-Then load the `extension` folder of a source checkout as an unpacked extension, as described in [Load the extension](./browser.md#_2-load-the-extension). In Edge the page is `edge://extensions`. `fazai doctor` shows whether the extension is connected while fazai is running.
+Then load the `extension` folder beside `fazai.exe` as an unpacked extension; the command prints where it is. `build.ps1` puts it there too. The steps are described in [Load the extension](./browser.md#_2-load-the-extension). In Edge the page is `edge://extensions`. `fazai doctor` shows whether the extension is connected while fazai is running.
 
 To unregister, delete the `com.fazai.browser` keys above and the manifest.
 
@@ -318,6 +347,7 @@ Windows code lives beside the Linux code. [Keeping Linux and Windows in step](./
 | Takeover hooks | `internal/takeover/hook_windows.go` |
 | Capsule, overlay and tray | `internal/ui/winhud` |
 | Settings window | `internal/ui/winhud/settingswin_*.go` and `settings_voice.go`, with the rules shared with Linux in `internal/ui/settings` |
+| Conversations window | `internal/ui/winhud/convs_*.go`, with the page itself in `internal/ui/conversations/pane.go` and `transcript.go` |
 | Prompt | `internal/ui/winhud/prompt_*.go`, with the rules shared with macOS in `prompt_rules.go` |
 | Setup window | `internal/ui/winhud/setup_windows.go`, with the page itself in `internal/ui/setup/pane.go` |
 | Plugins window | `internal/ui/winhud/plugins_*.go`, with the page itself in `internal/ui/plugins/pane.go` |

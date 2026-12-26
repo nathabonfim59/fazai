@@ -35,7 +35,7 @@ func inkOf(c Control) (ink Ink, own bool) {
 		return inkWarn, true
 	case c.Tone == ToneBad:
 		return inkBad, true
-	case c.Muted:
+	case c.Muted, c.Kind == ControlItems: // of its second lines
 		return inkMuted, true
 	}
 	return Ink{}, false

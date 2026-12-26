@@ -123,6 +123,12 @@ in place (timers, counts).
 - **Approval.** The question, then the exact text in a box, then why fazai asks, then Deny and
   Allow sharing the width equally. The model ignores an allow for the first 500 ms, and Allow is
   dimmed that long. The dimming is only a look. A denial always counts.
+  A question can be allowed only after all of it was on screen (`hudmodel.Reading`, the rule of
+  every platform). Nothing in it is cut: the exact text wraps, with a mark beside each line that
+  goes on from the one above, and scrolls inside its box; a panel taller than its output scrolls
+  too. Until the end was reached, without skipping a part, Allow is a plain outlined button that
+  reads "Scroll to the end", and Enter does nothing. The arrow and page keys scroll. On Windows and
+  macOS the text comes in pages instead.
 - **Reply.** Three lines, then Expand up to 264 px of them (`hud/layout`). The rest scrolls. On
   Windows and macOS (`winhud/reply.go`) the capsule never has the keyboard, so Copy beside Expand
   takes the mouse's selection or the whole reply, and answers on its own label without changing
@@ -137,7 +143,8 @@ in place (timers, counts).
 
 ## Main window
 
-Open it with `fazai ctl show window`.
+Open it with `fazai ctl show window`, or on its Conversations page with
+`fazai ctl show conversations`.
 
 - **Appearance.** The Theme setting picks light or dark; on System, the default, the window
   follows the desktop. The HUD is always dark. For the desktop, an explicit dark or light color
@@ -149,7 +156,8 @@ Open it with `fazai ctl show window`.
   the colours are by role in `winhud/looks.go`, and each window asks its `skin` for them. In the
   dark look fazai draws the buttons, checks, sliders, edges and scroll bars, because Windows has
   no documented dark mode for them. High contrast always wins, in the system's own colours; a plugin's window only turns light or dark with it. On
-  macOS the window's `NSAppearance` does it, and `cocoa/theme.go` has the few text colours that
+  macOS, Increase contrast isn't a theme: the chosen look stays, words turn black or white, and a
+  plugin's window also gets outlines of at least 3:1 (`viewColors.stronger`). There the window's `NSAppearance` sets the look, and `cocoa/theme.go` has the few text colours that
   the system's own don't make readable. Text has at least 4.5:1 in both looks; tests check it.
 - **Showing.** The window is built on the first show and reused. A page is built the first time
   it is shown. Conversations comes first, and later shows return to the page last shown. Opening
@@ -176,7 +184,11 @@ Open it with `fazai ctl show window`.
   at a time, off the main thread. In the transcript each step starts with its mark: a check,
   a circled exclamation (failed), a barred circle (denied) or a small ring (didn't finish). A step
   that worked needs no word, and its outcome and time are in the tooltip. Delete asks for one
-  confirmation.
+  confirmation. Windows and macOS have the page as a window of native controls, with the same
+  rules, words and widths. There the transcript is one text to select from: the outcome and time
+  are written after a step, a long step ends in a "Show more" link, and one checkbox opens them
+  all for the keyboard. It follows new messages only while its end is in view, and nothing that
+  arrives moves the text, the selection or the focus.
 - **Settings.** Controls edit a draft. The draft is saved only by Save or by Enter in the
   language or follow-up field. Save and Discard changes are enabled only while it differs from
   the saved settings. Before writing, untouched fields follow the current settings and deliberate
@@ -276,7 +288,13 @@ Open it with `fazai ctl show window`.
   "Install the browser extension", a keyboard-focusable link to
   [the extension page](https://nathabonfim59.github.io/fazai/browser). The niri shortcuts have
   a Copy button and mirror `packaging/niri-binds.kdl`, which is where the bindings are defined.
-  The start-at-login command is selectable text and is never run.
+  On Windows and macOS the pane shows the chosen shortcuts instead.
+- **Start at login.** The last group of Settings on Linux and Windows, and in the setup part on
+  macOS. The switch acts at once, outside the draft, and shows what the system has: it looks again
+  when the window comes back to the front. It is disabled, with the reason, for anything the user
+  set up by hand, which fazai never changes.
+- **Answering by shortcut.** The native capsule never has the focus, so Deny and Allow name a
+  system-wide shortcut. A button keeps its size when its shortcut goes away.
 
 ## Views
 

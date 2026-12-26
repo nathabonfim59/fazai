@@ -14,7 +14,9 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"github.com/nathabonfim59/fazai/internal/autostart"
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 	"github.com/nathabonfim59/fazai/internal/ui/settings"
 	"github.com/nathabonfim59/fazai/internal/ui/voice"
 )
@@ -72,10 +74,16 @@ type settingsWindow struct {
 	html  string // host.html's last answer
 	real  bool   // a click or key of the user's is being handled
 
+	login   autostart.Host    // set before start; nil without a way to start at login
+	startup *settings.Startup // works through login
+
 	voices voice.Host       // set before start; nil without voices
 	speech *settings.Speech // works through voices
 
+	rec *settings.Recorder // of the shortcuts; nil without a prompt, which holds them
+
 	plugs *pluginsWindow // on the same thread; nil without plugins. Set before start.
+	convs *convsWindow   // the same for the conversations
 	// More windows of this thread, set before start; nil only in tests.
 	setup  *setupWindow
 	prompt *promptWindow
@@ -107,6 +115,9 @@ func (w *settingsWindow) open() { w.post("open", w.present) }
 
 // event hands the model the events the page shows; the rest never wake the thread.
 func (w *settingsWindow) event(ev core.Event) {
+	if w.convs != nil {
+		w.convs.event(ev)
+	}
 	if w.prompt != nil {
 		w.prompt.follow(ev)
 	}
@@ -119,7 +130,7 @@ func (w *settingsWindow) event(ev core.Event) {
 			if ev.Kind == core.EvSettings {
 				w.retheme(w.ctl.Settings().Theme)
 			}
-			if w.model.Apply(ev) {
+			if w.model.Apply(ev) || ev.Kind == core.EvSettings { // a new shortcut may not work
 				w.refresh()
 			}
 		})
@@ -133,6 +144,12 @@ func (w *settingsWindow) retheme(t core.Theme) {
 	}
 	if w.plugs != nil && w.plugs.skin != nil {
 		w.plugs.skin.choose(t)
+	}
+	if w.convs != nil && w.convs.skin != nil {
+		w.convs.skin.choose(t)
+	}
+	if w.setup != nil && w.setup.skin != nil {
+		w.setup.skin.choose(t)
 	}
 }
 
@@ -163,6 +180,9 @@ func (w *settingsWindow) loop() (err error) {
 		if w.plugs != nil {
 			err = errors.Join(err, w.plugs.destroy())
 		}
+		if w.convs != nil {
+			err = errors.Join(err, w.convs.destroy())
+		}
 		if w.setup != nil {
 			err = errors.Join(err, w.setup.destroy())
 		}
@@ -174,13 +194,20 @@ func (w *settingsWindow) loop() (err error) {
 		err = errors.Join(err, t.close())
 	}()
 	w.model = settings.NewModel(w.ctl, w.host.applied)
+	if w.prompt != nil {
+		w.rec = settings.NewRecorder(w.model, &w.prompt.keys, shortcut.Windows)
+	}
+	if w.login != nil {
+		w.startup = settings.NewStartup(w.login, func(fn func()) bool { return w.q.post(fn) == nil }, w.refresh)
+		defer w.startup.Close()
+	}
 	if w.voices != nil {
 		w.speech = settings.NewSpeech(w.model, w.voices, func(fn func()) bool { return w.q.post(fn) == nil }, w.refresh)
 		defer w.speech.Close()
 	}
 	t.filter = func(m *msg) bool {
 		return (w.prompt != nil && w.prompt.filter(m)) || (w.plugs != nil && w.plugs.filter(m)) ||
-			(w.setup != nil && w.setup.filter(m)) || w.filter(m)
+			(w.convs != nil && w.convs.filter(m)) || (w.setup != nil && w.setup.filter(m)) || w.filter(m)
 	}
 	w.mu.Lock()
 	w.t = t

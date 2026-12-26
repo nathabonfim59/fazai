@@ -37,7 +37,7 @@ func compose(v hudmodel.View, m Measurer, b Bounds) Frame {
 	var pg pager
 	s := layout.Present(v)
 	pg.bind(v, s.HasApproval)
-	return composeScene(s, v, m, b, &pg, &replyReader{})
+	return composeScene(s, v, m, b, &pg, &replyReader{}, answerHints{})
 }
 
 var allStates = []core.State{

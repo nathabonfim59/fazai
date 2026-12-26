@@ -58,6 +58,8 @@ void fz_ui_form_scroll(void *form, double to, double *y, double *h);
 
 // key also gives it the keyboard; center puts it in the middle of the main display's work area.
 char *fz_ui_form_show(void *form, int key, int center, int *visible, int *number);
+// Has every key pressed in the window go to fz_ui_go_form_press first.
+void fz_ui_form_record(void *form, int on);
 char *fz_ui_form_hide(void *form, int *visible, int *key);
 int fz_ui_form_is_key(void *form);
 // 0 has it look as the system does, 1 light and 2 dark.

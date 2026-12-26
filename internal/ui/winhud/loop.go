@@ -164,9 +164,10 @@ type hudLoop struct {
 	pages      pagingInput
 	reply      replyInput
 
-	motion motion
-	said   *Frame // the frame screen readers were given
-	asked  string // the question they were told of
+	motion  motion
+	said    *Frame // the frame screen readers were given
+	asked   string // the question they were told of
+	answers answerInput
 
 	dirty, placeDirty, displaysDirty bool
 
@@ -202,6 +203,7 @@ func (l *hudLoop) start(st core.Status) error {
 	}
 	l.passive = s
 	l.startPages()
+	l.startAnswers()
 	l.gen, l.inputSince = l.ov.inputGeneration(), l.plat.inputClock()
 	l.displaysDirty, l.dirty = true, true
 	return l.step()
@@ -312,6 +314,7 @@ func (l *hudLoop) step() error {
 	l.collectPage()
 	l.runReply()
 	l.runClick()
+	l.runAnswerKey()
 	l.runPageTurn()
 	if l.displaysDirty {
 		l.displaysDirty = false
@@ -319,6 +322,7 @@ func (l *hudLoop) step() error {
 			return err
 		}
 	}
+	l.syncHints()
 	if l.dirty || l.placeDirty {
 		if err := l.syncCapsule(); err != nil {
 			return err
@@ -332,6 +336,14 @@ func (l *hudLoop) step() error {
 	}
 	l.syncSpoken()
 	l.syncPages()
+	l.syncAnswers()
+	if l.syncHints() { // a shortcut was refused: its button must not name it
+		if err := l.syncCapsule(); err != nil {
+			return err
+		}
+		l.syncPages()
+		l.syncAnswers()
+	}
 	if l.views != nil {
 		l.viewsNext = l.views.step(l.now())
 	}
@@ -511,7 +523,7 @@ func (l *hudLoop) close() error {
 	if l.views != nil {
 		l.views.close()
 	}
-	errs = append(errs, l.closePages())
+	errs = append(errs, l.closePages(), l.closeAnswers())
 	for _, tg := range l.targets {
 		errs = append(errs, tg.release())
 	}

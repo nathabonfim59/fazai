@@ -9,11 +9,17 @@ import (
 	"time"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
+	"github.com/nathabonfim59/fazai/internal/ui/settings"
 	"github.com/nathabonfim59/fazai/internal/ui/tray"
 )
 
-var testShortcut = cocoa.Key{Code: macKeys["space"], Mods: cocoa.ModControl | cocoa.ModOption}
+// The shortcuts fazai has when nothing is chosen.
+var (
+	testShortcut = mustMacKey(shortcut.DefaultType)
+	testTalk     = mustMacKey(shortcut.DefaultTalk)
+)
 
 // press presses a shortcut now, and reports false when fazai does not hold it.
 func (r *macRig) press(k cocoa.Key, own bool) (held bool) {
@@ -22,7 +28,7 @@ func (r *macRig) press(k cocoa.Key, own bool) (held bool) {
 	r.main(func() {
 		if h := r.m.keys[k]; h != nil {
 			held = true
-			h.pressed(r.m.uptime(), own)
+			h.pressed(false, r.m.uptime(), own)
 		}
 	})
 	return held
@@ -183,9 +189,11 @@ func TestMacPromptLivesBetweenTurns(t *testing.T) {
 	r.until("the prompt closed as the displays changed", func() bool { return !p.visible })
 }
 
-func TestMacShortcutOptions(t *testing.T) {
-	keys := func(o Options, m *fakeMac) []cocoa.Key {
-		r := startMacRig(t, m, newHUD(m, o), newMacCtl())
+func TestMacShortcutSettings(t *testing.T) {
+	keys := func(talk, typed string, m *fakeMac) (*macRig, []cocoa.Key) {
+		ctl := newMacCtl()
+		ctl.set(func(s *core.Status) { s.Settings.TalkShortcut, s.Settings.TypeShortcut = talk, typed })
+		r := startMacRig(t, m, newHUD(m, Options{}), ctl)
 		r.idle()
 		var out []cocoa.Key
 		r.main(func() {
@@ -193,48 +201,116 @@ func TestMacShortcutOptions(t *testing.T) {
 				out = append(out, k)
 			}
 		})
-		return out
+		slices.SortFunc(out, func(a, b cocoa.Key) int { return int(a.Code) - int(b.Code) })
+		return r, out
 	}
-	if got := keys(Options{}, newFakeMac()); !slices.Equal(got, []cocoa.Key{testShortcut}) {
+	if _, got := keys("", "", newFakeMac()); !slices.Equal(got, []cocoa.Key{testTalk, testShortcut}) {
 		t.Errorf("default: %v", got)
 	}
-	if got := keys(Options{Shortcut: "Cmd+Shift+F5"}, newFakeMac()); !slices.Equal(got, []cocoa.Key{{Code: 0x60, Mods: cocoa.ModCommand | cocoa.ModShift}}) {
+	if _, got := keys(shortcut.Off, "shift+super+f5", newFakeMac()); !slices.Equal(got, []cocoa.Key{{Code: 0x60, Mods: cocoa.ModCommand | cocoa.ModShift}}) {
 		t.Errorf("chosen: %v", got)
 	}
+	system := newFakeMac()
+	system.systems = true
+	if r, got := keys("", "", system); len(got) != 0 || !errors.Is(r.h.keys.Problem(settings.ShortcutTalk), shortcut.ErrSystem) {
+		t.Errorf("macOS has them: %v, %v", got, r.h.keys.errs)
+	}
 	m := newFakeMac()
-	m.systems = true // only worth a warning
-	m.taken = map[cocoa.Key]error{testShortcut: errors.New("another app has this shortcut")}
-	for name, got := range map[string][]cocoa.Key{
-		"off": keys(Options{Shortcut: NoShortcut}, newFakeMac()), "invalid": keys(Options{Shortcut: "space"}, newFakeMac()), "taken": keys(Options{}, m),
-	} {
-		if len(got) != 0 {
-			t.Errorf("%s: %v", name, got)
-		}
+	m.taken = map[cocoa.Key]error{testShortcut: cocoa.ErrTaken}
+	if r, got := keys("", "", m); !slices.Equal(got, []cocoa.Key{testTalk}) || !errors.Is(r.h.keys.Problem(settings.ShortcutType), shortcut.ErrTaken) {
+		t.Errorf("another app has one: %v, %v", got, r.h.keys.errs)
 	}
 }
 
-func TestParseShortcut(t *testing.T) {
-	for in, want := range map[string]cocoa.Key{
-		"ctrl+alt+space":         testShortcut,
-		" Control + Option+A":    {Code: 0, Mods: cocoa.ModControl | cocoa.ModOption},
-		"super+shift+pagedown":   {Code: 0x79, Mods: cocoa.ModCommand | cocoa.ModShift},
-		"command+option+shift+9": {Code: 0x19, Mods: cocoa.ModCommand | cocoa.ModOption | cocoa.ModShift},
-	} {
-		if got, err := parseShortcut(in); err != nil || got != want {
-			t.Errorf("%q: %+v, %v", in, got, err)
-		}
+func TestMacTalkShortcut(t *testing.T) {
+	r := newMacRig(t)
+	talked := func() string { return strings.Join(r.ctl.calls(), " ") }
+	become := func(st core.State) { r.ctl.set(func(s *core.Status) { s.State = st }) }
+	up := func(own bool) {
+		r.main(func() { r.m.keys[testTalk].pressed(true, r.m.uptime(), own) })
+		r.idle()
 	}
-	for _, in := range []string{"", "a", "f5", "shift+a", "ctrl", "ctrl+", "ctrl+ctrl+a", "ctrl+option+alt+a", "hyper+a", "ctrl+é", "ctrl+a+b", "ctrl+esc"} {
-		if got, err := parseShortcut(in); err == nil {
-			t.Errorf("%q was read as %+v", in, got)
-		}
+	r.press(testTalk, true)
+	r.idle()
+	if got := talked(); got != "" {
+		t.Fatalf("fazai's own keys: %q", got)
 	}
-	seen := map[uint32]string{}
-	for name, code := range macKeys {
-		if old := seen[code]; old != "" {
-			t.Errorf("%q and %q share code %#x", name, old, code)
-		}
-		seen[code] = name
+	err := r.h.Overlay().HideForCapture(context.Background(), func() error { r.press(testTalk, false); return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.idle()
+	if got := talked(); got != "" {
+		t.Fatalf("under a guard: %q", got)
+	}
+	r.press(testTalk, false)
+	r.until("listening", func() bool { return talked() == "listen" })
+	become(core.StateListening)
+	up(false) // at once: a tap
+	if got := talked(); got != "listen" {
+		t.Errorf("a tap: %q", got)
+	}
+	r.press(testTalk, false)
+	r.until("sent", func() bool { return talked() == "listen stop listening" })
+	become(core.StateIdle)
+	r.press(testTalk, false)
+	r.until("listening again", func() bool { return talked() == "listen stop listening listen" })
+	become(core.StateListening)
+	r.main(func() { r.h.talk.now = func() time.Time { return time.Now().Add(talkHold) } })
+	up(true)
+	if got := talked(); got != "listen stop listening listen" {
+		t.Errorf("fazai let go of it: %q", got)
+	}
+	up(false)
+	r.until("sent by letting go", func() bool { return talked() == "listen stop listening listen stop listening" })
+}
+
+func TestMacRecordsAShortcut(t *testing.T) {
+	r := newMacRig(t)
+	r.h.Show("settings")
+	r.until("the settings", func() bool { return len(r.m.forms) == 1 && r.m.forms[0].key })
+	f := r.m.forms[0]
+	by := func() cocoa.Action { return cocoa.Action{Real: true, Input: cocoa.Input{At: r.m.uptime()}} }
+	time.Sleep(3 * time.Millisecond)
+	press := func(code uint16, mods uint64) (took bool) {
+		r.main(func() { took = f.ev.Pressed(code, mods, by()) })
+		r.idle()
+		return took
+	}
+	line := func() (s string) { r.main(func() { s = f.states[int(ctlTalkLine)].Text }); return s }
+	if got := line(); got != "Talk: Control-Option-Shift-V" {
+		t.Errorf("at first %q", got)
+	}
+	if press(0x65, cocoa.HeldControl) {
+		t.Error("a key was taken with nothing to record")
+	}
+	record := func() {
+		r.main(func() { f.use(ctlTalkChange, by()) })
+		r.until("recording", func() bool { return f.recording })
+	}
+	record()
+	if r.press(testTalk, false) || r.press(testShortcut, false) {
+		t.Error("the old shortcuts still act while recording")
+	}
+	if !press(0x65, cocoa.HeldControl|cocoa.HeldCommand) || line() != "Talk: Control-Command-F9" || f.recording {
+		t.Errorf("recorded %q", line())
+	}
+	r.main(func() { f.use(ctlSave, by()) })
+	want := mustMacKey("ctrl+super+f9")
+	r.until("the save", func() bool { return r.ctl.Settings().TalkShortcut == "ctrl+super+f9" })
+	r.ctl.events <- core.Event{Kind: core.EvSettings}
+	r.until("the new shortcut", func() bool { return r.m.keys[want] != nil && r.m.keys[testTalk] == nil })
+	// A guard takes the window away, and with it the recording.
+	time.Sleep(3 * time.Millisecond)
+	record()
+	if err := r.h.Overlay().HideForCapture(context.Background(), func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	r.until("the shortcuts back", func() bool { return !f.recording && r.m.keys[want] != nil })
+	time.Sleep(3 * time.Millisecond)
+	record()
+	if !press(macEscape, 0) || f.recording || !f.visible {
+		t.Error("Esc closed the window or went on recording")
 	}
 }
 

@@ -123,11 +123,26 @@ func (w *Window) Present() {
 }
 
 // OpenSetup shows the Setup page and presents the window.
-func (w *Window) OpenSetup() {
+func (w *Window) OpenSetup() { w.open(PageSetup) }
+
+// OpenSettings shows the Settings page and presents the window.
+func (w *Window) OpenSettings() { w.open(PageSettings) }
+
+func (w *Window) open(id PageID) {
 	if w.closed {
 		return
 	}
-	w.router.navigate(PageSetup)
+	w.router.navigate(id)
+	w.focusNav()
+	w.Present()
+}
+
+// OpenConversations shows the Conversations page and presents the window.
+func (w *Window) OpenConversations() {
+	if w.closed {
+		return
+	}
+	w.router.navigate(PageConversations)
 	w.focusNav()
 	w.Present()
 }

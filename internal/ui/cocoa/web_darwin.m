@@ -626,3 +626,11 @@ void fz_ui_web_press(void *web, const char *key, int code) {
 }
 
 int fz_ui_web_areas(void *web) { return (int)fz_ui_web_of(web).trackingAreas.count; }
+
+int fz_ui_web_copy(const char *utf8) {
+	@autoreleasepool {
+		NSPasteboard *board = NSPasteboard.generalPasteboard;
+		[board clearContents];
+		return [board setString:@(utf8) forType:NSPasteboardTypeString];
+	}
+}

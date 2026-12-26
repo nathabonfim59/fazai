@@ -128,6 +128,11 @@ func TestLiveSettingsVoice(t *testing.T) {
 	w.Style(style.WindowCSS(true)) // light
 	scene("settings-voice-light", g.english.row)
 	scene("settings-voice-end-light", g.speedRow, g.volumeRow)
+	p.root.SetMarginEnd(p.root.Width() - maxPageMinW)
+	w.Settle()
+	scene("settings-voice-end-540-light", g.speedRow, g.volumeRow)
+	requireUncut(t, p, g.engine, g.speed, g.volume)
+	p.root.SetMarginEnd(0)
 
 	p.onSave()
 	if got := ctl.Controller.Settings(); !got.SpeakSteps || got.SpeakEngine != core.SpeakSystem || got.SpeakVoiceEN != "rhvoice/Bdl" {

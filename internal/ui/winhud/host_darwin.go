@@ -36,14 +36,14 @@ type macHost interface {
 	// newView makes the window of a plugin's view.
 	newView(cocoa.ViewKind, cocoa.ViewEvents) (viewOps, error)
 	// looks is the system's appearance, mainScreen the index of the display in use, or -1.
-	looks() (dark, reduced bool)
+	looks() (dark, reduced, contrast bool)
 	mainScreen() int
 	// announce has VoiceOver speak text now.
 	announce(text string) error
 	// copyText replaces the clipboard.
 	copyText(string) error
 	// newHotKey takes a shortcut from every app; shortcutTaken is whether macOS uses it itself.
-	newHotKey(k cocoa.Key, pressed func(at uint64, own bool)) (hotKeyOps, error)
+	newHotKey(k cocoa.Key, pressed func(up bool, at uint64, own bool)) (hotKeyOps, error)
 	shortcutTaken(cocoa.Key) bool
 }
 
@@ -110,10 +110,10 @@ func (cocoaHost) measure(k cocoa.ControlKind, text string, width float64) (w, h 
 	return cocoa.Measure(k, text, width)
 }
 
-func (cocoaHost) looks() (dark, reduced bool) { return cocoa.Looks() }
-func (cocoaHost) mainScreen() int             { return cocoa.MainScreen() }
-func (cocoaHost) announce(s string) error     { return cocoa.Announce(s) }
-func (cocoaHost) copyText(s string) error     { return cocoa.CopyText(s) }
+func (cocoaHost) looks() (dark, reduced, contrast bool) { return cocoa.Looks() }
+func (cocoaHost) mainScreen() int                       { return cocoa.MainScreen() }
+func (cocoaHost) announce(s string) error               { return cocoa.Announce(s) }
+func (cocoaHost) copyText(s string) error               { return cocoa.CopyText(s) }
 
 func (cocoaHost) newView(k cocoa.ViewKind, ev cocoa.ViewEvents) (viewOps, error) {
 	v, err := cocoa.NewView(k, ev)
@@ -123,7 +123,7 @@ func (cocoaHost) newView(k cocoa.ViewKind, ev cocoa.ViewEvents) (viewOps, error)
 	return v, nil
 }
 
-func (cocoaHost) newHotKey(k cocoa.Key, pressed func(uint64, bool)) (hotKeyOps, error) {
+func (cocoaHost) newHotKey(k cocoa.Key, pressed func(bool, uint64, bool)) (hotKeyOps, error) {
 	h, err := cocoa.NewHotKey(k, pressed)
 	if err != nil {
 		return nil, err

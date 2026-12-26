@@ -166,7 +166,7 @@ func TestReplyHasThreeLinesUntilExpanded(t *testing.T) {
 		v.Expanded = c.expanded
 		var pg pager
 		var rd replyReader
-		f := composeScene(layout.Present(v), v, m, Bounds{W: 1920, H: 1080}, &pg, &rd)
+		f := composeScene(layout.Present(v), v, m, Bounds{W: 1920, H: 1080}, &pg, &rd, answerHints{})
 		checkFrame(t, name, f, m)
 		if got := shownLines(f); len(got) != c.shown || got[0] != "line 1" {
 			t.Errorf("%s: shows %q, want %d", name, got, c.shown)
@@ -563,7 +563,7 @@ func TestTheReaderStartsOver(t *testing.T) {
 	show := func(v hudmodel.View) Frame {
 		s := layout.Present(v)
 		pg.bind(v, s.HasApproval)
-		return composeScene(s, v, m, bounds, &pg, &rd)
+		return composeScene(s, v, m, bounds, &pg, &rd, answerHints{})
 	}
 	v := doneView(numbered(40))
 	show(v)

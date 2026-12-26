@@ -276,6 +276,7 @@ end
 - Leave to read is never leave to write: that is a question of its own. Both are asked in yolo mode too, once for each folder, and count until the user takes them back in the settings or with `fazai plugin folder <id> remove <folder>`.
 - For a folder of `permissions` that the user switched off, it asks too, and a yes switches it back on.
 - A program in a folder the plugin may write to can't be run with `fazai.run`.
+- `fazai.run` looks for programs only in folders of `PATH` that no other user of the computer can write to, apart from administrators. On Windows this goes by the permissions of the folder and of the program, and what can't be read isn't used. Program Files, your own folders, Store programs, scoop and winget pass. A folder made directly in `C:\` often doesn't: Windows lets every user change what is in it.
 
 ### Tools for fazai.call
 
@@ -346,7 +347,7 @@ end)
 ```
 
 - The page has scripts, styles, canvas, WebGL, audio and video, but no network, no storage that lasts and no links out. It asks its plugin with `fazai.send`, and the plugin does the work under its own permissions and answers with `fazai.post(id, data)`. Secrets stay in the plugin.
-- A page can't write to the clipboard or read it, not even in a click. The user can copy and paste in it with the keys. Give a text the user may want to copy a place where it can be selected.
+- A page can't write to the clipboard or read it, not even in a click. The user can copy and paste in it with the keys. Don't offer a Copy button: a copy from a script does nothing, even when `document.execCommand("copy")` returns `true`. Show the text where it can be selected instead, so the user can select it and press Ctrl+C, or Cmd+C on macOS.
 - `assets` is a folder inside the plugin or, when it isn't there, inside its data folder. The page loads files from it with relative addresses.
 - `html` is 2 MB at most and takes the place of `layout` and `items`. A message is 1 MB at most, in either direction.
 - The keys are the page's: listen for `keydown` in the page. The plugin gets no `key` events while a page is open. Esc always closes it and never reaches the page. In a `panel` a page gets no keys at all. fazai's capsule stays above the page.

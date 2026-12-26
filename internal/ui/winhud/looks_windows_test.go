@@ -188,3 +188,9 @@ func TestDarkControlsAreDrawnDark(t *testing.T) {
 		}
 	})
 }
+
+func TestSystemLinksCanBeRead(t *testing.T) {
+	if r := systemRoles(); ratio(r.link, r.window) < min(4.5, ratio(r.text, r.window)) {
+		t.Errorf("a link is %v on %v", r.link, r.window)
+	}
+}

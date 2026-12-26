@@ -28,6 +28,8 @@ type loopSurface struct {
 	keyErr     [pageKeys]error // refuses a registration
 	unkeyErr   error           // refuses every release
 	keyTries   int
+	answers    [answerKeys]bool  // answer shortcuts registered
+	answerErr  [answerKeys]error // refuses a registration
 	log        *[]string
 	said       spoken
 	names      int // times it was described

@@ -34,7 +34,7 @@ extern void fz_ui_go_view(uint64_t view, int what, int code, char *text, uint64_
 extern void fz_ui_go_menu_fill(uint64_t menu, uint64_t at, int own);
 extern void fz_ui_go_menu_up(uint64_t menu, int up);
 extern void fz_ui_go_menu_choose(uint64_t menu, int tag, int own);
-extern void fz_ui_go_hotkey(uint32_t id, uint64_t at, int own);
+extern void fz_ui_go_hotkey(uint32_t id, int up, uint64_t at, int own);
 // Whether a window that takes the keyboard may handle an event. secondary is a click that would
 // open a menu, which no guard covers.
 extern int fz_ui_go_input(uint64_t window, int secondary, uint64_t at, int own);
@@ -52,6 +52,8 @@ extern void fz_ui_go_form_pick(uint64_t form, int ctl, int row, fz_ui_cause from
 extern void fz_ui_go_form_key(uint64_t form, int ctl, int escape, fz_ui_cause from);
 // A field lost the keyboard, or sent its text.
 extern void fz_ui_go_form_left(uint64_t form, int ctl, fz_ui_cause from);
+// A key pressed while the form records one: nonzero when nothing else may see it.
+extern int fz_ui_go_form_press(uint64_t form, int code, uint64_t mods, fz_ui_cause from);
 extern void fz_ui_go_form_tell(uint64_t form, int what);
 
 // For a window that takes the keyboard: whether to drop an event before AppKit sees it, and
@@ -63,6 +65,8 @@ void fz_ui_dress(NSWindow *w, int theme);
 // A colour that is light on a light window and dark on a dark one: 0xRRGGBB each. With "Increase
 // contrast" on it is black or white.
 NSColor *fz_ui_ink(uint32_t light, uint32_t dark);
+// The same for what lies behind words, which keeps its colour with "Increase contrast".
+NSColor *fz_ui_ground(uint32_t light, uint32_t dark);
 // Draws a view that is on no screen into w x h premultiplied BGRA pixels.
 char *fz_ui_view_draw(NSView *v, uint8_t *bgra, int w, int h);
 

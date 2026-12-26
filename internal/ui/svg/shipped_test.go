@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -34,6 +35,8 @@ func TestProgramIsTheOneWrittenDown(t *testing.T) {
 	}
 	if got, want := fmt.Sprintf("%x  resvg.wasm\n", sha256.Sum256(code)), read(t, "resvg", "resvg.wasm.sha256"); got != want {
 		t.Errorf("resvg.wasm.gz holds %swant %srun resvg/build.sh", got, want)
+	} else if docs := read(t, "..", "..", "..", "docs", "development.md"); !strings.Contains(docs, got[:64]) {
+		t.Errorf("docs/development.md doesn't name the hash %s", got[:64])
 	}
 }
 

@@ -60,6 +60,7 @@ func TestLiveSetup(t *testing.T) {
 	t.Run("Agent", testLiveAgent)
 	t.Run("Browser", testLiveBrowser)
 	t.Run("Updates", testLiveUpdates)
+	t.Run("Group", testLiveGroup)
 }
 
 // testLiveChecks shows the page with failing checks, at full and narrow width, rechecks to

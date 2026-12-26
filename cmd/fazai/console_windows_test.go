@@ -34,7 +34,7 @@ func TestConsoleHelper(t *testing.T) {
 	if !ownsConsole() {
 		os.Exit(11)
 	}
-	if err := moveConsoleToLog(root, "logs"); err != nil {
+	if _, err := moveConsoleToLog(200, root, "logs"); err != nil {
 		os.Exit(12)
 	}
 	if ownsConsole() {
@@ -44,6 +44,8 @@ func TestConsoleHelper(t *testing.T) {
 		f.Close()
 		os.Exit(14) // still attached
 	}
+	slog.Warn("dropped", "text", strings.Repeat("x", 150))
+	slog.Warn("old", "text", strings.Repeat("x", 150))
 	slog.Warn("from slog")
 	fmt.Fprintln(os.Stderr, "from stderr")
 	go panic("from a crash") // not recovered by the testing package
@@ -67,6 +69,15 @@ func TestMoveConsoleToLog(t *testing.T) {
 	for _, want := range []string{"from slog", "from stderr", "panic: from a crash"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("log lacks %q:\n%s", want, b)
+		}
+	}
+	old, err := os.ReadFile(filepath.Join(root, "logs", daemonOldLog))
+	if err != nil || !strings.Contains(string(old), "old") || strings.Contains(string(old)+string(b), "dropped") {
+		t.Errorf("the old log is\n%s\n%v", old, err)
+	}
+	for _, name := range []string{daemonLog, daemonOldLog} {
+		if err := winsys.VerifyPrivate(filepath.Join(root, "logs", name)); err != nil {
+			t.Errorf("%s is not private: %v", name, err)
 		}
 	}
 }
@@ -129,4 +140,47 @@ func TestDaemonLogReadableWhileOpen(t *testing.T) {
 		t.Fatalf("the log can't be read while fazai runs: %v", err)
 	}
 	windows.CloseHandle(h)
+}
+
+// A log someone is reading is renewed all the same, and whoever has its file open writes on in it.
+func TestDaemonLogStaysInBounds(t *testing.T) {
+	root := t.TempDir()
+	f, err := createDaemonLog(root, "logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	name, err := windows.UTF16PtrFromString(f.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := windows.CreateFile(name, windows.GENERIC_READ, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil,
+		windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(h)
+	l := &logFile{max: 1000, next: emptyLog, f: f}
+	for i := range 200 {
+		if _, err := fmt.Fprintf(l, "%090d\n", i); err != nil {
+			t.Fatal(err)
+		}
+		if st, err := f.Stat(); err != nil || st.Size() > 1000 {
+			t.Fatalf("%d bytes after line %d, %v", st.Size(), i, err)
+		}
+	}
+	if _, err := f.WriteString(strings.Repeat("y", 1500)); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.look(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("new"); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(f.Name())
+	old, oerr := os.ReadFile(filepath.Join(root, "logs", daemonOldLog))
+	if err != nil || oerr != nil || string(b) != "new" || !strings.HasSuffix(string(old), "yyy") {
+		t.Errorf("the log is %q, %v; the old one ends wrong or %v", b, err, oerr)
+	}
 }

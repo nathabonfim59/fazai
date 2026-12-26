@@ -87,6 +87,8 @@ type HUD struct {
 	region   layout.Rect
 	syncs    int // frames left to read the capsule's laid-out bounds into the input region
 
+	read reader // how much of a long question was on screen, see reading.go
+
 	timeout  coreglib.SourceHandle
 	deadline time.Time
 	closed   bool
@@ -153,6 +155,7 @@ func New(app *gtk.Application, coord *capture.Coordinator, model *hudmodel.Model
 	h.w.field.SetDrawFunc(h.draw)
 	h.w.onAnswer = h.answer
 	h.connect()
+	h.watchReading()
 
 	surface, err := coord.RegisterSurface(h.setMapped)
 	if err != nil {
@@ -310,7 +313,9 @@ func (h *HUD) resize(prev layout.Scene, fresh bool) {
 	// Before the panel is measured: a short reply sets the card's height, not its scrollbar.
 	h.w.setReplyScrolls(h.expand)
 	if s.Approval.Detail != "" {
-		h.w.fitDetail(s.Approval.Prose, inner-2*style.RowInset)
+		h.w.fitDetail(inner - 2*style.RowInset)
+	} else {
+		h.w.detailLong = false
 	}
 
 	measured := 0
@@ -325,6 +330,7 @@ func (h *HUD) resize(prev layout.Scene, fresh bool) {
 	}
 	h.pose.Show(width, height, fresh)
 	h.present()
+	h.bindReading()
 }
 
 // outputChanged re-bounds a shown capsule once the compositor has put the surface on an

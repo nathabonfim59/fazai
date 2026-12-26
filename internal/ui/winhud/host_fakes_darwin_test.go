@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
@@ -32,7 +33,6 @@ type fakeMac struct {
 	finished  bool
 	ss        []cocoa.Screen
 	panels    []*fakePanel
-	announced []string
 	status    *fakeStatus
 	prompts   []*fakePrompt
 	forms     []*fakeForm
@@ -40,7 +40,9 @@ type fakeMac struct {
 	views     []*fakeView
 	inUse     int  // the display with the keyboard focus
 	light     bool // the system's appearance
+	contrast  bool // more of it, in Accessibility
 	keys      map[cocoa.Key]*fakeHotKey
+	announced []string
 
 	mu      sync.Mutex
 	server  map[int]cocoa.Window // on screen, as the window server has it
@@ -311,11 +313,11 @@ func (s *fakeStatus) choose(a tray.Action, own bool) {
 type fakeHotKey struct {
 	m       *fakeMac
 	k       cocoa.Key
-	pressed func(at uint64, own bool)
+	pressed func(up bool, at uint64, own bool)
 	stuck   bool
 }
 
-func (m *fakeMac) newHotKey(k cocoa.Key, pressed func(uint64, bool)) (hotKeyOps, error) {
+func (m *fakeMac) newHotKey(k cocoa.Key, pressed func(bool, uint64, bool)) (hotKeyOps, error) {
 	if err := m.taken[k]; err != nil {
 		return nil, err
 	}
@@ -405,7 +407,7 @@ type fakeForm struct {
 	ev                   cocoa.FormEvents
 	number               int
 	visible, key, closed bool
-	keeps                bool
+	keeps, recording     bool
 	ctls                 map[int]cocoa.Control
 	states               map[int]cocoa.ControlState
 	at                   map[int]cocoa.Rect
@@ -413,6 +415,8 @@ type fakeForm struct {
 	selected             int
 	voices               map[ctlID]modelList
 	focus                int
+	story                []uint16
+	runs                 []cocoa.StoryRun // of the last text written
 	order                []int
 	scrolled, content    float64
 	pos                  map[int]int // the sliders
@@ -503,8 +507,27 @@ func (f *fakeForm) Scroll(to float64) (float64, float64) {
 	return f.scrolled, f.h
 }
 
-func (f *fakeForm) Key() bool { return f.key }
-func (f *fakeForm) Close()    { f.Hide(); f.closed = true }
+// The text of the story, in UTF-16 units as AppKit counts them.
+func (f *fakeForm) WriteStory(_, at, n int, text string, runs []cocoa.StoryRun) error {
+	in, next := utf16.Encode([]rune(text)), 0
+	for _, r := range runs {
+		if r.At != next {
+			return errors.New("runs with a gap")
+		}
+		next += r.Len
+	}
+	if next != len(in) || at < 0 || at+n > len(f.story) {
+		return errors.New("runs that don't cover the text, or no such place")
+	}
+	f.story, f.runs = slices.Concat(f.story[:at], in, f.story[at+n:]), runs
+	return nil
+}
+func (f *fakeForm) StoryAtEnd(int) bool   { return false }
+func (f *fakeForm) ScrollStory(int, bool) {}
+
+func (f *fakeForm) Key() bool      { return f.key }
+func (f *fakeForm) Record(on bool) { f.recording = on }
+func (f *fakeForm) Close()         { f.Hide(); f.closed = true }
 
 func (f *fakeForm) Show(key, center bool) (bool, int, error) {
 	f.m.order(f.number, 0, true)
@@ -521,7 +544,11 @@ func (f *fakeForm) Hide() (bool, bool, error) {
 	if f.visible {
 		f.m.order(f.number, 0, false)
 	}
+	had := f.key
 	f.visible, f.key = false, f.keeps
+	if had && !f.key && f.ev.Resigned != nil {
+		f.ev.Resigned()
+	}
 	return false, f.keeps, nil
 }
 
@@ -776,6 +803,7 @@ type fakeView struct {
 	keeps, sticky                 bool // won't give up the keyboard, or clicks
 	title                         string
 	light                         bool
+	pix                           []byte
 	at                            cocoa.Rect
 	pw, ph                        int
 	shows                         int
@@ -862,10 +890,10 @@ func (m *fakeMac) measure(_ cocoa.ControlKind, text string, width float64) (w, h
 	return w, h
 }
 
-func (m *fakeMac) looks() (dark, reduced bool) { return !m.light, false }
-func (m *fakeMac) mainScreen() int             { return m.inUse }
-func (m *fakeMac) announce(s string) error     { m.announced = append(m.announced, s); return nil }
-func (m *fakeMac) copyText(s string) error     { m.copied = append(m.copied, s); return nil }
+func (m *fakeMac) looks() (dark, reduced, contrast bool) { return !m.light, false, m.contrast }
+func (m *fakeMac) mainScreen() int                       { return m.inUse }
+func (m *fakeMac) announce(s string) error               { m.announced = append(m.announced, s); return nil }
+func (m *fakeMac) copyText(s string) error               { m.copied = append(m.copied, s); return nil }
 
 func (m *fakeMac) newView(k cocoa.ViewKind, ev cocoa.ViewEvents) (viewOps, error) {
 	v := &fakeView{m: m, kind: k, ev: ev, number: m.number()}
@@ -885,6 +913,7 @@ func (v *fakeView) Present(bgra []byte, w, h int, at cocoa.Rect) error {
 		return errors.New("not drawn")
 	}
 	v.pw, v.ph = w, h
+	v.pix = append(v.pix[:0], bgra[:w*h*4]...)
 	if v.kind != cocoa.ViewWindow {
 		v.at = at
 	}

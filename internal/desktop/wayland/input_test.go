@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -660,6 +661,25 @@ func TestCanceledDragReleasesTheButton(t *testing.T) {
 		if len(got) != 2 || !strings.HasSuffix(got[0], " 1") || !strings.HasSuffix(got[1], " 0") {
 			t.Fatalf("global %v: buttons %v, want one press and one release", global, got)
 		}
+	}
+}
+
+// A cancellation wakes blocked I/O by ending its time, and what is being sent then fails with that.
+func TestCanceledWhileSendingSaysCanceled(t *testing.T) {
+	startFakeCompositor(t, 1)
+	e := newTestExecutor()
+	ctx, cancel := context.WithCancel(context.Background())
+	err := e.run(ctx, func() error {
+		cancel()
+		for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+			if err := e.conn.Roundtrip(e.handleEvent); err != nil {
+				return err
+			}
+		}
+		return errors.New("nothing woke the connection")
+	})
+	if !errors.Is(err, context.Canceled) || !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("err %v, want canceled, and the timeout it came from", err)
 	}
 }
 

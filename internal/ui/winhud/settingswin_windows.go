@@ -145,6 +145,7 @@ type settingsView struct {
 	sc                  scale
 	font, titleFont     uintptr
 	line, item          int
+	names               *accNames
 	states              map[ctlID]ctlState
 	lists               map[ctlID]modelList
 	layout              settingsLayout
@@ -163,7 +164,7 @@ var (
 	settingsByHandle   = map[uintptr]formWindow{}
 )
 
-// formWindow is one of the windows of the settings thread: the settings or the plugins.
+// formWindow is one of the windows of the settings thread: the settings, the plugins or the conversations.
 type formWindow interface {
 	message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool)
 }
@@ -248,7 +249,7 @@ func (w *settingsWindow) create() (err error) {
 		return err
 	}
 	w.view = settingsView{hwnd: hwnd, ctls: map[ctlID]uintptr{}, ids: map[uintptr]ctlID{},
-		kinds: map[ctlID]ctlKind{}, skin: newSkin(hwnd, w.ctl.Settings().Theme, nil)}
+		kinds: map[ctlID]ctlKind{}, names: newAccNames(), skin: newSkin(hwnd, w.ctl.Settings().Theme, nil)}
 	settingsByHandleMu.Lock()
 	settingsByHandle[hwnd] = w
 	settingsByHandleMu.Unlock()
@@ -583,8 +584,14 @@ func (w *settingsWindow) refresh() {
 	view := w.model.View()
 	v.states = settingsStates(view)
 	v.states[ctlHTMLMissing] = htmlState(w.html)
+	keyStates(v.states, w.rec, view.Ready)
+	for id, name := range keyNames(w.rec) {
+		v.names.set(v.ctls[id], accName, name)
+	}
+	startupStates(v.states, w.startup)
 	voices := speechStates(v.states, w.speech)
 	v.states[ctlPlugins] = ctlState{hidden: w.plugs == nil}
+	v.states[ctlConvs] = ctlState{hidden: w.convs == nil}
 	v.states[ctlSetup] = ctlState{hidden: w.setup == nil}
 	for id, st := range v.states {
 		c := v.ctls[id]
@@ -808,7 +815,7 @@ func (w *settingsWindow) keepFocus(f uintptr) {
 	if _, ok := w.view.ids[f]; !ok || usable(f) {
 		return
 	}
-	next := w.view.ctls[voiceHeir(w.view.ids[f], w.view.states)]
+	next := w.view.ctls[heirOf(w.view.ids[f], w.view.states)]
 	if next == 0 {
 		next, _ = call(procGetNextDlgTabItem, w.view.hwnd, f, 0)
 	}
@@ -879,6 +886,10 @@ func (w *settingsWindow) click(id ctlID, checked bool) {
 		w.plugs.present()
 		return
 	}
+	if id == ctlConvs && w.convs != nil {
+		w.convs.present()
+		return
+	}
 	if id == ctlSetup && w.setup != nil {
 		w.setup.present()
 		return
@@ -886,7 +897,7 @@ func (w *settingsWindow) click(id ctlID, checked bool) {
 	if acts, grants := voiceAct(id); acts && !w.access().may(w.byUser(), grants) {
 		return
 	}
-	if !voiceClick(w.speech, id) {
+	if !keyClick(w.rec, id) && !startupClick(w.startup, id, checked) && !voiceClick(w.speech, id) {
 		settingsClick(w.model, id, checked)
 	}
 	w.refresh()
@@ -1005,11 +1016,15 @@ func (w *settingsWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintpt
 			if ownsFocus(hwnd) {
 				v.lastFocus = getFocus()
 			}
+			w.stopRecording()
 		} else {
 			w.focusAgain()
 			if why := w.host.html(); why != w.html {
 				w.html = why
 				w.refresh()
+			}
+			if w.startup != nil {
+				w.startup.Look()
 			}
 		}
 		return 0, true
@@ -1057,7 +1072,9 @@ func (w *settingsWindow) destroy() error {
 	if v.hwnd == 0 {
 		return nil
 	}
+	w.stopRecording()
 	w.view = settingsView{}
+	v.names.close()
 	var errs []error
 	if r, lastErr := call(procDestroyWindow, v.hwnd); r == 0 {
 		errs = append(errs, failed("destroy the settings window", lastErr))

@@ -23,6 +23,7 @@ type macPanel struct {
 	said    string // the text VoiceOver has for it
 	through bool   // the mouse is ignored for a guard
 	keys    [pageKeys]hotKeyOps
+	answers [answerKeys]hotKeyOps
 }
 
 var _ surfaceOps = (*macPanel)(nil)
@@ -134,6 +135,9 @@ func (m *macPanel) destroy() error {
 	var errs []error
 	for k := range pageKeys {
 		errs = append(errs, m.unregisterPageKey(k))
+	}
+	for k := range answerKeys {
+		errs = append(errs, m.unregisterAnswerKey(k))
 	}
 	m.p.Close()
 	m.plat.shown.meant(m.number, false, true)

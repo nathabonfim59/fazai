@@ -140,6 +140,7 @@ func TestLiveWebView2(t *testing.T) {
 		}
 	}
 	step("talks", l.talks)
+	step("looks", l.looks)
 	step("assets", l.files)
 	step("no way out", l.escapes)
 	step("nothing is kept", l.forgets)
@@ -173,6 +174,19 @@ fazai.onmessage=(d)=>fazai.send({echo:d.text,type:typeof d});fazai.send({want:"c
 	l.v.Load(`<script>fazai.send([typeof fazai.send, location.href, document.title])</script>`, "")
 	if got := l.message(); got != `["function","fazai-view://page/",""]` {
 		l.t.Errorf("another page: %s", got)
+	}
+}
+
+// looks is a page that knows both: it has the view's, whatever Windows is set to.
+func (l *liveWindow) looks() {
+	l.open(`<style>:root{color-scheme:light dark}</style><script>const m=matchMedia("(prefers-color-scheme: dark)");
+const say=()=>fazai.send([m.matches,getComputedStyle(document.documentElement).color]);say();m.onchange=say</script>`, "")
+	if got := l.message(); got != `[true,"rgb(255, 255, 255)"]` {
+		l.t.Errorf("on a dark view: %s", got)
+	}
+	l.v.SetLight(true)
+	if got := l.message(); got != `[false,"rgb(0, 0, 0)"]` {
+		l.t.Errorf("on a light view: %s", got)
 	}
 }
 

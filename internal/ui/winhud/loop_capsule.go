@@ -256,6 +256,7 @@ func (l *hudLoop) hideAll() error {
 // a few comparisons: no allocation, no OS call.
 func (l *hudLoop) dropTargets() error {
 	l.dropPageKeys()
+	l.dropAnswerKeys()
 	var err error
 	for _, tg := range l.targets {
 		if tg.inUse {

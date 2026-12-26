@@ -41,7 +41,7 @@ A moment before every click, a ring grows on screen where the click will land, s
 
 ## Approvals
 
-Some steps wait for you. The capsule shows an amber hand, takes keyboard focus and shows exactly what will happen: the message to send, the file to delete, the command to run with its folder and time limit. Press Enter or **Allow** to let it happen, Esc or **Deny** to refuse. From a terminal: `fazai ctl approve` or `fazai ctl deny`.
+Some steps wait for you. The capsule shows an amber hand, takes keyboard focus and shows exactly what will happen: the message to send, the file to delete, the command to run with its folder and time limit. Press Enter or **Allow** to let it happen, Esc or **Deny** to refuse. A text too long for the capsule can only be allowed after you have seen all of it: until then the button says **Scroll to the end**. Scroll with the mouse, the arrow keys or Page Down. On Windows and macOS it comes in pages. From a terminal: `fazai ctl approve` or `fazai ctl deny`.
 
 ![An approval: Star this repository, the exact step, and the buttons Deny and Allow](./images/approval.webp "An approval in the demo, which runs with takeover detection off.")
 
@@ -69,7 +69,7 @@ The cross in the corner stops the whole turn, also while fazai is asking you som
 
 - **Conversations** lists past conversations with their steps and answers. You can delete them.
 - **Settings** edits what's described in [Settings](./settings.md). Changes apply when you press Save.
-- **Setup** runs the same checks as `fazai doctor`, shows the niri key bindings with a Copy button, and the command to start fazai at login.
+- **Setup** runs the same checks as `fazai doctor`, shows the niri key bindings with a Copy button, and the command to start fazai at login. The switch **Start fazai when I log in** in Settings does the same.
 
 ## Good requests
 

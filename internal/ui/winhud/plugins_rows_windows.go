@@ -451,6 +451,11 @@ func (r *winRows) draw(d *drawItem) {
 	in := d.r
 	in.left += int32(r.sc.dev(2))
 	drawText(d.dc, r.text[id], &in, flags|dtVCenter|dtSingleLine|dtNoPrefix)
+	if c.Kind != plugins.KindRow && skin.colors.underline {
+		size := drawnSize(d.hwnd, r.fontOf(c.Kind), r.text[id], int(in.right-in.left), dtSingleLine|dtNoPrefix)
+		x, y := (in.left+in.right-int32(size.w))/2, (in.top+in.bottom+int32(size.h))/2
+		skin.fill(d.dc, rect{max(x, in.left), y - 1, min(x+int32(size.w), in.right), y}, ink)
+	}
 	switch {
 	case d.state&odsFocus == 0:
 	case skin.look == lookDark:

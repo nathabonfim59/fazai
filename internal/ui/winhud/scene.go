@@ -227,7 +227,8 @@ type Composer struct {
 	frame  *Frame
 	pages  pager
 	reply  replyReader
-	stale  bool // the pager or the reply's reader moved on from frame
+	hints  answerHints
+	stale  bool // the pager, the reply's reader or the hints moved on from frame
 }
 
 // errNoMeasurer refuses a missing measurer: frames without one would silently hide the Yolo
@@ -242,6 +243,13 @@ func NewComposer(m Measurer) (*Composer, error) {
 	return &Composer{m: m}, nil
 }
 
+// hint sets the shortcuts the next frame names on its buttons.
+func (c *Composer) hint(h answerHints) {
+	if h != c.hints {
+		c.hints, c.stale = h, true
+	}
+}
+
 // Update returns the frame for v on a monitor of bounds b and whether it differs from the
 // previous one. An unchanged frame is the same pointer.
 func (c *Composer) Update(v hudmodel.View, b Bounds) (*Frame, bool) {
@@ -251,7 +259,7 @@ func (c *Composer) Update(v hudmodel.View, b Bounds) (*Frame, bool) {
 	}
 	s := layout.Present(v)
 	c.pages.bind(v, s.HasApproval)
-	f := composeScene(s, v, c.m, b, &c.pages, &c.reply)
+	f := composeScene(s, v, c.m, b, &c.pages, &c.reply, c.hints)
 	c.key, c.bounds, c.frame, c.stale = k, b, &f, false
 	return c.frame, true
 }
@@ -307,8 +315,9 @@ const (
 
 // composeScene lays out s, which v was presented as: Scene carries the glow accent, while the
 // native capsule uses the readable dot and text roles of the state. pg is the reading state of
-// s's decision, bound to it, and rd that of its reply.
-func composeScene(s layout.Scene, v hudmodel.View, m Measurer, b Bounds, pg *pager, rd *replyReader) Frame {
+// s's decision, bound to it, and rd that of its reply; hints are the shortcuts its
+// buttons name.
+func composeScene(s layout.Scene, v hudmodel.View, m Measurer, b Bounds, pg *pager, rd *replyReader, hints answerHints) Frame {
 	f, st := Frame{Scene: s, Complete: true}, v.State
 	if s.Shape == layout.Hidden {
 		return f
@@ -325,7 +334,10 @@ func composeScene(s layout.Scene, v hudmodel.View, m Measurer, b Bounds, pg *pag
 	f.Plate, f.Hairline, f.DotColor = style.HUDPlate, style.HUDHairline, dotColor
 
 	h := newHeader(s, st, m)
-	acts := actionButtons(s, m)
+	if a := hints.buttons(s.Approval.ID, m); b.W > 0 && buttonsWidth(a[:])+2*padX > b.W {
+		hints = answerHints{} // the buttons themselves matter more
+	}
+	acts := actionButtons(s, m, hints)
 	w := max(layout.FitWidth(s.Shape, h.width(true)-2*layout.Border, b.W), h.width(true), buttonsWidth(acts)+2*padX)
 	if b.W > 0 {
 		w = min(w, b.W)
@@ -338,7 +350,7 @@ func composeScene(s layout.Scene, v hudmodel.View, m Measurer, b Bounds, pg *pag
 	if s.Shape != layout.Panel {
 		f.H = layout.Height(s.Shape, 0, b.H)
 	} else {
-		composePanel(&f, s, acts, layout.Border+hh, b.H, m, pg, rd)
+		composePanel(&f, s, acts, layout.Border+hh, b.H, m, pg, rd, hints)
 	}
 	if v.Visible {
 		f.Body = layout.Rect{W: f.W, H: f.H}

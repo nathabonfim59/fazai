@@ -190,6 +190,10 @@ static FZUIView *fz_ui_view_of(NSView *v) { return (FZUIView *)v.window; }
 	else
 		[super observeValueForKeyPath:path ofObject:o change:c context:context];
 }
+// More contrast or less motion, in System Settings under Accessibility.
+- (void)displayOptionsChanged:(NSNotification *)n {
+	[self tell:fz_ui_view_looks];
+}
 @end
 
 char *fz_ui_view_new(uint64_t id, int mode, void **view) {
@@ -242,6 +246,10 @@ char *fz_ui_view_new(uint64_t id, int mode, void **view) {
 		p.delegate = p;
 		p.ident = id;
 		[NSApp addObserver:p forKeyPath:@"effectiveAppearance" options:0 context:fz_ui_looks_changed];
+		[NSWorkspace.sharedWorkspace.notificationCenter addObserver:p
+								   selector:@selector(displayOptionsChanged:)
+								       name:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification
+								     object:nil];
 		*view = (void *)CFBridgingRetain(p);
 	FZ_UI_CATCH
 }
@@ -346,6 +354,7 @@ void fz_ui_view_free(void *view) {
 		p.ident = 0;
 		p.delegate = nil;
 		[NSApp removeObserver:p forKeyPath:@"effectiveAppearance" context:fz_ui_looks_changed];
+		[NSWorkspace.sharedWorkspace.notificationCenter removeObserver:p];
 		[p orderOut:nil];
 		[p close];
 	FZ_UI_QUIET
@@ -365,12 +374,13 @@ void fz_ui_view_read(void *view, fz_ui_view_state *out) {
 	FZ_UI_QUIET
 }
 
-void fz_ui_looks(int *dark, int *reduced) {
+void fz_ui_looks(int *dark, int *reduced, int *contrast) {
 	@autoreleasepool { @try {
 		NSAppearanceName best = [NSApp.effectiveAppearance
 			bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]];
 		*dark = [best isEqualToString:NSAppearanceNameDarkAqua];
 		*reduced = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+		*contrast = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast;
 	FZ_UI_QUIET
 }
 

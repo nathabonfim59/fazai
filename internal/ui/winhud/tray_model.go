@@ -29,12 +29,17 @@ type trayModelDeps struct {
 	// Type opens the text entry, like Open. It is nil where there is none, and the menu then
 	// lacks the item.
 	Type func()
+	// Convs opens the conversations window, like Open. nil leaves its item out.
+	Convs func()
 	// Plugins opens the plugins window, like Open. It is nil where there are none.
 	Plugins func()
 }
 
-// trayPlugins is an item only the native menus have: the Linux window has a page for it.
-const trayPlugins tray.Action = 100
+// Items only the native menus have: the Linux window has pages for them.
+const (
+	trayPlugins tray.Action = 100
+	trayConvs   tray.Action = 101
+)
 
 // trayMenu is one opening of the menu: the items as the user sees them and the guard
 // generation they were shown in. An item's command id is its Action; 0 is no choice.
@@ -86,8 +91,13 @@ func trayItems(s tray.Snapshot, typing bool) []tray.Item {
 // items is the menu for the state and settings now in effect.
 func (m *trayModel) items(st core.Status) []tray.Item {
 	items := trayItems(traySnapshot(st.State, st.Settings), m.d.Type != nil)
-	if i := slices.IndexFunc(items, func(it tray.Item) bool { return it.Action == tray.Open }); i >= 0 && m.d.Plugins != nil {
-		items = slices.Insert(items, i+1, tray.Item{Action: trayPlugins, Label: copybook.Text(copybook.PluginsOpen), Enabled: true})
+	if i := slices.IndexFunc(items, func(it tray.Item) bool { return it.Action == tray.Open }); i >= 0 {
+		if m.d.Plugins != nil {
+			items = slices.Insert(items, i+1, tray.Item{Action: trayPlugins, Label: copybook.Text(copybook.PluginsOpen), Enabled: true})
+		}
+		if m.d.Convs != nil {
+			items = slices.Insert(items, i+1, tray.Item{Action: trayConvs, Label: copybook.Text(copybook.ConversationsOpen), Enabled: true})
+		}
 	}
 	return items
 }
@@ -209,6 +219,11 @@ func (m *trayModel) choose(menu trayMenu, id uint32) bool {
 			return false
 		}
 		m.d.Plugins()
+	case trayConvs:
+		if m.d.Convs == nil {
+			return false
+		}
+		m.d.Convs()
 	case tray.Quit:
 		m.d.Quit()
 	default:

@@ -7,7 +7,8 @@ fazai daemon [--demo] [--headless]   run the daemon (also what plain `fazai` doe
 fazai ctl talk                       start listening, or stop and send if listening
 fazai ctl talk start|stop|cancel     start, stop and send, or drop the recording
 fazai ctl ask <text>                 send a typed request
-fazai ctl show [hud|window]          open the capsule's text field, or the window
+fazai ctl show [hud|window|settings] open the capsule's text field, the window, or its settings
+fazai ctl show conversations         open the past conversations
 fazai ctl cancel                     cancel the current turn
 fazai ctl resume                     continue after a pause
 fazai ctl new                        start a new conversation
@@ -32,7 +33,7 @@ Only one daemon runs per user. `fazai ctl` talks to it over `$XDG_RUNTIME_DIR/fa
 
 ## Hold to talk
 
-niri can't bind a key release, so the suggested binding is a toggle. Compositors that can bind releases (sway's `bindsym --release`, Hyprland's `bindr`) can do hold-to-talk:
+niri can't bind a key release, so the suggested binding is a toggle. Compositors that can bind releases (sway's `bindsym --release`, Hyprland's release flag) can do hold-to-talk:
 
 ```
 bindsym Mod4+Mod1+space exec fazai ctl talk start

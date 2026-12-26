@@ -49,5 +49,7 @@ void fz_ui_web_run(double seconds);
 void fz_ui_web_click(void *web, double x, double y);
 void fz_ui_web_press(void *web, const char *key, int code);
 int fz_ui_web_areas(void *web);
+// For tests too: fazai itself writes text to the clipboard, as its Copy button does.
+int fz_ui_web_copy(const char *utf8);
 
 #endif

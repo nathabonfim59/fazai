@@ -209,7 +209,7 @@ func (w *Web) pids() (page, gpu int) {
 	return int(p), int(g)
 }
 
-// click, press and areas are for tests; see web.h.
+// click, press, areas and copyText are for tests; see web.h.
 func (w *Web) click(x, y float64) { C.fz_ui_web_click(w.ref, C.double(x), C.double(y)) }
 
 func (w *Web) press(key string, code int) {
@@ -219,6 +219,12 @@ func (w *Web) press(key string, code int) {
 }
 
 func (w *Web) areas() int { return int(C.fz_ui_web_areas(w.ref)) }
+
+func (w *Web) copyText(text string) bool {
+	s := C.CString(text)
+	defer C.free(unsafe.Pointer(s))
+	return C.fz_ui_web_copy(s) != 0
+}
 
 // runLoop runs the main thread's events for a while, for tests that have no application.
 func runLoop(d time.Duration) { C.fz_ui_web_run(C.double(d.Seconds())) }

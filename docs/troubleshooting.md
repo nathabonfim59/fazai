@@ -68,7 +68,7 @@ If dictation works but the words are wrong, set a **Language hint** in [Settings
 
 | doctor says | fix |
 |---|---|
-| Can't read the keyboard and mouse | `sudo usermod -aG input "$USER"`, then log out and back in. `groups` should list `input`. |
+| Can't read the keyboard and mouse | Press **Add me to the input group** on the Setup page, or run `sudo usermod -aG input "$USER"`, then log out and back in. `groups` should list `input`. |
 | No physical keyboard and mouse found to watch | Connect them. On a machine you only reach remotely, turn off **Require takeover detection** in Settings, knowing fazai then can't stop when you grab the mouse. |
 
 ## Compositor
@@ -87,6 +87,8 @@ The browser extension check is optional. If it warns, browser work still continu
 ## Common problems
 
 **The capsule doesn't appear.** Check the daemon is running (`systemctl --user status fazai`) and that your key binding runs `fazai ctl talk`. Try it in a terminal: an error there names the problem.
+
+**fazai can't list or focus windows.** That works on niri and sway only, through the compositor's own socket. As a service on sway, fazai needs `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR` of the session; it finds the socket from those, also without `SWAYSOCK`.
 
 **Clicks land in the wrong place.** Take a fresh screenshot by asking again; windows that moved since the last look throw clicks off. If it happens on every click under a scaled or rotated output, open an issue with your output setup (`niri msg outputs` or `swaymsg -t get_outputs`).
 

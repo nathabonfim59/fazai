@@ -3,6 +3,7 @@
 package local
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"os/exec"
@@ -17,7 +18,14 @@ import (
 // alive also counts a zombie, which still answers the null signal.
 func alive(pid string) bool {
 	n, err := strconv.Atoi(pid)
-	return err == nil && unix.Kill(n, 0) == nil
+	if err != nil || unix.Kill(n, 0) != nil {
+		return false
+	}
+	// One that ended stays in the list until its parent asks, which not every container's first
+	// process does. Only Linux has this file; the state follows the name.
+	stat, _ := os.ReadFile("/proc/" + pid + "/stat")
+	_, state, _ := bytes.Cut(stat, []byte(") "))
+	return !bytes.HasPrefix(state, []byte("Z"))
 }
 
 // fakeFazai speaks until it is killed.

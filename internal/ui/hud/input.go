@@ -22,6 +22,16 @@ func (h *HUD) connect() {
 	keys.ConnectKeyPressed(h.keyPressed)
 	keys.ConnectKeyReleased(func(keyval, _ uint, _ gdk.ModifierType) { h.held.Release(keyval) })
 	w.win.AddController(keys)
+	first := gtk.NewEventControllerKey()
+	first.SetPropagationPhase(gtk.PhaseCapture)
+	first.ConnectKeyPressed(func(keyval, code uint, mods gdk.ModifierType) bool {
+		// The exact text can have the focus, to be read out or copied, and would take Enter.
+		if layout.KeyOf(keyval) == hudmodel.KeyEnter && w.detail.HasFocus() {
+			return h.keyPressed(keyval, code, mods)
+		}
+		return h.scrollPressed(keyval, code, mods)
+	})
+	w.win.AddController(first)
 	// Keys released while another window had focus never report a release here.
 	w.win.NotifyProperty("is-active", func() {
 		if !w.win.IsActive() {
@@ -75,7 +85,7 @@ func (h *HUD) act(fn func()) {
 // passes that question's ID, so a click can only answer the question it was pressed on,
 // and only while that question is still live on screen.
 func (h *HUD) answer(id string, allow bool) {
-	if h.closed || !h.scene.Answerable(id) {
+	if h.closed || !h.scene.Answerable(id) || allow && !h.read.Read() {
 		return
 	}
 	h.act(func() { h.model.Answer(id, allow) })
@@ -89,6 +99,9 @@ func (h *HUD) keyPressed(keyval, _ uint, _ gdk.ModifierType) bool {
 	key := layout.KeyOf(keyval)
 	if h.closed || key == hudmodel.KeyUnknown {
 		return false
+	}
+	if key == hudmodel.KeyEnter && h.scene.HasApproval && !h.read.Read() {
+		return true // the button says that there is more to see
 	}
 	press := hudmodel.KeyPress{Key: key, Repeat: repeat}
 	if h.scene.Entry && key == hudmodel.KeyEnter {

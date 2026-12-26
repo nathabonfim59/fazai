@@ -55,6 +55,8 @@ type Page struct {
 	htmlMissing                           *gtk.Label
 	htmlStatus                            func() string // nil leaves the switch out
 	speak                                 *speakGroup   // nil without a voice host
+	startup                               *startupGroup // nil without ShowStartup
+	setupCard                             *gtk.Box
 	picker                                *modelPicker
 	approvalWarning                       *gtk.Label
 	approvalWarningShown                  bool // cached by refresh: the draft is Yolo
@@ -96,6 +98,9 @@ func (p *Page) Open() {
 	}
 	p.content.SetSensitive(true)
 	p.lookForHTML()
+	if p.startup != nil {
+		p.startup.Look()
+	}
 	p.load()
 	p.requestModelsForDraft()
 	p.refresh()
@@ -132,6 +137,9 @@ func (p *Page) Close() {
 	if p.speak != nil {
 		p.speak.panel.Close()
 	}
+	if p.startup != nil {
+		p.startup.Close()
+	}
 	p.root.SetSensitive(false)
 }
 
@@ -153,11 +161,13 @@ func (p *Page) build() {
 	p.content.Append(p.buildAgent())
 	p.content.Append(p.buildApprovals())
 	p.content.Append(p.buildDictation())
+	p.content.Append(p.buildShortcuts())
 	if p.speak != nil {
 		p.content.Append(p.speak.box)
 	}
 	p.content.Append(p.buildScreen())
-	p.content.Append(p.buildSetup())
+	p.setupCard = p.buildSetup()
+	p.content.Append(p.setupCard)
 
 	p.scroll = gtk.NewScrolledWindow()
 	p.scroll.SetPolicy(gtk.PolicyNever, gtk.PolicyAutomatic)
@@ -416,11 +426,8 @@ func (p *Page) newChoice(title, hint copybook.Key, opts []Option, set func(*Form
 		if i > 0 {
 			b.SetGroup(c.buttons[0])
 		}
-		// Ellipsized, so a narrow window shrinks the segments instead of widening the
-		// page; the accessible name stays whole.
-		text := newLabel(copybook.Text(o.Label))
-		text.SetEllipsize(pango.EllipsizeEnd)
-		b.SetChild(text)
+		// Never cut: beside them, the row's title and description wrap instead.
+		b.SetChild(newLabel(copybook.Text(o.Label)))
 		optionAbout := about
 		if o.Detail != "" {
 			optionAbout += " " + copybook.Text(o.Detail)
