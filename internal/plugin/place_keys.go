@@ -171,9 +171,8 @@ func (p placeName) spots(home string, private []string) []string {
 }
 
 // keyLimits says why no plugin gets the folder path, which leads to real, whatever plugin.json
-// says, or "". Like offLimits it goes by the names and by what the folders are. fresh looks at the
-// whole disk again.
-func keyLimits(home string, private []string, path, real string, fresh bool) string {
+// says, or "". Like offLimits it goes by the names and by what the folders are.
+func keyLimits(home string, private []string, path, real string) string {
 	at := chainOf(real)
 	names := []string{path, real}
 	if rel, ok := at.from(home); ok {
@@ -203,7 +202,7 @@ func keyLimits(home string, private []string, path, real string, fresh bool) str
 	if at.holds(home) {
 		return whyBroad
 	}
-	spots := spotsOf(&keySpots, keyPlaces, home, private, fresh)
+	spots := spotsOf(&keySpots, keyPlaces, home, private)
 	if slices.ContainsFunc(spots, at.isIn) {
 		return whyKeys
 	}
@@ -220,7 +219,7 @@ func (c chain) isIn(place chain) bool {
 }
 
 // spotCache keeps which places of a list are on this disk: there are many, and every use of a file
-// asks. What is agreed to is judged without it.
+// asks.
 type spotCache struct {
 	mu   sync.Mutex
 	of   string
@@ -230,11 +229,19 @@ type spotCache struct {
 
 var keySpots, startSpots spotCache
 
-func spotsOf(c *spotCache, list []placeName, home string, private []string, fresh bool) []chain {
+// lookAgain forgets the places of keys that were found: what the user agrees to is judged by the disk
+// as it is then.
+func lookAgain() {
+	keySpots.mu.Lock()
+	keySpots.of = ""
+	keySpots.mu.Unlock()
+}
+
+func spotsOf(c *spotCache, list []placeName, home string, private []string) []chain {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	of := strings.Join(append([]string{home}, private...), "\x00")
-	if !fresh && c.of == of && time.Since(c.at) < 10*time.Second {
+	if c.of == of && time.Since(c.at) < 10*time.Second {
 		return c.list
 	}
 	c.of, c.at, c.list = of, time.Now(), nil
@@ -267,5 +274,5 @@ func startsItself(home string, private []string, target string) bool {
 			return true
 		}
 	}
-	return slices.ContainsFunc(spotsOf(&startSpots, startInHome, home, private, false), chain.isIn)
+	return slices.ContainsFunc(spotsOf(&startSpots, startInHome, home, private), chain.isIn)
 }

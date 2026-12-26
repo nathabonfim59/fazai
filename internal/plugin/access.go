@@ -642,6 +642,7 @@ func (m *Manager) setPaths(st *diskState, id string, mf *Manifest, s *Setting, v
 // agree makes the user's lists what the settings say now, and keeps where the plugin's own folders
 // lead, after a yes to exactly that. seen is where they led in the question, nil when none was shown.
 func (m *Manager) agree(st *diskState, id string, mf *Manifest, seen *[]agreedPlace) error {
+	lookAgain()
 	now, err := m.placesNow(mf, st.choices(id))
 	if err != nil && !m.isBuiltIn(id) {
 		return err

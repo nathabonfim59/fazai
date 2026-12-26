@@ -139,7 +139,7 @@ func offLimits(home string, private []string, path, real string) string {
 	if slices.ContainsFunc(private, chain.touches) {
 		return whyOthers
 	}
-	return keyLimits(home, private, path, real, false)
+	return keyLimits(home, private, path, real)
 }
 
 func (in *instance) apiAllow(c *lua.Call) ([]lua.Value, error) {

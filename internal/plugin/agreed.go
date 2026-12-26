@@ -29,6 +29,11 @@ var errPlacesChanged = errors.New("its folders lead somewhere else than when you
 
 // placeNow finds where a path of plugin.json leads, and refuses what no yes can give.
 func (m *Manager) placeNow(path string, file bool) (agreedPlace, error) {
+	lookAgain()
+	return m.placeOf(path, file)
+}
+
+func (m *Manager) placeOf(path string, file bool) (agreedPlace, error) {
 	return findPlace(m.opt.Home, m.private, []string{m.opt.StateDir, m.opt.ConfigDir}, path, file)
 }
 
@@ -37,7 +42,7 @@ func findPlace(home string, private, protected []string, path string, file bool)
 		return agreedPlace{}, err
 	}
 	p := agreedPlace{Path: path, Real: realPath(path)}
-	if why := keyLimits(home, private, path, p.Real, true); why != "" {
+	if why := keyLimits(home, private, path, p.Real); why != "" {
 		at := tilde(home, path)
 		if to := leads(home, path, p.Real); to != "" {
 			at += ", which leads to " + to + ","
@@ -81,7 +86,7 @@ func leads(home, path, real string) string {
 }
 
 // placesNow is what a yes to the plugin agrees to: where each of its own folders leads. What the
-// user switched off isn't part of it.
+// user switched off isn't part of it. Before a yes counts, call lookAgain.
 func (m *Manager) placesNow(mf *Manifest, you choices) ([]agreedPlace, error) {
 	a := accessOf(mf, m.opt.Home, you, true)
 	var out []agreedPlace
@@ -91,7 +96,7 @@ func (m *Manager) placesNow(mf *Manifest, you choices) ([]agreedPlace, error) {
 		if g.user || !a.works(g) || slices.ContainsFunc(out, func(p agreedPlace) bool { return samePath(p.Path, g.path) }) {
 			continue
 		}
-		p, err := m.placeNow(g.path, g.file)
+		p, err := m.placeOf(g.path, g.file)
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -162,6 +167,7 @@ func (g *grant) moved() error {
 // agreeBuiltIns keeps where the folders of the plugins that come with fazai lead, the first time
 // each is there: those plugins are on without a question. Call it with the plugin folder locked.
 func (m *Manager) agreeBuiltIns() error {
+	lookAgain()
 	st, err := m.disk.load()
 	if err != nil {
 		return err

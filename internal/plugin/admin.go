@@ -67,17 +67,19 @@ func (m *Manager) showPlaces(info *core.PluginInfo) {
 	mf, you, hash := r.b.manifest, r.you, r.b.hash
 	ask := !r.enabled || r.agreed() != nil
 	m.mu.Unlock()
-	now, err := m.asking(mf, you)
+	var asked *[]agreedPlace
 	if ask {
+		now, err := m.asking(mf, you)
+		asked = &now.places
 		info.Permissions = sentences(mf, m.opt.Home, now, true)
 		if err != nil && info.Error == "" {
 			info.Error = err.Error()
 		}
 	}
+	a := accessOf(mf, m.opt.Home, you, false)
 	for i := range info.Folders {
 		f := &info.Folders[i]
 		full, _ := expandHome(m.opt.Home, f.Path)
-		a := accessOf(mf, m.opt.Home, you, false)
 		if g := a.at(fromPermissions, full); f.On && !ask && !f.Added && g != nil && a.at(fromUser, full) == nil {
 			f.On = g.moved() == nil // it gives nothing until it is switched on again
 		}
@@ -85,7 +87,7 @@ func (m *Manager) showPlaces(info *core.PluginInfo) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.records[info.ID] == r {
-		r.listed, r.places = hash, now.places
+		r.listed, r.places = hash, asked
 	}
 }
 
@@ -164,8 +166,7 @@ func (m *Manager) Enable(id, hash string) error {
 	var seen *[]agreedPlace
 	m.mu.Lock()
 	if r := m.records[id]; r != nil && hash != "" && r.listed == hash {
-		list := r.places
-		seen = &list
+		seen = r.places
 	}
 	m.mu.Unlock()
 	return m.enable(id, hash, seen)

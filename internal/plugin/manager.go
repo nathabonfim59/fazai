@@ -117,8 +117,8 @@ type record struct {
 	enabled bool
 	err     string // why it isn't running
 	in      *instance
-	listed  string        // hash of the files whose permissions List last showed
-	places  []agreedPlace // and where their folders led
+	listed  string         // hash of the files whose permissions List last showed
+	places  *[]agreedPlace // and where their folders led; nil when that was no question
 	you     choices
 	loading *instance // being loaded; apply reaches it too
 	missed  []string  // settings changed meanwhile

@@ -273,6 +273,7 @@ func (m *Manager) adopt(found *diskState, ids []string, asked map[string][]agree
 			st.forget(id)
 			you := found.choices(id)
 			if mf, _ := m.manifestIn(found, id); mf != nil {
+				lookAgain()
 				now, _ := m.placesNow(mf, you) // what is refused gets no place, and so no access
 				if !samePlaces(now, asked[id]) {
 					return errPlacesChanged

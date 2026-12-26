@@ -363,6 +363,7 @@ func TestMovedKeyPlace(t *testing.T) {
 	os.MkdirAll(filepath.Join(profile, "Default"), 0o700)
 	os.MkdirAll(filepath.Join(p.home, ".config"), 0o700)
 	link(t, profile, filepath.Join(p.home, ".config", "chromium"))
+	lookAgain()
 	for dir, why := range map[string]string{profile: whyKeys, filepath.Join(profile, "Default"): whyKeys, filepath.Dir(profile): whyHoldsKeys} {
 		if _, err := findPlace(p.home, nil, nil, dir, false); !errors.Is(err, errDenied) || !strings.Contains(err.Error(), why) {
 			t.Errorf("%s: %v", dir, err)
@@ -374,6 +375,7 @@ func TestMovedKeyPlace(t *testing.T) {
 	// The same where the environment puts settings elsewhere.
 	conf := filepath.Join(p.home, "conf")
 	os.MkdirAll(filepath.Join(conf, "vivaldi"), 0o700)
+	lookAgain()
 	if _, err := findPlace(p.home, []string{conf}, nil, filepath.Join(conf, "vivaldi"), false); !errors.Is(err, errDenied) {
 		t.Error(err)
 	}

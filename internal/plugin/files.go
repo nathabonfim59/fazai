@@ -200,7 +200,7 @@ func (a *fileAccess) try(now *access, g *grant, path, full string, write bool) (
 			if _, err := checkUserPath(a.home, a.private, g.path, g.file); err != nil {
 				return s, err
 			}
-		} else if why := keyLimits(a.home, a.private, g.path, s.dir, false); why != "" {
+		} else if why := keyLimits(a.home, a.private, g.path, s.dir); why != "" {
 			return s, fmt.Errorf("%w: %s %s", errDenied, g.path, why)
 		}
 		if err := a.checkGrant(g.path, s.dir); err != nil {
