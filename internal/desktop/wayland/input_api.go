@@ -124,6 +124,10 @@ func (e *Input) run(ctx context.Context, fn func() error) error {
 	} else {
 		clear(e.held)
 	}
+	// What was being sent when the action was canceled fails with the time that ended, not with why.
+	if cause := ctx.Err(); cause != nil && errors.Is(err, os.ErrDeadlineExceeded) && !errors.Is(err, cause) {
+		err = fmt.Errorf("%w (%w)", cause, err)
+	}
 	return err
 }
 

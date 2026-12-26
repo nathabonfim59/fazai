@@ -128,3 +128,7 @@ func (q *uiQueue) stop() {
 
 // done is closed once the queue stops: every posted function that has not run never will.
 func (q *uiQueue) done() <-chan struct{} { return q.closed }
+
+// nudge has the loop settle once more. A queue that is full or closed does so by itself, or never
+// will again.
+func (q *uiQueue) nudge() { _ = q.post(func() {}) }

@@ -150,6 +150,7 @@ type hudLoop struct {
 	gen        uint64     // the overlay generation hover and press belong to
 	inputSince uint64     // input stamped before this predates the last guard edge
 	pages      pagingInput
+	answers    answerInput
 
 	dirty, placeDirty, displaysDirty bool
 
@@ -185,6 +186,7 @@ func (l *hudLoop) start(st core.Status) error {
 	}
 	l.passive = s
 	l.startPages()
+	l.startAnswers()
 	l.gen, l.inputSince = l.ov.inputGeneration(), l.plat.inputClock()
 	l.displaysDirty, l.dirty = true, true
 	return l.step()
@@ -264,7 +266,8 @@ func (l *hudLoop) timer() {
 // what they ask for waits in the queue.
 func (l *hudLoop) startViews(h *stageHost, plat stagePlatform) {
 	st := newNativeStage(plat, l.ov, func() core.State { return l.model.View().State }, l.ctl.Settings(), h.post, h.inbox.Emit, l.now)
-	l.views, h.views = st, st
+	l.views = st
+	h.start(st, l.ctl.Settings)
 }
 
 // late is timer for a caller inside a loop of the system's own, where the timer's message is lost.
@@ -293,6 +296,7 @@ func (l *hudLoop) step() error {
 	l.checkGuard()
 	l.collectPage()
 	l.runClick()
+	l.runAnswerKey()
 	l.runPageTurn()
 	if l.displaysDirty {
 		l.displaysDirty = false
@@ -300,6 +304,7 @@ func (l *hudLoop) step() error {
 			return err
 		}
 	}
+	l.syncHints()
 	if l.dirty || l.placeDirty {
 		if err := l.syncCapsule(); err != nil {
 			return err
@@ -309,6 +314,14 @@ func (l *hudLoop) step() error {
 		return err
 	}
 	l.syncPages()
+	l.syncAnswers()
+	if l.syncHints() { // a shortcut was refused: its button must not name it
+		if err := l.syncCapsule(); err != nil {
+			return err
+		}
+		l.syncPages()
+		l.syncAnswers()
+	}
 	if l.views != nil {
 		l.viewsNext = l.views.step(l.now())
 	}
@@ -457,7 +470,7 @@ func (l *hudLoop) close() error {
 	if l.views != nil {
 		l.views.close()
 	}
-	errs = append(errs, l.closePages())
+	errs = append(errs, l.closePages(), l.closeAnswers())
 	for _, tg := range l.targets {
 		errs = append(errs, tg.release())
 	}

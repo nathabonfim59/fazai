@@ -1,6 +1,8 @@
 package winhud
 
 import (
+	"math"
+
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
@@ -47,6 +49,7 @@ type roles struct {
 	muted     style.RGB // explains the text beside it
 	disabled  style.RGB
 	link      style.RGB
+	underline bool // links are underlined: their colour alone doesn't tell them
 	warn      style.RGB
 	bad       style.RGB
 
@@ -102,6 +105,31 @@ var (
 		thumb:    style.Dark.ChipEdge,
 	}
 )
+
+// readableLinks gives links the plain text's colour and an underline where their own can't be read.
+// The system's link colour is made for its window colour, and fazai's windows have a button's.
+func (r roles) readableLinks() roles {
+	if min(ratio(r.link, r.window), ratio(r.link, r.down)) < 4.5 {
+		r.link, r.underline = r.text, true
+	}
+	return r
+}
+
+// ratio is the contrast of two colours as WCAG has it, 1 to 21.
+func ratio(a, b style.RGB) float64 {
+	light := func(c style.RGB) float64 {
+		part := func(v uint8) float64 {
+			f := float64(v) / 255
+			if f <= 0.04045 {
+				return f / 12.92
+			}
+			return math.Pow((f+0.055)/1.055, 2.4)
+		}
+		return 0.2126*part(c.R) + 0.7152*part(c.G) + 0.0722*part(c.B)
+	}
+	x, y := light(a), light(b)
+	return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+}
 
 // barView is what a scroll bar shows: page of all units, from pos.
 type barView struct{ all, page, pos int }

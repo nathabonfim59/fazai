@@ -7,7 +7,7 @@ Say what you want; fazai does it on your Linux desktop. Hold a key, speak (trans
 subscription, looks at the screen and clicks, types and scrolls for you, showing each step
 in a small capsule at the top of the screen. Touch your mouse or keyboard and it stops.
 
-Wayland first, [niri](https://github.com/YaLTeR/niri) first (also sway, Hyprland, river).
+Wayland first, [niri](https://github.com/YaLTeR/niri) first (also sway, Hyprland, river; the window list needs niri or sway).
 
 **Docs:** https://nathabonfim59.github.io/fazai/
 
@@ -89,7 +89,7 @@ HUD cancels the current turn (or bind `fazai ctl cancel` to a key, see
     fazai ctl talk                       start listening, or stop and send if listening
     fazai ctl talk start|stop|cancel     explicit hold-style control
     fazai ctl ask <text>                 send a typed request
-    fazai ctl show [hud|window]          HUD in text mode / the main window
+    fazai ctl show [hud|window|settings] HUD in text mode / the main window / its Settings page
     fazai ctl show conversations         the past conversations
     fazai ctl cancel | resume            cancel the turn / resume after a pause
     fazai ctl new                        start a new conversation

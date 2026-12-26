@@ -46,3 +46,20 @@ func TestMacSettingsSaveTheTheme(t *testing.T) {
 	r.ctl.events <- core.Event{Kind: core.EvSettings} // as every save is announced
 	r.until("the dark window", func() bool { return f.theme == cocoa.ThemeDark })
 }
+
+// More contrast has the system's own look win over the chosen theme, as Windows' high contrast does.
+func TestMacViewFollowsTheContrast(t *testing.T) {
+	r := newMacRig(t)
+	r.main(func() { r.m.light = true })
+	r.ctl.set(func(s *core.Status) { s.Settings.Theme = core.ThemeDark })
+	r.ctl.events <- core.Event{Kind: core.EvSettings}
+	v := r.showView(core.ViewWindow)
+	r.until("the dark theme", func() bool { return !v.light })
+	for _, on := range []bool{true, false} {
+		r.main(func() {
+			r.m.contrast = on
+			v.ev.Tell(cocoa.ViewEvent{Kind: cocoa.ViewLooks})
+		})
+		r.until("the look with the setting changed", func() bool { return v.light == on })
+	}
+}

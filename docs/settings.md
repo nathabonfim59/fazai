@@ -20,7 +20,10 @@ Change settings on the Settings page of the fazai window (`fazai ctl show window
 | **Show markers and annotations** | on | The ring before each click, and the circles, arrows and labels the agent draws to point things out. |
 | **HUD position** | Top | The edge of the screen the capsule appears on. |
 | **Theme** | System | How fazai's windows look: like your desktop, always light or always dark. The capsule is always dark. |
-| **Custom HTML screens** | off | Lets plugins and the agent show pages they wrote themselves. Needs WebKitGTK 6, and works on Linux only. See [Plugins](./plugins.md). |
+| **Custom HTML screens** | off | Lets plugins and the agent show pages they wrote themselves. Needs WebKitGTK 6 on Linux and the WebView2 Runtime on Windows. See [Plugins](./plugins.md#html-screens). |
+| **Talk** shortcut | Ctrl+Alt+Shift+V | On Windows and macOS: starts and stops listening from any app. On Linux your compositor has the shortcuts, and Settings shows niri bindings to copy. |
+| **Type a request** shortcut | Ctrl+Alt+Shift+Space | On Windows and macOS: opens and closes the prompt from any app. |
+| **Start fazai when I log in** | off | Starts fazai with your session. It acts at once, without **Save**, and isn't kept in `settings.json`: the switch shows what the system has. On Linux it enables the systemd user service. It never changes a service or entry that you made yourself. |
 | **Say what fazai is doing** | off | Reads the capsule's steps aloud, in English. See [Speaking aloud](#speaking-aloud). |
 | **Read the start of the answer** | off | Reads the first sentence of each answer aloud, in English or Portuguese. |
 | **Voice engine** | Not chosen | What speaks: the local model or the voices of your system. |
@@ -83,7 +86,7 @@ These are the Linux paths. [Windows](./windows.md#settings-and-data) and [macOS]
 
 History holds your requests, the agent's answers and a one-line summary of each step. It never holds screenshots or audio. Delete conversations from the Conversations page, or remove the folder.
 
-`settings.json` is written by the window; you rarely need to edit it. If you do, stop the daemon first. Fields you leave out keep their defaults, and if fazai can't read the file it reports the problem and runs with the defaults. The field names are `agent` (`claude`, `codex` or `opencode`, with empty meaning `claude`), `model`, `effort`, `approvals` (`consequential`, `everything`, `nothing` or `yolo`), `need_takeover`, `language`, `continue_within` (in nanoseconds), `show_overlay`, `hud_edge` (`top` or `bottom`), `theme` (`light` or `dark`, with empty following the desktop), `allow_html`, `speak_steps`, `speak_replies`, `speak_engine` (`local` or `system`, with empty meaning not chosen), `speak_voice_en`, `speak_voice_pt`, `speak_speed` (50 to 200, with 0 meaning 100) and `speak_volume` (1 to 100, with 0 meaning 80).
+`settings.json` is written by the window; you rarely need to edit it. If you do, stop the daemon first. Fields you leave out keep their defaults, and if fazai can't read the file it reports the problem and runs with the defaults. The field names are `agent` (`claude`, `codex` or `opencode`, with empty meaning `claude`), `model`, `effort`, `approvals` (`consequential`, `everything`, `nothing` or `yolo`), `need_takeover`, `language`, `continue_within` (in nanoseconds), `show_overlay`, `hud_edge` (`top` or `bottom`), `theme` (`light` or `dark`, with empty following the desktop), `allow_html`, `talk_shortcut` and `type_shortcut` (such as `ctrl+alt+shift+v`, `off` for none, with empty meaning the default; Windows and macOS only), `speak_steps`, `speak_replies`, `speak_engine` (`local` or `system`, with empty meaning not chosen), `speak_voice_en`, `speak_voice_pt`, `speak_speed` (50 to 200, with 0 meaning 100) and `speak_volume` (1 to 100, with 0 meaning 80).
 
 ## Environment
 

@@ -1,7 +1,8 @@
 (() => {
   // Taken before the page runs, so what it does to these names later changes nothing here.
-  const handlers = window.webkit.messageHandlers.fazai;
-  const post = handlers.postMessage.bind(handlers);
+  const kit = window.webkit && window.webkit.messageHandlers.fazai;
+  const edge = kit ? null : window.chrome.webview;
+  const post = kit ? kit.postMessage.bind(kit) : edge.postMessage.bind(edge);
   const { stringify, parse } = JSON;
   const MAX = 1 << 20;
   const waiting = [];
@@ -28,11 +29,11 @@
     },
   };
   Object.defineProperty(window, "fazai", { value: Object.freeze(fazai) });
-  Object.defineProperty(window, "__fazaiReceive", {
-    value(text) {
-      const value = parse(text);
-      if (handler) deliver(value);
-      else if (waiting.length < 100) waiting.push(value);
-    },
-  });
+  const receive = (text) => {
+    const value = parse(text);
+    if (handler) deliver(value);
+    else if (waiting.length < 100) waiting.push(value);
+  };
+  if (edge) edge.addEventListener("message", (e) => receive(e.data));
+  else Object.defineProperty(window, "__fazaiReceive", { value: receive });
 })();

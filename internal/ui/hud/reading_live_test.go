@@ -1,0 +1,213 @@
+//go:build linux
+
+package hud
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+
+	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/desktop"
+	"github.com/nathabonfim59/fazai/internal/desktop/wayland"
+	"github.com/nathabonfim59/fazai/internal/ui/hudmodel"
+	"github.com/nathabonfim59/fazai/internal/ui/uitest"
+)
+
+type readingSpy struct{ answers []string }
+
+func (*readingSpy) Submit(string) {}
+func (*readingSpy) Cancel()       {}
+func (*readingSpy) Resume()       {}
+func (s *readingSpy) Answer(id string, allow bool) {
+	s.answers = append(s.answers, fmt.Sprint(id, " ", allow))
+}
+
+type readingLive struct {
+	*liveHUD
+	in   *wayland.Input
+	spy  *readingSpy
+	dir  string
+	turn int
+}
+
+// TestLiveReading answers long and short questions with a real pointer and real keys: a long one
+// can only be allowed after all of it was on screen. Run by live-outputs.sh reading.
+func TestLiveReading(t *testing.T) {
+	uitest.Live(t)
+	env := uitest.RequireLiveOutputs(t)
+	l := &readingLive{liveHUD: startLiveHUD(t), in: wayland.NewInput(), spy: &readingSpy{}, dir: os.Getenv("FAZAI_LIVE_DIR")}
+	l.h.model = hudmodel.New(core.Status{State: core.StateIdle, Settings: core.DefaultSettings()}, l.spy, nil)
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		l.in.ReleaseAll(ctx)
+	})
+	out := env.Layout[env.Focus].Logical
+	l.input("move the pointer away", func(ctx context.Context) error {
+		return l.in.Move(ctx, desktop.Point{X: out.X + out.W - 8, Y: out.Y + out.H - 8})
+	})
+	l.keys("shift")
+
+	var lines []string
+	for i := range 40 {
+		lines = append(lines, fmt.Sprintf("echo line %02d", i))
+	}
+	lines[3] = "echo " + strings.Repeat("wide ", 40) + "; rm -rf ./hidden-at-the-side"
+	long := strings.Join(lines, "\n") + "\nrm -rf ./build"
+
+	// Short: Enter allows as before.
+	id := l.ask("Run a command?", "ls", "Runs on this computer")
+	l.shoot("reading-short")
+	l.wantAllow(true)
+	l.keys("enter")
+	l.wantAnswer(id + " true")
+
+	// Long, with the keyboard.
+	id = l.ask("Run a command?", long, "Runs on this computer")
+	l.wantAllow(false)
+	l.shoot("reading-long-start")
+	l.keys("enter")
+	l.click(l.h.w.allow)
+	l.wantAnswer("")
+	pages := 0
+	for box := l.h.w.detailScroll.VAdjustment(); box.Value()+box.PageSize() < box.Upper(); pages++ {
+		if pages == 30 {
+			t.Fatal("Page Down doesn't reach the end")
+		}
+		l.wantAllow(false)
+		l.keys("pagedown")
+	}
+	l.wantAllow(true)
+	l.shoot("reading-long-end")
+	if pages < 3 {
+		t.Errorf("the end was %d pages away", pages)
+	}
+	l.keys("enter")
+	l.wantAnswer(id + " true")
+
+	// Long, with the pointer. A jump to the end leaves a gap, so it doesn't count.
+	id = l.ask("Run a command?", long, "Runs on this computer")
+	box := l.h.w.detailScroll.VAdjustment()
+	box.SetValue(box.Upper())
+	waitIdle(l.liveHUD, 200*time.Millisecond)
+	l.wantAllow(false)
+	l.keys("enter")
+	l.wantAnswer("")
+	box.SetValue(0)
+	for i := 0; box.Value()+box.PageSize() < box.Upper(); i++ {
+		if i == 100 {
+			t.Fatal("the wheel doesn't reach the end")
+		}
+		l.input("turn the wheel", func(ctx context.Context) error { return l.in.Scroll(ctx, l.middle(l.h.w.detailScroll), 0, 1) })
+		waitIdle(l.liveHUD, 80*time.Millisecond)
+	}
+	l.wantAllow(true)
+	l.click(l.h.w.allow)
+	l.wantAnswer(id + " true")
+
+	// A title and a reason that fill the output scroll with the panel.
+	id = l.ask(strings.Repeat("Is this long question fine with you? ", 14), long, strings.Repeat("It has many reasons. ", 20))
+	l.wantAllow(false)
+	l.shoot("reading-tall-start")
+	l.keys("enter")
+	l.wantAnswer("")
+	for i := 0; !l.h.read.Read(); i++ {
+		if i == 60 {
+			t.Fatalf("Page Down doesn't reach the end: %+v", l.h.read)
+		}
+		l.keys("pagedown")
+	}
+	l.wantAllow(true)
+	l.shoot("reading-tall-end")
+	l.click(l.h.w.allow)
+	l.wantAnswer(id + " true")
+
+	// No is always possible.
+	id = l.ask("Run a command?", long, "")
+	l.keys("esc")
+	l.wantAnswer(id + " false")
+}
+
+// ask shows a question of its own and gives the capsule the keyboard with a click on its title.
+func (l *readingLive) ask(title, detail, risk string) string {
+	l.t.Helper()
+	l.turn++
+	l.spy.answers = nil
+	id := fmt.Sprintf("q%d", l.turn)
+	l.h.model.Apply(core.Event{Kind: core.EvState, Conversation: "reading", Turn: l.turn, State: core.StateWaiting})
+	l.h.model.Apply(core.Event{Kind: core.EvApprovalRequested, Conversation: "reading", Turn: l.turn, Approval: &core.Approval{
+		ID: id, StepID: "s", Title: title, Detail: detail, Risk: risk, Expires: time.Now().Add(5 * time.Minute)}})
+	l.h.Refresh()
+	l.settle(nil)
+	l.click(l.h.w.label)
+	l.iterate("the capsule to get the keyboard", l.h.w.win.IsActive)
+	waitIdle(l.liveHUD, hudmodel.AllowDelay+100*time.Millisecond)
+	return id
+}
+
+func (l *readingLive) input(what string, fn func(context.Context) error) {
+	l.t.Helper()
+	if err := uitest.PrivateWayland(); err != nil {
+		l.t.Fatalf("%s: refusing to send input: %v", what, err)
+	}
+	l.offThread(what, func() error {
+		ctx, cancel := context.WithTimeout(l.t.Context(), commandBudget)
+		defer cancel()
+		return fn(ctx)
+	})
+}
+
+func (l *readingLive) keys(chord string) {
+	l.t.Helper()
+	l.input("press "+chord, func(ctx context.Context) error { return l.in.Keys(ctx, []string{chord}) })
+	waitIdle(l.liveHUD, 150*time.Millisecond)
+}
+
+func (l *readingLive) middle(w gtk.Widgetter) desktop.Point {
+	b, ok := gtk.BaseWidget(w).ComputeBounds(l.h.w.win)
+	if !ok {
+		l.t.Fatal("a widget has no place")
+	}
+	return hudRegionPoint(l.t, l.h, int(b.X()+b.Width()/2), int(b.Y()+b.Height()/2))
+}
+
+func (l *readingLive) click(w gtk.Widgetter) {
+	l.t.Helper()
+	at := l.middle(w)
+	l.input("click", func(ctx context.Context) error { return l.in.Click(ctx, at, desktop.ButtonLeft, 1) })
+	waitIdle(l.liveHUD, 150*time.Millisecond)
+}
+
+func (l *readingLive) wantAllow(ready bool) {
+	l.t.Helper()
+	b := l.h.w.allow
+	if label := b.Label(); b.Sensitive() != ready || label != allowLabel(!ready) || l.h.read.Read() != ready {
+		l.t.Errorf("Allow is %q, usable %v, read %v; want ready %v (%+v)", label, b.Sensitive(), l.h.read.Read(), ready, l.h.read)
+	}
+}
+
+func (l *readingLive) wantAnswer(want string) {
+	l.t.Helper()
+	if got := strings.Join(l.spy.answers, ", "); got != want {
+		l.t.Errorf("answered %q, want %q", got, want)
+	}
+}
+
+func (l *readingLive) shoot(scene string) {
+	l.t.Helper()
+	l.offThread("picture of "+scene, func() error {
+		out, err := exec.Command("grim", "-s", "2", "-o", "HEADLESS-1", filepath.Join(l.dir, scene+".HEADLESS-1.png")).CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("%w: %s", err, out)
+		}
+		return nil
+	})
+}

@@ -13,6 +13,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
 	"github.com/nathabonfim59/fazai/internal/ui/tray"
+	"github.com/nathabonfim59/fazai/internal/ui/webview/webkit"
 )
 
 // fakeMac stands in for AppKit and the window server, so the whole HUD runs in a test with
@@ -38,6 +39,7 @@ type fakeMac struct {
 	views    []*fakeView
 	inUse    int  // the display with the keyboard focus
 	light    bool // the system's appearance
+	contrast bool // more of it, in Accessibility
 	keys     map[cocoa.Key]*fakeHotKey
 
 	mu      sync.Mutex
@@ -302,11 +304,11 @@ func (s *fakeStatus) choose(a tray.Action, own bool) {
 type fakeHotKey struct {
 	m       *fakeMac
 	k       cocoa.Key
-	pressed func(at uint64, own bool)
+	pressed func(up bool, at uint64, own bool)
 	stuck   bool
 }
 
-func (m *fakeMac) newHotKey(k cocoa.Key, pressed func(uint64, bool)) (hotKeyOps, error) {
+func (m *fakeMac) newHotKey(k cocoa.Key, pressed func(bool, uint64, bool)) (hotKeyOps, error) {
 	if err := m.taken[k]; err != nil {
 		return nil, err
 	}
@@ -396,7 +398,7 @@ type fakeForm struct {
 	ev                   cocoa.FormEvents
 	number               int
 	visible, key, closed bool
-	keeps                bool
+	keeps, recording     bool
 	ctls                 map[int]cocoa.Control
 	states               map[int]cocoa.ControlState
 	at                   map[int]cocoa.Rect
@@ -514,8 +516,9 @@ func (f *fakeForm) WriteStory(_, at, n int, text string, runs []cocoa.StoryRun) 
 func (f *fakeForm) StoryAtEnd(int) bool   { return false }
 func (f *fakeForm) ScrollStory(int, bool) {}
 
-func (f *fakeForm) Key() bool { return f.key }
-func (f *fakeForm) Close()    { f.Hide(); f.closed = true }
+func (f *fakeForm) Key() bool      { return f.key }
+func (f *fakeForm) Record(on bool) { f.recording = on }
+func (f *fakeForm) Close()         { f.Hide(); f.closed = true }
 
 func (f *fakeForm) Show(key, center bool) (bool, int, error) {
 	f.m.order(f.number, 0, true)
@@ -532,7 +535,11 @@ func (f *fakeForm) Hide() (bool, bool, error) {
 	if f.visible {
 		f.m.order(f.number, 0, false)
 	}
+	had := f.key
 	f.visible, f.key = false, f.keeps
+	if had && !f.key && f.ev.Resigned != nil {
+		f.ev.Resigned()
+	}
 	return false, f.keeps, nil
 }
 
@@ -790,7 +797,40 @@ type fakeView struct {
 	at                            cocoa.Rect
 	pw, ph                        int
 	shows                         int
+	web                           *fakeWeb // its page
 }
+
+// fakeWeb is a page's web view that loads what it is told to at once.
+type fakeWeb struct {
+	ev                   webkit.Events
+	at                   webkit.Rect
+	radius               float64
+	got                  []string
+	shown, focused, held bool
+	muted                bool
+	closed               bool
+}
+
+func (v *fakeView) NewWeb(s webkit.Settings, ev webkit.Events) (webkit.Web, error) {
+	v.web = &fakeWeb{ev: ev, radius: s.Radius}
+	return v.web, nil
+}
+
+func (w *fakeWeb) Load(uri string) error                       { w.ev.Navigate(uri, true); return nil }
+func (w *fakeWeb) Receive(data string) error                   { w.got = append(w.got, data); return nil }
+func (w *fakeWeb) Ping() error                                 { return nil }
+func (w *fakeWeb) Respond(uint64, int, map[string]string) bool { return true }
+func (w *fakeWeb) Data(uint64, []byte) bool                    { return true }
+func (w *fakeWeb) Finish(uint64)                               {}
+func (w *fakeWeb) Refuse(uint64)                               {}
+func (w *fakeWeb) Place(at webkit.Rect) error                  { w.at = at; return nil }
+func (w *fakeWeb) Show(on bool)                                { w.shown = on }
+func (w *fakeWeb) Focus()                                      { w.focused = true }
+func (w *fakeWeb) Blur()                                       { w.focused = false }
+func (w *fakeWeb) HoldMenus(on bool)                           { w.held = on }
+func (w *fakeWeb) Mute(on bool)                                { w.muted = on }
+func (w *fakeWeb) Memory() (int64, error)                      { return 0, nil }
+func (w *fakeWeb) Close()                                      { w.closed = true }
 
 // fakeOpen is the system's file chooser.
 type fakeOpen struct {
@@ -840,8 +880,8 @@ func (m *fakeMac) measure(_ cocoa.ControlKind, text string, width float64) (w, h
 	return w, h
 }
 
-func (m *fakeMac) looks() (dark, reduced bool) { return !m.light, false }
-func (m *fakeMac) mainScreen() int             { return m.inUse }
+func (m *fakeMac) looks() (dark, reduced, contrast bool) { return !m.light, false, m.contrast }
+func (m *fakeMac) mainScreen() int                       { return m.inUse }
 
 func (m *fakeMac) newView(k cocoa.ViewKind, ev cocoa.ViewEvents) (viewOps, error) {
 	v := &fakeView{m: m, kind: k, ev: ev, number: m.number()}

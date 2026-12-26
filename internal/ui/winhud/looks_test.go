@@ -135,3 +135,26 @@ func TestHighContrastBeatsThePagesTheme(t *testing.T) {
 		}
 	}
 }
+
+func TestLinksCanBeReadInHighContrast(t *testing.T) {
+	grey := func(v uint8) style.RGB { return style.RGB{R: v, G: v, B: v} }
+	yellow := style.RGB{R: 0xff, G: 0xff}
+	for name, c := range map[string]struct {
+		link, face, text style.RGB
+		own              bool // keeps its colour
+	}{
+		"yellow on black":           {yellow, grey(0), grey(255), true},
+		"pale on a light button":    {grey(0xe0), grey(0xf5), grey(0), false},
+		"yellow on a white button":  {yellow, grey(255), grey(0), false},
+		"dark blue on a black face": {style.RGB{B: 0x9f}, grey(0), grey(255), false},
+	} {
+		r := roles{window: c.face, down: c.face, link: c.link, text: c.text}.readableLinks()
+		if r.underline == c.own || c.own != (r.link == c.link) || !c.own && r.link != c.text {
+			t.Errorf("%s: link %v, underlined %t", name, r.link, r.underline)
+		}
+		nrgba := func(c style.RGB) color.NRGBA { return color.NRGBA{R: c.R, G: c.G, B: c.B, A: 0xff} }
+		if got := uitest.ContrastRatio(nrgba(r.link), nrgba(c.face)); got < 4.5 {
+			t.Errorf("%s: %.2f:1", name, got)
+		}
+	}
+}

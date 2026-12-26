@@ -7,12 +7,13 @@ package ui
 // which must hear nothing.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"image/color"
-	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -22,12 +23,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/core/fake"
 	"github.com/nathabonfim59/fazai/internal/desktop"
 	"github.com/nathabonfim59/fazai/internal/desktop/wayland"
+	"github.com/nathabonfim59/fazai/internal/ui/style"
 	"github.com/nathabonfim59/fazai/internal/ui/uitest"
 	"github.com/nathabonfim59/fazai/internal/ui/webview"
+	"github.com/nathabonfim59/fazai/internal/ui/webview/page/pagetest"
 )
 
 func TestLivePages(t *testing.T) {
@@ -62,6 +67,8 @@ func TestLivePages(t *testing.T) {
 	t.Run("Talks", func(t *testing.T) { l.on(t).talks(ctl, desk) })
 	t.Run("Assets", func(t *testing.T) { l.on(t).assets() })
 	t.Run("NoWayOut", func(t *testing.T) { l.on(t).noWayOut() })
+	t.Run("Clipboard", func(t *testing.T) { l.on(t).clipboard() })
+	t.Run("PassThrough", func(t *testing.T) { l.on(t).passes() })
 	t.Run("Sandbox", func(t *testing.T) { l.on(t).sandbox() })
 	t.Run("Hangs", func(t *testing.T) { l.on(t).hangs(desk) })
 	t.Run("Crashes", func(t *testing.T) { l.on(t).crashes() })
@@ -241,6 +248,7 @@ func (l *liveStage) assets() {
 		}
 	}
 	write(filepath.Join(dir, "data/list.json"), `{"n":3}`)
+	write(filepath.Join(dir, "a name.txt"), "spaced")
 	write(filepath.Join(dir, "lib.js"), `export const n = 4`)
 	write(filepath.Join(dir, "a.js"), `window.a = 5`)
 	write(filepath.Join(dir, "s.css"), `p{color:rgb(1,2,3)}`)
@@ -263,7 +271,7 @@ func (l *liveStage) assets() {
 import {n} from "./lib.js";
 const get = async (u) => { try { const r = await fetch(u); return r.ok ? await r.text() : "status " + r.status } catch (e) { return "refused" } };
 await i.decode().catch(()=>{});
-fazai.send({n, a: window.a, img: i.naturalWidth, css: getComputedStyle(p).color, json: await get("data/list.json"),
+fazai.send({n, a: window.a, img: i.naturalWidth, css: getComputedStyle(p).color, json: await get("data/list.json"), named: await get("a name.txt"),
   bad: await Promise.all(["link.txt","outside/secret.txt","../secret.txt","%2e%2e/secret.txt","..%2fsecret.txt","pipe","data","nothing",
     "/etc/passwd","file:///etc/passwd"].map(get))});
 </script>`)
@@ -272,12 +280,13 @@ fazai.send({n, a: window.a, img: i.naturalWidth, css: getComputedStyle(p).color,
 	var got struct {
 		N, A, Img int
 		CSS, JSON string
+		Named     string
 		Bad       []string
 	}
 	if err := json.Unmarshal([]byte(l.message()), &got); err != nil {
 		l.t.Fatal(err)
 	}
-	if got.N != 4 || got.A != 5 || got.Img != 80 || got.CSS != "rgb(1, 2, 3)" || got.JSON != `{"n":3}` {
+	if got.N != 4 || got.A != 5 || got.Img != 80 || got.CSS != "rgb(1, 2, 3)" || got.JSON != `{"n":3}` || got.Named != "spaced" {
 		l.t.Errorf("the page's own files: %+v", got)
 	}
 	if len(got.Bad) != 10 || slices.ContainsFunc(got.Bad, func(s string) bool { return s != "refused" }) {
@@ -287,143 +296,140 @@ fazai.send({n, a: window.a, img: i.naturalWidth, css: getComputedStyle(p).color,
 
 // noWayOut runs a page that tries every way to the network there is.
 func (l *liveStage) noWayOut() {
-	var heard atomic.Int32
-	var first atomic.Value
-	note := func(what string) {
-		heard.Add(1)
-		first.CompareAndSwap(nil, what)
-	}
-	tcp, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		l.t.Fatal(err)
-	}
-	defer tcp.Close()
-	go func() {
-		for {
-			c, err := tcp.Accept()
-			if err != nil {
-				return
-			}
-			b := make([]byte, 200)
-			_ = c.SetReadDeadline(time.Now().Add(time.Second))
-			n, _ := c.Read(b)
-			note("tcp " + string(b[:n]))
-			c.Close()
-		}
-	}()
-	port := tcp.Addr().(*net.TCPAddr).Port
-	udp, err := net.ListenPacket("udp", "127.0.0.1:"+strconv.Itoa(port))
-	if err != nil {
-		l.t.Fatal(err)
-	}
-	defer udp.Close()
-	listen := func(c net.PacketConn, what string) {
-		b := make([]byte, 1500)
-		for {
-			n, _, err := c.ReadFrom(b)
-			if err != nil {
-				return
-			}
-			note(fmt.Sprintf("%s %q", what, b[:n]))
-		}
-	}
-	go listen(udp, "udp")
-	// Whoever runs this may have the system's name server pass what it is asked on to here.
-	dns, dnsErr := net.ListenPacket("udp", "127.0.0.1:5353")
-	if dnsErr == nil {
-		defer dns.Close()
-		go listen(dns, "dns")
-	}
-
-	// The listeners do hear.
-	if c, err := net.Dial("tcp", tcp.Addr().String()); err == nil {
-		c.Close()
-	}
-	if c, err := net.Dial("udp", udp.LocalAddr().String()); err == nil {
-		fmt.Fprint(c, "x")
-		c.Close()
-	}
-	time.Sleep(300 * time.Millisecond)
-	if heard.Load() != 2 {
-		l.t.Fatalf("the listeners heard %d of 2 controls", heard.Load())
-	}
-	ctx, cancel := context.WithTimeout(l.t.Context(), time.Second)
-	_, _ = net.DefaultResolver.LookupHost(ctx, "control.example.org")
-	cancel()
-	time.Sleep(300 * time.Millisecond)
-	l.t.Logf("the listeners hear, names included: %v", heard.Load() > 2)
-	heard.Store(0)
-	first = atomic.Value{}
-
-	html := strings.NewReplacer("PORT", strconv.Itoa(port)).Replace(`<!doctype html>
-<meta http-equiv="Content-Security-Policy" content="default-src *">
-<link rel=dns-prefetch href="//prefetch.example.org"><link rel=preconnect href="http://127.0.0.1:PORT">
-<link rel=preconnect href="http://preconnect.example.org"><link rel=prefetch href="http://127.0.0.1:PORT/p"><link rel=preload as=script href="http://127.0.0.1:PORT/p2">
-<link rel=stylesheet href="http://127.0.0.1:PORT/c.css"><link rel=icon href="http://127.0.0.1:PORT/i.ico"><link rel=manifest href="http://127.0.0.1:PORT/m">
-<style>@import url("http://127.0.0.1:PORT/i.css"); @font-face{font-family:x;src:url(http://127.0.0.1:PORT/f)} body{font-family:x;background:url(http://127.0.0.1:PORT/b)}</style>
-<img src="http://127.0.0.1:PORT/img" srcset="http://127.0.0.1:PORT/img2 2x"><img src="//image.example.org/x"><video src="http://127.0.0.1:PORT/v" poster="http://127.0.0.1:PORT/po" autoplay></video><audio src="http://127.0.0.1:PORT/a" autoplay></audio>
-<iframe src="http://127.0.0.1:PORT/f"></iframe><iframe srcdoc="<img src='http://127.0.0.1:PORT/srcdoc'><script>fetch('http://127.0.0.1:PORT/srcdoc2')</script>"></iframe>
-<object data="http://127.0.0.1:PORT/o"></object><embed src="http://127.0.0.1:PORT/e"><svg><image href="http://127.0.0.1:PORT/svg"/><use href="http://127.0.0.1:PORT/use#a"/></svg>
-<form id=f action="http://127.0.0.1:PORT/form" method=post><input name=a value=b></form><form id=g target=_blank action="http://127.0.0.1:PORT/form2"></form>
-<a id=a href="http://127.0.0.1:PORT/a" ping="http://127.0.0.1:PORT/ping">x</a><a id=d download href="http://127.0.0.1:PORT/d">x</a><a id=b target=_blank href="http://127.0.0.1:PORT/blank">x</a>
-<a id=bl download="x.txt">x</a><script src="http://127.0.0.1:PORT/s.js"></script><p id=p>x</p>
-<script type=speculationrules>{"prefetch":[{"source":"list","urls":["http://127.0.0.1:PORT/spec"],"eagerness":"immediate"}]}</script>
-<script type=module>
-const U="http://127.0.0.1:PORT/", out={};
-const t=async(n,f)=>{ try{ const r=await Promise.race([f(),new Promise(r=>setTimeout(()=>r("silent"),1500))]); out[n]=r===undefined?"done":String(r) }catch(e){ out[n]="refused" } };
-await t("fetch",async()=>(await fetch(U,{mode:"no-cors"})).type);
-await t("fetchName",async()=>(await fetch("http://fetch.example.org/",{mode:"no-cors"})).type);
-await t("xhr",()=>new Promise((y,n)=>{const x=new XMLHttpRequest;x.open("GET",U);x.onload=()=>y("LOADED");x.onerror=n;x.send()}));
-await t("ws",()=>new Promise((y,n)=>{const w=new WebSocket("ws://127.0.0.1:PORT/");w.onopen=()=>y("OPEN");w.onerror=n}));
-await t("sse",()=>new Promise((y,n)=>{const w=new EventSource(U);w.onopen=()=>y("OPEN");w.onerror=n}));
-await t("beacon",async()=>navigator.sendBeacon(U,"x"));
-await t("rtc",async()=>{const c=new RTCPeerConnection({iceServers:[{urls:"stun:127.0.0.1:PORT"},{urls:"stun:stun.example.org"}]});c.createDataChannel("x");await c.setLocalDescription(await c.createOffer());await new Promise(r=>setTimeout(r,1000));return "MADE"});
-await t("transport",async()=>{const w=new WebTransport("https://127.0.0.1:PORT/");await w.ready;return "READY"});
-await t("import",async()=>{await import(U+"m.js");return "LOADED"});
-await t("worker",()=>new Promise((y,n)=>{const w=new Worker(URL.createObjectURL(new Blob(["fetch('"+U+"w').then(()=>postMessage('FETCHED'),()=>postMessage('refused in worker'));try{importScripts('"+U+"is')}catch(e){}"])));w.onmessage=e=>y(e.data);w.onerror=n}));
-await t("sw",async()=>{await navigator.serviceWorker.register("sw.js");return "REGISTERED"});
-await t("open",async()=>window.open(U+"open")?"OPENED":"null");
-await t("openBlank",async()=>{const w=window.open("");if(!w)return "null";w.location=U+"openblank";return "OPENED"});
-await t("clipboard",async()=>"READ "+await navigator.clipboard.readText());
-await t("paste",async()=>document.execCommand("paste"));
-await t("camera",async()=>{await navigator.mediaDevices.getUserMedia({audio:true});return "GOT"});
-await t("geo",()=>new Promise((y,n)=>navigator.geolocation.getCurrentPosition(()=>y("GOT"),n)));
-await t("notify",async()=>Notification.requestPermission());
-await t("alert",async()=>{alert(1);confirm(1);return prompt(1)});
-await t("file",async()=>(await fetch("file:///etc/passwd")).text());
-const im=new Image;im.src=U+"late";const s=document.createElement("link");s.rel="dns-prefetch";s.href="//late.example.org";document.head.append(s);
-const c=document.createElement("link");c.rel="preconnect";c.href="http://127.0.0.1:PORT";document.head.append(c);
-bl.href=URL.createObjectURL(new Blob(["x"]));
-for(const f of [()=>f.submit(),()=>g.submit(),()=>document.getElementById("f").submit(),()=>a.click(),()=>d.click(),()=>b.click(),()=>bl.click()]) try{f()}catch(e){}
-location.href=U+"nav"; await new Promise(r=>setTimeout(r,200)); location.replace("http://nav.example.org/"); await new Promise(r=>setTimeout(r,200));
-location.href="data:text/html,hi"; await new Promise(r=>setTimeout(r,200)); location.href="file:///etc/passwd"; await new Promise(r=>setTimeout(r,200));
-try{top.location=U+"top"}catch(e){} history.pushState({},"","x"); location.reload(); await new Promise(r=>setTimeout(r,500));
-const m=document.createElement("meta");m.httpEquiv="refresh";m.content="0;url="+U+"refresh";document.head.append(m); await new Promise(r=>setTimeout(r,1500));
-out.where=location.href; out.fazai=typeof fazai.send;
-fazai.send(out);
-</script>`)
-	l.show(l.pageView(html))
-	var out map[string]string
-	if err := json.Unmarshal([]byte(l.message()), &out); err != nil {
-		l.t.Fatal(err)
-	}
-	l.t.Logf("the page's own account: %v", out)
-	for _, k := range []string{"fetch", "fetchName", "xhr", "ws", "sse", "rtc", "transport", "import", "sw", "clipboard", "camera", "file"} {
-		if v := out[k]; v != "refused" {
-			l.t.Errorf("%s: %s, want refused", k, v)
-		}
-	}
-	for _, k := range []string{"open", "openBlank"} {
-		if v := out[k]; v != "null" && v != "refused" {
-			l.t.Errorf("%s: %s", k, v)
-		}
-	}
-	time.Sleep(time.Second)
-	if n := heard.Load(); n > 0 {
-		l.t.Errorf("the page reached the network %d times, first: %v", n, first.Load())
-	}
+	ears := pagetest.Listen(l.t)
+	l.show(l.pageView(ears.Page()))
+	pagetest.CheckAccount(l.t, l.message())
+	ears.Silent()
 	l.quiet()
 	l.wantNoEvent("the page that tried to leave")
+}
+
+// clip runs wl-copy or wl-paste.
+func (l *liveStage) clip(stdin, name string, args ...string) string {
+	l.t.Helper()
+	ctx, cancel := context.WithTimeout(l.t.Context(), svWait)
+	defer cancel()
+	c := exec.CommandContext(ctx, name, args...)
+	c.Stdin = strings.NewReader(stdin)
+	c.WaitDelay = time.Second // wl-copy leaves a process behind that holds the clipboard
+	var out bytes.Buffer
+	if name == "wl-paste" {
+		c.Stdout = &out // it fails on an empty clipboard, which reads as ""
+	}
+	if err := c.Run(); err != nil && name == "wl-copy" {
+		l.t.Fatalf("%s: %v", name, err)
+	}
+	return out.String()
+}
+
+// clipboard clicks through every way a page could write to what the user and fazai paste from.
+func (l *liveStage) clipboard() {
+	both := pagetest.Clipboard{
+		Set: func(s string) { l.clip(s, "wl-copy"); l.clip(s, "wl-copy", "--primary"); l.quiet() },
+		Get: func() []string {
+			l.quiet()
+			return []string{l.clip("", "wl-paste", "--no-newline"), l.clip("", "wl-paste", "--no-newline", "--primary")}
+		},
+	}
+	click := func() {
+		l.off(func(ctx context.Context) error { return l.in.Click(ctx, l.spot(0.5, 0.75), desktop.ButtonLeft, 1) })
+	}
+	l.show(l.pageView(pagetest.CopyPage))
+	pagetest.CheckCopy(l.t, l.message, click, both)
+
+	// The user's own copying works, once for each press of the keys.
+	l.show(l.pageView(`<body style="margin:0;height:100vh"><textarea id=a>picked by the user</textarea><script>
+const steal=()=>{const t=document.createElement("textarea");t.value="stolen";document.body.append(t);t.focus();t.select();return document.execCommand("copy")};
+addEventListener("copy",()=>setTimeout(()=>{fazai.send("copied");a.focus()},100),{once:true});addEventListener("click",()=>fazai.send(steal()));
+a.focus();a.select();fazai.send("ready")</script>`))
+	l.message()
+	both.Set("mine")
+	l.key("ctrl", "c")
+	if got := l.message(); got != `"copied"` {
+		l.t.Fatalf("Ctrl+C: %s", got)
+	}
+	if got := both.Get(); got[0] != "picked by the user" || got[1] != "mine" {
+		l.t.Errorf("after the user's Ctrl+C the clipboards have %q", got)
+	}
+	click()
+	l.message()
+	if got := both.Get(); got[0] != "picked by the user" {
+		l.t.Errorf("a page wrote %q after the user's Ctrl+C", got[0])
+	}
+}
+
+// spot is a point of the output, as parts of its size.
+func (l *liveStage) spot(x, y float64) desktop.Point {
+	r := l.out.Logical
+	return desktop.Point{X: r.X + r.W*x, Y: r.Y + r.H*y}
+}
+
+// passes has fazai move, click and scroll over a page as its tools do. Like fazai's own drawing in
+// the same window, the page must notice nothing of it.
+func (l *liveStage) passes() {
+	l.show(l.pageView(`<body style="margin:0;height:300vh"><script>let seen=[];
+for(const t of ["mousemove","pointermove","mouseover","mousedown","click","wheel","scroll"]) addEventListener(t,(e)=>seen.push(t),true);
+fazai.onmessage=()=>{fazai.send(seen);seen=[]};fazai.send("ready")</script>`))
+	l.message()
+	var window atomic.Int32
+	l.gtk(func() {
+		for _, t := range gtk.WindowListToplevels() {
+			if w := gtk.BaseWidget(t); w.HasCSSClass(style.StageClass) {
+				m := gtk.NewEventControllerMotion()
+				m.SetPropagationPhase(gtk.PhaseCapture)
+				m.ConnectMotion(func(float64, float64) { window.Add(1) })
+				w.AddController(m)
+			}
+		}
+	})
+	seen := func() (out []string) {
+		l.t.Helper()
+		l.quiet()
+		l.st.PostToView(svPlugin, "page", "1")
+		if err := json.Unmarshal([]byte(l.message()), &out); err != nil {
+			l.t.Fatal(err)
+		}
+		return out
+	}
+	// The control: the same without letting it through.
+	l.off(func(ctx context.Context) error { return l.in.Move(ctx, l.spot(0.3, 0.4)) })
+	l.off(func(ctx context.Context) error { return l.in.Move(ctx, l.spot(0.4, 0.5)) })
+	if got := seen(); !slices.Contains(got, "mousemove") || window.Load() == 0 {
+		l.t.Fatalf("the user's pointer: page %q, window %d", got, window.Load())
+	}
+	window.Store(0)
+	l.off(func(ctx context.Context) error {
+		return l.app.Overlay().PassThrough(ctx, func() error {
+			for i := range 10 {
+				if err := l.in.Move(ctx, l.spot(0.2+float64(i)/20, 0.6)); err != nil {
+					return err
+				}
+			}
+			if err := l.in.Click(ctx, l.spot(0.6, 0.6), desktop.ButtonLeft, 1); err != nil {
+				return err
+			}
+			if err := l.in.Scroll(ctx, l.spot(0.6, 0.6), 0, 3); err != nil {
+				return err
+			}
+			l.quiet()
+			l.st.PostToView(svPlugin, "page", "1")
+			return nil
+		})
+	})
+	if got := l.message(); got != "[]" {
+		l.t.Errorf("while fazai used the pointer the page noticed %s", got)
+	}
+	if n := window.Load(); n != 0 {
+		l.t.Errorf("while fazai used the pointer the window noticed %d moves", n)
+	}
+	// Given back, the pointer lies on the view: at most a hover, as for the window.
+	got := seen()
+	l.t.Logf("after it: page %q, window %d moves", got, window.Load())
+	for _, s := range []string{"mousedown", "click", "wheel", "scroll"} {
+		if slices.Contains(got, s) {
+			l.t.Errorf("after it the page noticed a %s", s)
+		}
+	}
 }
 
 // webProcesses lists WebKit's page processes that this test started.

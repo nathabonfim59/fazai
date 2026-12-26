@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/inputgroup"
 	"github.com/nathabonfim59/fazai/internal/ui/conversations"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 	"github.com/nathabonfim59/fazai/internal/ui/plugins"
@@ -19,6 +20,7 @@ type mainWindow interface {
 	Present()
 	OpenSetup()
 	OpenConversations()
+	OpenSettings()
 	Apply(core.Event)
 	Close()
 }
@@ -49,10 +51,18 @@ func (a *App) gtkWindow(ctl core.Controller, hooks windowHooks) (mainWindow, err
 	w, err := window.New(a.gtkApp, a.surfaces.Coordinator(), window.Factories{
 		Conversations: func() window.Page { return conversations.New(ctl, post) },
 		Settings: func() window.Page {
-			return settings.New(ctl, post, hooks.applied, hooks.openSetup, a.stage.HTMLStatus, a.voices)
+			p := settings.New(ctl, post, hooks.applied, hooks.openSetup, a.stage.HTMLStatus, a.voices)
+			if a.startup != nil {
+				p.ShowStartup(a.startup)
+			}
+			return p
 		},
 		Plugins: pluginsPage,
-		Setup:   func() window.Page { return setup.New(ctl, post) },
+		Setup: func() window.Page {
+			p := setup.New(ctl, post)
+			p.OfferGroup(inputGroup{inputgroup.System()})
+			return p
+		},
 		Version: a.version,
 		Agent:   func() string { return copybook.Text(copybook.AgentName(ctl.Settings().Agent)) },
 		Theme:   func() core.Theme { return ctl.Settings().Theme },

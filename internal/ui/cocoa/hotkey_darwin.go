@@ -19,16 +19,20 @@ type HotKey struct {
 }
 
 // hotKeys are the held shortcuts by id, main-thread state.
-var hotKeys = map[uint32]func(at uint64, own bool){}
+var hotKeys = map[uint32]func(up bool, at uint64, own bool){}
 
-// NewHotKey takes a shortcut from every app until Close. pressed runs on the main thread, with
-// when it was pressed and whether fazai injected it. One another app holds is an error.
-func NewHotKey(k Key, pressed func(at uint64, own bool)) (*HotKey, error) {
+// NewHotKey takes a shortcut from every app until Close. pressed runs on the main thread as it goes
+// down and up, with when and whether fazai injected it. One another app holds is ErrTaken.
+func NewHotKey(k Key, pressed func(up bool, at uint64, own bool)) (*HotKey, error) {
 	if pressed == nil {
 		return nil, errors.New("cocoa: a shortcut that does nothing")
 	}
 	h := &HotKey{id: uint32(lastID.Add(1))}
-	if err := failure("register a shortcut", C.fz_ui_hotkey_new(C.uint32_t(h.id), C.uint32_t(k.Code), C.uint32_t(k.Mods), &h.ref)); err != nil {
+	var taken C.int
+	if err := failure("register a shortcut", C.fz_ui_hotkey_new(C.uint32_t(h.id), C.uint32_t(k.Code), C.uint32_t(k.Mods), &h.ref, &taken)); err != nil {
+		if taken != 0 {
+			err = ErrTaken
+		}
 		return nil, err
 	}
 	hotKeys[h.id] = pressed
@@ -52,8 +56,8 @@ func (h *HotKey) Close() error {
 func SystemHas(k Key) bool { return C.fz_ui_hotkey_taken(C.uint32_t(k.Code), C.uint32_t(k.Mods)) != 0 }
 
 //export fz_ui_go_hotkey
-func fz_ui_go_hotkey(id C.uint32_t, at C.uint64_t, own C.int) {
+func fz_ui_go_hotkey(id C.uint32_t, up C.int, at C.uint64_t, own C.int) {
 	if fn := hotKeys[uint32(id)]; fn != nil {
-		fn(uint64(at), own != 0)
+		fn(up != 0, uint64(at), own != 0)
 	}
 }

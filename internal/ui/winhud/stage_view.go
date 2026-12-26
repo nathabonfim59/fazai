@@ -61,6 +61,7 @@ type nativeView struct {
 	view core.View
 	m    kit.Metrics
 	win  viewWindow
+	web  viewPage // a plugin's own page, nil without one
 	ref  intent
 
 	scr  screen
@@ -118,7 +119,7 @@ func (st *nativeStage) newView(v core.View) (*nativeView, error) {
 		return nil, err
 	}
 	n.setScreen(ss[min(max(st.plat.inUse(ss), 0), len(ss)-1)])
-	win, err := st.plat.newView(v.Mode, n.record)
+	win, err := st.plat.newView(v.Mode, v.HTML != "", n.record)
 	if err != nil {
 		return nil, err
 	}
@@ -145,6 +146,9 @@ func (st *nativeStage) newView(v core.View) (*nativeView, error) {
 			return nil, err
 		}
 		n.resize(w, h, n.sc)
+	}
+	if n.isPage() {
+		n.openPage()
 	}
 	return n, nil
 }
@@ -186,7 +190,7 @@ func (n *nativeView) record(ev viewInput) {
 }
 
 func (n *nativeView) columns() int {
-	if n.view.Layout == core.LayoutGrid {
+	if n.view.Layout == core.LayoutGrid && !n.isPage() {
 		return max(1, n.cols)
 	}
 	return 1
@@ -203,6 +207,15 @@ func (n *nativeView) update(v core.View) {
 	n.view = v
 	if reflect.DeepEqual(old, v) {
 		return
+	}
+	// A page of the same text and folder stays, so a plugin can change the title without losing
+	// what the page has going on.
+	switch {
+	case !n.isPage():
+	case n.web == nil:
+		n.openPage()
+	case !n.web.Shows(v.HTML, v.Assets):
+		n.web.Load(v.HTML, v.Assets)
 	}
 	if old.ID != v.ID || old.Layout != v.Layout {
 		n.jump, n.off, n.glide.on, n.pageAt = true, 0, false, 0
@@ -290,6 +303,9 @@ func (n *nativeView) arrange() error {
 		n.lit = n.light
 		n.win.setLight(n.light)
 	}
+	if n.web != nil {
+		n.web.SetLight(n.light)
+	}
 	title := v.Title
 	if title == "" {
 		title = copybook.Text(copybook.WindowTitle)
@@ -344,15 +360,22 @@ func (n *nativeView) layBody() {
 	full := v.Mode == core.ViewFullscreen
 	b := &setter{t: n.t, c: n.c, out: &n.body, shape: func(file string) picShape { return n.shapes[file] }}
 	if len(v.Items) == 0 {
-		h := 96
+		note, h := copybook.StageEmpty, 96
+		if n.isPage() {
+			note, h = n.pageNote(), kit.PanelPageH
+		}
 		if v.Mode != core.ViewPanel {
 			h = n.port.H
 		}
+		if n.body.h = h; note == "" {
+			return
+		}
 		f := typeScale{full: full}.message()
-		s := copybook.Text(copybook.StageEmpty)
-		w := n.t.width(s, f)
-		b.lines(s, f, n.c.muted, (n.w-w)/2, (h-f.line())/2, w, 1, 0, n.c.muted)
-		n.body.h = h
+		lines := n.t.wrap(copybook.Text(note), f, max(1, n.w-2*n.m.Pad), 0)
+		for i, s := range lines {
+			w := n.t.width(s, f)
+			b.lines(s, f, n.c.muted, (n.w-w)/2, (h-len(lines)*f.line())/2+i*f.line(), w, 1, 0, n.c.muted)
+		}
 		return
 	}
 	if v.Layout != core.LayoutSlides {
@@ -849,6 +872,9 @@ func (n *nativeView) key1(name string, repeat bool, now time.Time) {
 			n.st.closedByUser(n)
 		}
 		return
+	}
+	if n.isPage() {
+		return // every other key is the page's, wherever it was typed
 	}
 	if n.view.Layout != core.LayoutSlides || len(n.view.Items) == 0 {
 		switch name {

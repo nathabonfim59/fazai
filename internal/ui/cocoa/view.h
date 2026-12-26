@@ -34,7 +34,7 @@ void fz_ui_view_read(void *view, fz_ui_view_state *out);
 
 // The system's appearance, and the display with the keyboard focus as an index of its displays,
 // -1 for none.
-void fz_ui_looks(int *dark, int *reduced);
+void fz_ui_looks(int *dark, int *reduced, int *contrast);
 int fz_ui_main_screen(void);
 
 #endif

@@ -116,6 +116,12 @@ in place (timers, counts).
 - **Approval.** The question, then the exact text in a box, then why fazai asks, then Deny and
   Allow sharing the width equally. The model ignores an allow for the first 500 ms, and Allow is
   dimmed that long. The dimming is only a look. A denial always counts.
+  A question can be allowed only after all of it was on screen (`hudmodel.Reading`, the rule of
+  every platform). Nothing in it is cut: the exact text wraps, with a mark beside each line that
+  goes on from the one above, and scrolls inside its box; a panel taller than its output scrolls
+  too. Until the end was reached, without skipping a part, Allow is a plain outlined button that
+  reads "Scroll to the end", and Enter does nothing. The arrow and page keys scroll. On Windows and
+  macOS the text comes in pages instead.
 - **Entry.** "What should I do?", the field, and what Enter and Esc do in it.
 
 ## Icons
@@ -138,7 +144,8 @@ Open it with `fazai ctl show window`, or on its Conversations page with
   the colours are by role in `winhud/looks.go`, and each window asks its `skin` for them. In the
   dark look fazai draws the buttons, checks, sliders, edges and scroll bars, because Windows has
   no documented dark mode for them. High contrast always wins, in the system's own colours; a plugin's window only turns light or dark with it. On
-  macOS the window's `NSAppearance` does it, and `cocoa/theme.go` has the few text colours that
+  macOS, Increase contrast likewise has a plugin's window follow the system over the theme. There
+  the window's `NSAppearance` sets the look, and `cocoa/theme.go` has the few text colours that
   the system's own don't make readable. Text has at least 4.5:1 in both looks; tests check it.
 - **Showing.** The window is built on the first show and reused. A page is built the first time
   it is shown. Conversations comes first, and later shows return to the page last shown. Opening
@@ -269,7 +276,13 @@ Open it with `fazai ctl show window`, or on its Conversations page with
   "Install the browser extension", a keyboard-focusable link to
   [the extension page](https://nathabonfim59.github.io/fazai/browser). The niri shortcuts have
   a Copy button and mirror `packaging/niri-binds.kdl`, which is where the bindings are defined.
-  The start-at-login command is selectable text and is never run.
+  On Windows and macOS the pane shows the chosen shortcuts instead.
+- **Start at login.** The last group of Settings on Linux and Windows, and in the setup part on
+  macOS. The switch acts at once, outside the draft, and shows what the system has: it looks again
+  when the window comes back to the front. It is disabled, with the reason, for anything the user
+  set up by hand, which fazai never changes.
+- **Answering by shortcut.** The native capsule never has the focus, so Deny and Allow name a
+  system-wide shortcut. A button keeps its size when its shortcut goes away.
 
 ## Views
 
@@ -305,13 +318,21 @@ API](plugins-api.md) says what authors can put in a view; this is how it looks a
   megapixels, and at most 160 MB of pixels are kept, except that the image on screen always is.
   Small images grow four times at most. See-through ones lie on a gray checkerboard. A missing,
   damaged or unsupported file is a plain sentence in the image's place. Windows and macOS decode
-  in Go: WebP always works there, but SVG and animated WebP don't.
+  in Go, so WebP always works there, and an animated one shows its first frame. SVG is drawn there
+  by resvg, built to WebAssembly without any access to the system (`internal/ui/svg`): no scripts,
+  nothing loaded from outside the file, 512 MB and 20 seconds at most. On macOS a large SVG is
+  drawn at 1.6 megapixels and stretched.
 - **HTML pages.** With "Custom HTML screens" on, a view can be a page, drawn by WebKitGTK 6 below
   the title bar. In a panel it is 270 px high. The library is opened the first time a page is
   shown and is no dependency. A page has no network, no clipboard, no dialogs and no files but
-  its own folder. Its menus close and can't reopen while the HUD wants the keyboard. A page that
+  its own folder. Only the user's own keys for copying put something of a page on the clipboard;
+  fazai refuses what a script writes, also on Linux to the one of the middle button. fazai's own
+  use of the pointer passes a page by. Its menus close and can't reopen while the HUD wants the keyboard. A page that
   hangs, crashes or sends too much is covered or replaced by one plain sentence, and Esc closes
-  it as usual. Windows and macOS can't draw pages yet and say so.
+  it as usual. Windows draws pages with WebView2 in a window inside the view's, and macOS with its
+  own WebKit, under the same rules (`webview/page`). Both change with the system, so each page
+  starts with a check of fazai's that looks for ways out; if it finds one, no page is shown until
+  fazai starts again. Where the engine lacks something the rules need, no page is shown either.
 
 Views take part in screenshot hiding and pointer pass-through like every surface.
 `fazai-stage.css` holds their rules on Linux, scoped under `.fazai-stage` with `.fz-dark` or

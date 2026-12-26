@@ -219,7 +219,7 @@ The [plugin reference](./plugins-api.md) has everything it can use.
 
 ## HTML screens
 
-Plugins and the agent can also show pages they wrote in HTML. This is off by default. Turn on **Custom HTML screens** in Settings. It needs Linux and WebKitGTK 6, the package `webkitgtk-6.0` on Arch. Without it everything else keeps working, and plugins can use fazai's own blocks.
+Plugins and the agent can also show pages they wrote in HTML. This is off by default. Turn on **Custom HTML screens** in Settings. On Linux it needs WebKitGTK 6, the package `webkitgtk-6.0` on Arch. On Windows it needs the [WebView2 Runtime](./windows.md#plugin-screens), which most computers have. On macOS there is nothing to install. Without them everything else keeps working, and plugins can use fazai's own blocks.
 
 A page comes from the agent or from a plugin, not from fazai, and it can draw anything, also something that looks like fazai. So:
 
@@ -499,5 +499,4 @@ end)
 ## Limits
 
 - **Nothing listens in the background.** A plugin only hears what you say after you press your talk key, as with any request. There is no wake word.
-- **Some pictures and HTML screens need Linux.** Plugins show the same screens on Windows and macOS, but there an SVG or an animated WebP shows as a picture that can't be opened. HTML screens can't be drawn there yet.
 - One plugin does one thing at a time.

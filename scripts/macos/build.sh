@@ -131,6 +131,7 @@ for f in manifest.json worker.js worker-transport.js commands.js snapshot.js con
   cp "extension/$f" "$resources/extension/$f"
 done
 cp LICENSE "$resources/LICENSE"
+cp internal/ui/svg/THIRD-PARTY-NOTICES.txt "$resources/THIRD-PARTY-NOTICES-fazai.txt"
 
 # The hardened runtime keeps other code from being loaded into a process that can see and control the
 # screen. fazai needs no exception from it, so there is no entitlements file. No timestamp: only

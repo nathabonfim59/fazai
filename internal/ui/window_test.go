@@ -129,6 +129,11 @@ func (w *recWindow) OpenConversations() {
 	w.surf.SetVisible(true)
 }
 
+func (w *recWindow) OpenSettings() {
+	w.record("open-settings")
+	w.surf.SetVisible(true)
+}
+
 func (w *recWindow) Apply(ev core.Event) {
 	w.rec.checkLoop()
 	w.mu.Lock()
@@ -222,6 +227,21 @@ func waitMapped(t *testing.T, w *recWindow) {
 }
 
 // --- Tests ---------------------------------------------------------------------
+
+func TestAppShowsTheSettings(t *testing.T) {
+	r := newWindowRig(t, idleStatus())
+	r.app.Show("settings") // before Run: it waits
+	stop := r.start(t)
+	defer stop()
+	r.sync(t, "activated")
+	w := r.wins.only(t)
+	waitMapped(t, w)
+	r.app.Show("settings")
+	r.loop.flush(t)
+	if got := w.callsOf("open-settings"); got != 2 || w.callsOf("present") != 0 || r.wins.builds() != 1 {
+		t.Errorf("settings opened %d times, the window presented %d and built %d", got, w.callsOf("present"), r.wins.builds())
+	}
+}
 
 func TestAppWindowIsBuiltOnceOnFirstShowAndReused(t *testing.T) {
 	r := newWindowRig(t, idleStatus())

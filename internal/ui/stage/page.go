@@ -12,6 +12,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/ui/stage/kit"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 	"github.com/nathabonfim59/fazai/internal/ui/webview"
+	rules "github.com/nathabonfim59/fazai/internal/ui/webview/page"
 )
 
 // page is the place of a plugin's own HTML in a view. The bar with the title and the cross stays
@@ -61,7 +62,7 @@ func (p *page) show(v core.View) {
 	})
 	if err != nil {
 		slog.Warn("ui: a page can't be shown", "err", err)
-		p.state(webview.Failed)
+		p.state(rules.Failed)
 		return
 	}
 	p.web = w
@@ -79,21 +80,21 @@ func (p *page) show(v core.View) {
 	r.GrabFocus()
 }
 
-func (p *page) state(st webview.State) {
+func (p *page) state(st rules.State) {
 	var k copybook.Key
 	switch st {
-	case webview.Hung:
+	case rules.Hung:
 		k = copybook.StagePageHung
-	case webview.Failed:
+	case rules.Failed:
 		k = copybook.StagePageFailed
-	case webview.Flooded:
+	case rules.Flooded:
 		k = copybook.StagePageFlooded
 	}
 	if k != "" {
 		setText(p.note, copybook.Text(k))
 	}
 	p.note.SetVisible(k != "")
-	p.hold.SetVisible(st == webview.Working || st == webview.Hung)
+	p.hold.SetVisible(st == rules.Working || st == rules.Hung)
 }
 
 func (p *page) drop() {

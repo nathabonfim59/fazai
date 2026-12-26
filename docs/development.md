@@ -36,7 +36,7 @@ niri -c test.kdl &                     # a nested niri on your desktop, its own 
 WAYLAND_DISPLAY=wayland-2 NIRI_SOCKET=... FAZAI_SOCKET=/tmp/fz.sock ./bin/fazai daemon
 ```
 
-The UI's live scripts live in `internal/ui/testdata/` (`live-capture.sh`, `live-focus.sh`, `live-outputs.sh`, `live-niri.sh`).
+The UI's live scripts live in `internal/ui/testdata/` (`live-capture.sh`, `live-focus.sh`, `live-outputs.sh`, `live-niri.sh`). `live-outputs.sh windows` tests the window and element tools with real windows in sway.
 
 ## Voice
 
@@ -49,7 +49,7 @@ make voice-check      # formatting, lints, tests, licences, and no network code
 
 It needs Rust and, on Linux, alsa-lib. The Windows and macOS build scripts build it themselves and put it beside fazai. `internal/voicecheck` reads what the finished program imports, on all three: it fails when that includes sockets, a library the system lacks, or a function newer than macOS 14.0. fazai looks for the program beside its own, then in `../lib/fazai`, then in `PATH`. The two talk in JSON lines, described at the top of `voice/src/main.rs`.
 
-The model library is pinned to an exact version, as is the model in `internal/speech/local/model.go`: change either on purpose, and listen to the result. After a change of `voice/Cargo.lock`, run `python3 scripts/voice-notices.py` to update the licence list.
+The model library is pinned to an exact version, as is the model in `internal/speech/local/model.go`: change either on purpose, and listen to the result. After a change of `voice/Cargo.lock`, run `python3 scripts/notices.py` to update the licence list.
 
 This speaks with the real model into a file and plays nothing:
 

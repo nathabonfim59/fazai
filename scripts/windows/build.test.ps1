@@ -166,6 +166,12 @@ try {
     Copy-Item -LiteralPath $source -Destination $buildScript
     New-Item -ItemType Directory -Path (Join-Path $root 'voice') -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $root 'voice\THIRD-PARTY-NOTICES.txt') -Value 'licences'
+    New-Item -ItemType Directory -Path (Join-Path $root 'internal\ui\svg') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $root 'internal\ui\svg\THIRD-PARTY-NOTICES.txt') -Value 'licences'
+    New-Item -ItemType Directory -Path (Join-Path $root 'extension') -Force | Out-Null
+    foreach ($f in 'manifest.json', 'worker.js', 'worker-transport.js', 'commands.js', 'snapshot.js', 'content.js', 'worker.test.js') {
+        Set-Content -LiteralPath (Join-Path $root "extension\$f") -Value $f
+    }
     Set-Content -LiteralPath (Join-Path $root 'go.mod') -Value 'module github.com/nathabonfim59/fazai'
 
     Test-Case 'default output goes to the checkout bin with release flags' {
@@ -180,6 +186,13 @@ try {
         Assert-True ($b[0].Goos -eq 'windows') "GOOS during build: '$($b[0].Goos)'"
         Assert-True ($LASTEXITCODE -eq 0) "LASTEXITCODE after success: $LASTEXITCODE"
         Assert-True ($b[0].Location -eq $root) "build ran in $($b[0].Location)"
+    }
+
+    Test-Case 'the browser extension is put beside fazai, without its tests' {
+        Invoke-Build @{ Out = 'with extension\fazai.exe' }
+        $got = @(Get-ChildItem -LiteralPath (Join-Path $callerDir 'with extension\extension') | ForEach-Object Name | Sort-Object)
+        $want = @('commands.js', 'content.js', 'manifest.json', 'snapshot.js', 'worker-transport.js', 'worker.js') | Sort-Object
+        Assert-True (@(Compare-Object $want $got).Count -eq 0) "extension files: $($got -join ' | ')"
     }
 
     Test-Case 'unset CGO_ENABLED and GOOS stay unset' {
@@ -335,6 +348,7 @@ try {
         $dir = Join-Path $callerDir 'with voice'
         Assert-True ([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes((Join-Path $dir 'fazai-voice.exe'))) -match 'voice') 'no fazai-voice.exe'
         Assert-True (Test-Path -LiteralPath (Join-Path $dir 'THIRD-PARTY-NOTICES-fazai-voice.txt')) 'no notices'
+        Assert-True (Test-Path -LiteralPath (Join-Path $dir 'THIRD-PARTY-NOTICES-fazai.txt')) 'no notices of fazai itself'
     }
 
     Test-Case 'an ARM64 build gets an ARM64 fazai-voice' {

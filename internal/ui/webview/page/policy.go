@@ -1,7 +1,8 @@
-// Package webview shows an untrusted HTML page in a GTK widget with WebKitGTK 6, which is opened
-// at run time and may be missing. The page has no network, no files but one folder's, and no way
-// out but messages.
-package webview
+// Package page holds the rules for showing an untrusted HTML page, the same with every engine:
+// WebKitGTK, WebView2 and WKWebView. The page has no network, no files but one folder's, and no
+// way out but messages. An engine asks here what to answer and what to allow, and tells what
+// happened; package webview has the engines.
+package page
 
 import (
 	"mime"
@@ -11,36 +12,36 @@ import (
 )
 
 const (
-	scheme  = "fazai-view"
-	pageURI = scheme + "://page/"
+	Scheme = "fazai-view"
+	URI    = Scheme + "://page/"
 
 	// MaxMessage is the size of one message, either way.
 	MaxMessage = 1 << 20
 	maxPosts   = 64 // waiting for the page
 )
 
-// csp allows a page its own folder and what it makes itself. default-src 'none' covers every
+// CSP allows a page its own folder and what it makes itself. default-src 'none' covers every
 // kind of request that isn't named; the sandbox takes popups, forms, downloads and navigation.
-const csp = "default-src 'none'; " +
-	"script-src " + scheme + ": blob: 'unsafe-inline' 'unsafe-eval'; " +
-	"style-src " + scheme + ": blob: data: 'unsafe-inline'; " +
-	"img-src " + scheme + ": blob: data:; " +
-	"font-src " + scheme + ": blob: data:; " +
-	"media-src " + scheme + ": blob: data:; " +
-	"connect-src " + scheme + ": blob: data:; " +
-	"worker-src " + scheme + ": blob:; " +
+const CSP = "default-src 'none'; " +
+	"script-src " + Scheme + ": blob: 'unsafe-inline' 'unsafe-eval'; " +
+	"style-src " + Scheme + ": blob: data: 'unsafe-inline'; " +
+	"img-src " + Scheme + ": blob: data:; " +
+	"font-src " + Scheme + ": blob: data:; " +
+	"media-src " + Scheme + ": blob: data:; " +
+	"connect-src " + Scheme + ": blob: data:; " +
+	"worker-src " + Scheme + ": blob:; " +
 	"frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; " +
 	"sandbox allow-scripts allow-same-origin"
 
-// own reports an address of the page's own.
-func own(uri string) bool { return strings.HasPrefix(uri, pageURI) }
+// Own reports an address of the page's own.
+func Own(uri string) bool { return strings.HasPrefix(uri, URI) }
 
 // isPage reports the page itself, which is the one address it can be on.
-func isPage(uri string) bool { return uri == pageURI }
+func isPage(uri string) bool { return uri == URI }
 
-// asset is the file inside the folder for a request's path, or "" for none. os.Root keeps it
+// Asset is the file inside the folder for a request's path, or "" for none. os.Root keeps it
 // inside whatever this says.
-func asset(p string) string {
+func Asset(p string) string {
 	p = path.Clean("/" + p)[1:]
 	if p == "" || strings.ContainsRune(p, 0) {
 		return ""
@@ -61,7 +62,8 @@ var types = map[string]string{
 	".flac": "audio/flac", ".m4a": "audio/mp4", ".glb": "model/gltf-binary", ".gltf": "model/gltf+json",
 }
 
-func typeOf(name string) string {
+// TypeOf is a file's kind by its name.
+func TypeOf(name string) string {
 	ext := strings.ToLower(path.Ext(name))
 	if t := types[ext]; t != "" {
 		return t

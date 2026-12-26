@@ -74,11 +74,18 @@ macOS may also ask whether fazai can use your Desktop, Documents or Downloads fo
 
 ### Start at login
 
-fazai doesn't add itself to your login items. To start it with your Mac, add Fazai under **General**, **Login Items** in System Settings.
+Turn on **Start fazai when I log in** in the setup part of the settings window. It is off until you do, and works when you opened Fazai from your Applications folder. It adds Fazai to **Login Items** in System Settings, and the switch follows a change made there. If macOS has turned it off, the window says so: allow Fazai under **Login Items**.
 
 ## Talk and type
 
-Press **Control-Option-Space** in any app to open or close the text prompt. macOS uses the same keys to switch between input sources if you have several, and then both happen. fazai's shortcut can't be changed yet, but you can change the macOS one in System Settings, under **Keyboard**, **Keyboard Shortcuts**, **Input Sources**.
+Two shortcuts work in any app. Change or remove them under **Shortcuts** in the settings window, which says when macOS or another app already uses the keys you press.
+
+| shortcut | what it does |
+|---|---|
+| Control-Option-Shift-V | Starts listening. Press it again to send, or hold it while you talk and let go to send. Needs Hex. |
+| Control-Option-Shift-Space | Opens the text prompt, and closes it again. |
+
+A letter means its place on a US keyboard. VoiceOver also uses Control-Option, so choose other keys if you use it.
 
 You can also use the menu bar icon, or bind a key to one of these commands with a tool of your choice.
 
@@ -96,6 +103,8 @@ The [command line](./cli.md) page has the rest.
 
 The capsule shows the same states as on Linux. It stays clear of the menu bar and the camera housing, appears on every Space and never takes the keyboard from your app. fazai hides the capsule and its markers before each screenshot. If it can't confirm that they are gone, it takes no screenshot.
 
+When fazai asks before a step, click a button, or press **Control-Option-Return** to allow or **Control-Option-Delete** to deny. The buttons show both. They work only while the button is on screen, so a long question has to be read to its last page before it can be allowed, and not in its first half second. A press counts only if you made it on a real keyboard, not if another program sent it. A plain Return never approves a step.
+
 Move the mouse or press a key while fazai is working and it pauses at once. Press Esc to cancel. fazai refuses to act while it can't watch for this, which includes the lock screen and any time an app hides the keyboard from others (Secure Input, as in password fields).
 
 ## Voices in the settings window
@@ -104,7 +113,7 @@ Under **Voice** you choose what reads aloud, and what you see depends on it. The
 
 ## The theme
 
-**Theme** in the settings window sets how fazai's windows look, with the text prompt and the file chooser: like your Mac, always light or always dark. On **System** they follow the appearance in System Settings as it changes. The capsule is always dark.
+**Theme** in the settings window sets how fazai's windows look, with the text prompt and the file chooser: like your Mac, always light or always dark. On **System** they follow the appearance in System Settings as it changes. With **Increase contrast** on in Accessibility, a plugin's window follows the appearance in System Settings whatever the theme. The capsule is always dark.
 
 ## The conversations window
 
@@ -130,7 +139,9 @@ To reach the buttons with Tab, turn on **Keyboard navigation** in System Setting
 
 A full screen takes the keyboard without making fazai the active app, and gives it back while fazai works, asks you something, or has its text field open. fazai hides plugin screens before each screenshot.
 
-Plugin screens can't draw SVG pictures, animated WebP or [HTML screens](./plugins.md#html-screens) yet.
+[HTML screens](./plugins.md#html-screens) use the WebKit that comes with macOS, so there is nothing to install. They are as closed off as on Linux. If fazai can't close WebKit off that way on your macOS version, it shows no HTML screens and says why.
+
+An animated WebP shows its first frame.
 
 ## Agents
 
@@ -176,6 +187,7 @@ cp -R /Applications/Fazai.app/Contents/Resources/extension ~/fazai-extension
 | Conversation history | `~/Library/Application Support/fazai/history/` |
 | Daemon socket | `~/Library/Application Support/fazai/run/fazai.sock` |
 | Hex's connection file, which fazai only reads | `~/Library/Application Support/hex/local-api.json` |
+| Messages, when fazai has no terminal | `~/Library/Logs/fazai/fazai.log`, and `fazai.old.log` before it. Only your account can read them, and each stops at 5 MiB. What you type and ask is not in them. |
 | Codex session folders, only while in use | `~/Library/Caches/fazai/private/` |
 
 To edit the settings by hand, quit fazai first. [Settings](./settings.md#where-things-are-kept) describes the fields. An absolute `XDG_CONFIG_HOME` or `XDG_STATE_HOME` moves the settings or the history, and `FAZAI_SOCKET` moves the socket.
@@ -190,7 +202,7 @@ To uninstall, quit fazai and delete the app and the folders above that belong to
 |---|---|---|
 | Screen capture | wlr-screencopy | ScreenCaptureKit |
 | Pointer and keys | Wayland virtual input | `CGEvent` |
-| Window list and focus | niri IPC | Window list and Accessibility |
+| Window list and focus | niri or sway IPC | Window list and Accessibility |
 | Elements by name | AT-SPI | Accessibility |
 | Takeover detection | evdev | A listen-only event tap |
 | Clipboard | `wl-clipboard` | The system clipboard |
@@ -210,6 +222,10 @@ The macOS build was written on one Intel Mac with macOS 26 and a single screen. 
 - The theme in the windows, the text prompt and the file chooser. That code was written without a Mac and has not been compiled or run on one yet.
 - The plugins window and its file chooser. Their code was written without a Mac: it has not been compiled or run on one yet.
 - Plugin screens. Their code was written without a Mac: it has not been compiled or run on one yet.
+- HTML screens, and that nothing gets out of one. Their code was written without a Mac too. The test for it, below, has never run.
+- That no page writes to the clipboard. fazai steps in where WebKit asks for the clipboard, inside fazai's own process. That WebKit asks there is known only from reading its source, not from a run. The same test clicks through every way a page could write, then copies and pastes with the user's keys, and copies as fazai itself.
+- The shortcuts to talk, to type and to answer, and the control that records them. Their code was written without a Mac: it has not been compiled or run on one yet. That includes whether the watch for your own key presses sees a key that is also a shortcut; without that, only the buttons answer.
+- Starting at login and the log file. Their code was written without a Mac: it has not been compiled or run on one yet.
 - Everything on Apple silicon. The app is built for it, and no one has run it there.
 - macOS 14, 15 and 27, and Macs with a camera housing.
 - Several screens, screens with different scaling, and apps in full screen.
@@ -229,11 +245,16 @@ If something goes wrong, please open an issue with your macOS version, your Mac'
 | App, signature and icon | `scripts/macos/build.sh`, `packaging/macos/Info.plist` |
 | Codex's folder on disk | `internal/agent/private_dir_darwin.go`, `internal/agent/codex_logs_darwin.go` |
 | Processes | `internal/macsys` |
+| HTML screens | `internal/ui/webview/webkit`, `internal/ui/cocoa/web_darwin.m` |
 | Wiring | `cmd/fazai/*_darwin.go` |
 
 ```bash
 go build ./cmd/fazai           # a quick build without the app around it
 scripts/macos/build.test.sh    # tests the build script; signs nothing with a certificate
+go run ./scripts/macos/typecheck  # on Linux: type-checks the Go code that only a Mac compiles
+
+# shows test pages in a corner of the screen for a few minutes, one of which tries every way out
+FAZAI_LIVE_MACOS_WEBKIT=1 go test -run TestLiveWebKit -v ./internal/ui/cocoa
 ```
 
 Tests never touch your desktop. The ones that need a real screen, input or permission skip themselves unless a `FAZAI_LIVE_MACOS_*` variable is set, and belong on a Mac you can spare. `make check` needs GTK, so it doesn't run on macOS.

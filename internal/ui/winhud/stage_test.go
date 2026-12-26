@@ -53,6 +53,9 @@ func (f *blockFaces) close() error { f.closed = true; return nil }
 // viewSurface is a view's window: the loop's fake one, with what only a view has.
 type viewSurface struct {
 	loopSurface
+	html   bool
+	page   *fakePage
+	noPage error
 	mode   core.ViewMode
 	sink   viewSink
 	at     pxRect
@@ -100,17 +103,18 @@ type stagePlatFake struct {
 	appear  viewLook
 	prompt  bool
 	noView  error
+	noPage  error
 }
 
 func (p *stagePlatFake) inUse([]screen) int { return p.current }
 func (p *stagePlatFake) look() viewLook     { return p.appear }
 func (p *stagePlatFake) typing() bool       { return p.prompt }
 
-func (p *stagePlatFake) newView(mode core.ViewMode, in viewSink) (viewWindow, error) {
+func (p *stagePlatFake) newView(mode core.ViewMode, html bool, in viewSink) (viewWindow, error) {
 	if p.noView != nil {
 		return nil, p.noView
 	}
-	w := &viewSurface{mode: mode, sink: in}
+	w := &viewSurface{mode: mode, html: html, noPage: p.noPage, sink: in}
 	w.log = &p.log
 	p.wins = append(p.wins, w)
 	return w, nil
@@ -137,6 +141,7 @@ type stageRig struct {
 	*loopRig
 	plat   *stagePlatFake
 	host   *stageHost
+	web    fakeEngine
 	q      *uiQueue
 	events []core.ViewEvent
 }
@@ -146,7 +151,7 @@ func newStageRig(t testing.TB) *stageRig {
 	r := &stageRig{loopRig: newLoopRig(t, core.Status{State: core.StateIdle}), q: newUIQueue()}
 	r.l.ov = viewOverlay{r.ov}
 	r.plat = &stagePlatFake{loopPlatformFake: r.loopRig.plat}
-	r.host = newStageHost(r.q.post, nil)
+	r.host = newStageHost(r.q.post, nil, &r.web)
 	r.host.SetViewEvents(func(ev core.ViewEvent) { r.events = append(r.events, ev) })
 	r.l.startViews(r.host, r.plat)
 	return r
@@ -602,16 +607,13 @@ func TestStageViewsOfPlugins(t *testing.T) {
 	}
 }
 
-func TestStageHasNoPages(t *testing.T) {
+func TestStageTakesNothingWhenItCannotDraw(t *testing.T) {
 	r := newStageRig(t)
-	err := r.host.ShowView(core.View{Plugin: "p", ID: "v", HTML: "<p>"})
-	if err == nil || err.Error() != r.host.HTMLStatus() || r.host.HTMLStatus() == "" {
-		t.Errorf("a page: %v, status %q", err, r.host.HTMLStatus())
-	}
-	r.host.PostToView("p", "v", "{}")
-	broken := newStageHost(r.q.post, errors.New("no overlay"))
-	if err := broken.ShowView(gridView(core.ViewPanel, 1)); err == nil || broken.HTMLStatus() != "no overlay" {
-		t.Errorf("without an overlay: %v", err)
+	broken := newStageHost(r.q.post, errors.New("no overlay"), &r.web)
+	for _, v := range []core.View{gridView(core.ViewPanel, 1), {Plugin: "p", ID: "v", HTML: "<p>"}} {
+		if err := broken.ShowView(v); err == nil || broken.HTMLStatus() != "no overlay" {
+			t.Errorf("without an overlay: %v", err)
+		}
 	}
 	r.q.stop()
 	if err := r.host.ShowView(gridView(core.ViewPanel, 1)); err == nil {

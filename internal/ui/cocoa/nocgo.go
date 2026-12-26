@@ -2,7 +2,11 @@
 
 package cocoa
 
-import "time"
+import (
+	"time"
+
+	"github.com/nathabonfim59/fazai/internal/ui/webview/webkit"
+)
 
 // Without cgo every call fails, so the package still compiles for `make cross`.
 
@@ -56,9 +60,9 @@ func (*StatusItem) Close()                          {}
 // HotKey is never made in this build.
 type HotKey struct{}
 
-func NewHotKey(Key, func(uint64, bool)) (*HotKey, error) { return nil, ErrUnavailable }
-func (*HotKey) Close() error                             { return nil }
-func SystemHas(Key) bool                                 { return false }
+func NewHotKey(Key, func(bool, uint64, bool)) (*HotKey, error) { return nil, ErrUnavailable }
+func (*HotKey) Close() error                                   { return nil }
+func SystemHas(Key) bool                                       { return false }
 
 // Prompt is never made in this build.
 type Prompt struct{}
@@ -72,6 +76,8 @@ func (*Prompt) Close()                                    {}
 
 // Form is never made in this build.
 type Form struct{}
+
+func (*Form) Record(bool) {}
 
 func NewForm(string, float64, float64, float64, float64, FormEvents) (*Form, error) {
 	return nil, ErrUnavailable
@@ -128,5 +134,10 @@ func (*View) Key() bool                                { return false }
 func (*View) Size() (float64, float64, float64)        { return 0, 0, 0 }
 func (*View) Close()                                   {}
 
-func Looks() (dark, reduced bool) { return false, false }
-func MainScreen() int             { return -1 }
+func (*View) NewWeb(webkit.Settings, webkit.Events) (webkit.Web, error) { return nil, ErrUnavailable }
+
+// PrepareWeb needs WebKit.
+func PrepareWeb(string, string) error { return ErrUnavailable }
+
+func Looks() (dark, reduced, contrast bool) { return false, false, false }
+func MainScreen() int                       { return -1 }

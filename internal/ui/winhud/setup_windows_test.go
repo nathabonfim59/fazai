@@ -5,6 +5,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
+	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
 type setupRig struct {
@@ -62,7 +63,7 @@ func TestSetupOpensFromTheSettings(t *testing.T) {
 			t.Errorf("title %q", got)
 		}
 		for key, want := range map[string]string{
-			"agent": "Claude Code", "hex/state": "Working", "a11y": "UI Automation", "start/folder": "shell:startup",
+			"agent": "Claude Code", "hex/state": "Working", "a11y": "UI Automation", "start/hint": copybook.Text(copybook.SetupWinStartHint),
 		} {
 			if got := g.shows(key); got != want {
 				t.Errorf("%s shows %q, want %q", key, got, want)
@@ -104,4 +105,46 @@ func TestSetupFollowsTheChecks(t *testing.T) {
 	if len(g.applied) != 0 {
 		t.Error("the setup saved settings")
 	}
+}
+
+func TestSetupWindowFollowsTheTheme(t *testing.T) {
+	pretend(t, systemLook{light: true})
+	g := newSetupRig(t)
+	g.s.open()
+	prefsReceive(t, g.present, "the Setup window")
+	g.w.event(core.Event{Kind: core.EvHealth, Health: &core.Health{Claude: "Claude Code isn't logged in."}})
+	g.eventually(t, "the failed check", func() bool { return g.shows("agent/detail") != "" })
+	dressed := func(want look) {
+		t.Helper()
+		if g.s.skin.look != want {
+			t.Fatalf("the look is %d, want %d", g.s.skin.look, want)
+		}
+		c := rolesOf(want)
+		for key, ink := range map[string]style.RGB{"agent": c.text, "agent/state": c.bad} {
+			if text, back := colours(t, g.s.rows.body, g.s.rows.ctls[g.s.form.ids[key]], wmCtlColorStatic); text != ink || back != c.window {
+				t.Errorf("look %d: %s is %v on %v, want %v on %v", want, key, text, back, ink, c.window)
+			}
+		}
+	}
+	g.on(t, func() { dressed(lookLight) })
+	// Saved while it is open.
+	s := g.ctl.Settings()
+	s.Theme = core.ThemeDark
+	if err := g.ctl.UpdateSettings(s); err != nil {
+		t.Fatal(err)
+	}
+	g.eventually(t, "the dark look", func() bool { return g.s.skin.look == lookDark })
+	g.on(t, func() {
+		dressed(lookDark)
+		change := func(l systemLook) {
+			systemLookNow = func() systemLook { return l }
+			sendMsg(g.s.hwnd, wmSettingChange, 0, 0)
+		}
+		change(systemLook{light: true, contrast: true}) // over the chosen theme
+		if g.s.skin.look != lookContrast || g.s.skin.colors != systemRoles() {
+			t.Error("high contrast was recoloured")
+		}
+		change(systemLook{light: true})
+		dressed(lookDark)
+	})
 }

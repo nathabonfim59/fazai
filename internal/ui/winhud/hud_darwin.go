@@ -9,7 +9,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/nathabonfim59/fazai/internal/autostart"
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
 	"github.com/nathabonfim59/fazai/internal/ui/voice"
 )
@@ -40,8 +42,11 @@ type HUD struct {
 	plugs  *macPlugins  // nil without plugins
 	source core.Plugins // what it shows
 	convs  *macConvs
-	voices voice.Host // for prefs; nil without voices
-	hotKey hotKeyOps  // the shortcut that opens the prompt, nil when it is off or taken
+	voices voice.Host     // for prefs; nil without voices
+	login  autostart.Host // for prefs; nil without a way to start at login
+	keys   userKeys       // the shortcuts to talk and to type
+	talk   talkKey
+	hands  func(wake func()) handWatch // watches the user's own presses
 	views  *stageHost
 	theme  core.Theme     // the saved one, as the windows have it; see wear
 	themed []themedWindow // what follows it
@@ -50,9 +55,6 @@ type HUD struct {
 
 // Options are the HUD's choices that core.Settings has no field for.
 type Options struct {
-	// Shortcut opens the prompt from anywhere: a chord such as "ctrl+alt+space". "" is
-	// DefaultShortcut and NoShortcut takes none.
-	Shortcut string
 	// Permissions are shown in the settings window, which asks for one only when the user clicks
 	// its button.
 	Permissions []Permission
@@ -88,7 +90,8 @@ func newHUD(host macHost, o Options) *HUD {
 		h.ov = nil
 		h.q.stop()
 	}
-	h.views = newStageHost(h.q.post, h.ovErr)
+	h.views = newStageHost(h.q.post, h.ovErr, systemWeb{})
+	h.hands = func(wake func()) handWatch { return watchHands(shortcut.Mac, wake) }
 	return h
 }
 
@@ -97,6 +100,9 @@ func (h *HUD) Stage() core.Stage { return h.views }
 
 // SetPlugins gives the HUD the plugins for its Plugins window. Call it before Run.
 func (h *HUD) SetPlugins(p core.Plugins) { h.source = p }
+
+// SetStartup gives the HUD the way to start fazai at login. Call it before Run.
+func (h *HUD) SetStartup(s autostart.Host) { h.login = s }
 
 // SetVoice gives the HUD the voices for its settings window. Call it before Run.
 func (h *HUD) SetVoice(v voice.Host) { h.voices = v }
@@ -223,13 +229,11 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 	l := newHUDLoop(h.plat, overlayLink{h.ov}, ctl, time.Now, fail)
 	h.loop = l
 	h.prompt = newMacPrompt(h, ctl)
+	h.keys.ops = &macChords{h: h, held: map[int]hotKeyOps{}}
+	h.talk = talkKey{ctl: ctl, now: time.Now, say: h.say}
 	h.theme = ctl.Settings().Theme
 	defer func() {
-		if h.hotKey != nil {
-			if e := h.hotKey.Close(); e != nil {
-				slog.Warn("winhud: release the shortcut", "err", e)
-			}
-		}
+		h.keys.close()
 		h.prompt.free()
 		if h.prefs != nil {
 			h.prefs.free()
@@ -287,6 +291,7 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 	ch, stop := ctl.Subscribe()
 	unsub = stop
 	st := ctl.Status()
+	l.answers.watch(shortcut.Mac, h.hands(h.q.nudge))
 	if err := l.start(st); err != nil {
 		return err
 	}
@@ -297,7 +302,7 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 	}
 	h.convs = newMacConvs(h, ctl)
 	h.startMenu(ctl, st)
-	h.startShortcut()
+	h.startShortcuts()
 	pump := &eventPump{post: h.q.post, apply: h.apply, fail: fail, ended: func() {
 		// A stream that closes as the daemon shuts down, or as the user quits, is expected;
 		// otherwise the HUD would sit on stale state, so it stops.
@@ -345,6 +350,7 @@ func (h *HUD) apply(ev core.Event) {
 	h.loop.apply(ev)
 	if ev.Kind == core.EvSettings {
 		h.retheme(h.prefs.ctl.Settings().Theme)
+		h.keys.follow(h.prefs.ctl.Settings())
 	}
 	h.prompt.follow(ev)
 	h.prefs.follow(ev)

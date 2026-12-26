@@ -238,6 +238,9 @@ type tapWatch struct {
 	checked time.Time
 	fault   string // the last check's verdict; "" when healthy
 
+	// held is the modifiers the user holds, by key code. Only the tap thread uses it.
+	held map[int64]bool
+
 	// Only the checking goroutine uses these.
 	hist      []tapSample
 	allowedAt time.Time // when Input Monitoring was last confirmed
@@ -334,6 +337,9 @@ func (w *tapWatch) event(ev tapEvent) {
 	}
 	if ev.pid == w.pid && ev.tag == macinput.EventTag {
 		return
+	}
+	if c, ok := w.press(ev); ok {
+		defer notePress(c, w.sink.now()) // last, as in hookSink.key
 	}
 	switch kind {
 	case 0:

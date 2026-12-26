@@ -125,19 +125,73 @@ func TestStageDecodeFormats(t *testing.T) {
 	if p := decodeView(kit.ImageKey{Path: tempFile(t, "a.webp", still), W: 40, H: 40}); p.Err != nil || !p.Small {
 		t.Errorf("a WebP: %v", p.Err)
 	}
-	moving := append([]byte("RIFF\x00\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00"), 2, 0, 0, 0, 39, 0, 0, 39, 0, 0)
-	for name, body := range map[string][]byte{
-		"moving.webp": append(moving, make([]byte, 40)...),
-		"a.svg":       []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>`),
-	} {
-		p := decodeView(kit.ImageKey{Path: tempFile(t, name, body), W: 40, H: 40})
-		if _, ok := errors.AsType[kit.NoLoaderError](p.Err); !ok {
-			t.Errorf("%s: %v, want that there is no loader", name, p.Err)
-		}
-	}
 	jpg := turnedJPEG(t, 1, binary.LittleEndian, "II")
 	if p := decodeView(kit.ImageKey{Path: tempFile(t, "cut.jpg", jpg[:len(jpg)/2]), W: 40, H: 40}); !errors.Is(p.Err, kit.ErrBroken) {
 		t.Errorf("half a JPEG: %v", p.Err)
+	}
+}
+
+// An animated WebP shows its first picture where that lies on the canvas, and no later one.
+func TestStageDecodeAnimatedWebP(t *testing.T) {
+	for name, text := range map[string]string{
+		"lossy":       "UklGRvAAAABXRUJQVlA4WAoAAAACAAAAJwAAJwAAQU5JTQYAAAAAAAAAAABBTk1GUgAAAAUAAAUAAAkAAAkAADIAAAJWUDggOgAAALABAJ0BKgoACgAAwBIloAADXxQWlwAA/v1REJ//93m//7nz//ufP+L3//+tHP//V0X//V0X/rKwAABBTk1GagAAAAAAAAAAACcAACcAADIAAABWUDggUgAAAFQFAJ0BKigAKAA+MRaIRAI4AABglnAHYA/AD9ADK1qIvYMTFhOYAWK5wFgvcOFqh+WaAAD++RYP//0TOg6TH/0TX//9wwAJjdv/uF/BMwAAAAA=",
+		"lossless":    "UklGRoQAAABXRUJQVlA4WAoAAAACAAAAJwAAJwAAQU5JTQYAAAAAAAAAAABBTk1GKAAAAAUAAAUAAAkAAAkAADIAAAJWUDhMDwAAAC8JQAIABxD9j/4HIqL/AQBBTk1GKAAAAAAAAAAAACcAACcAADIAAABWUDhMDwAAAC8nwAkAB9D/iP4HIqL/AQA=",
+		"see-through": "UklGRgIBAABXRUJQVlA4WAoAAAASAAAAJwAAJwAAQU5JTQYAAAAAAAAAAABBTk1GcAAAAAQAAAQAAA8AAA8AADIAAAJBTFBIIAAAAAFHICRIQ4Gj7jEiYkAgCzBRiCWWWMYw+f6I/odqOm4BVlA4IDAAAAAwAQCdASoQABAAAoBCJaAAA3AA/u921//8K1/K1/K1eN//+9gv/92C//3YL/WwAABBTk1GXgAAAAAAAAAAACcAACcAADIAAABWUDggRgAAAHQDAJ0BKigAKAA+tVCeTwI4AAFolnAM12gH4AArRSsPg/ErWAD+2O7//MEr8g3ah//Rh/DD+GH+MH8Ius7yzpPTKxiAAAA=",
+	} {
+		b, err := base64.StdEncoding.DecodeString(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := decodeView(kit.ImageKey{Path: tempFile(t, "a.webp", b), W: 40, H: 40})
+		if p.Err != nil {
+			t.Errorf("%s: %v", name, p.Err)
+			continue
+		}
+		if p.W != 40 || p.H != 40 || !near(p.Tex.rgb(13, 13), style.RGB{R: 255}) {
+			t.Errorf("%s: %d×%d, %v inside the frame", name, p.W, p.H, p.Tex.rgb(13, 13))
+		}
+		if c := p.Tex.rgb(35, 35); c.R != c.G || c.G != c.B {
+			t.Errorf("%s: %v beside the frame, want the board", name, c)
+		}
+		for cut := range b {
+			decodeView(kit.ImageKey{Path: tempFile(t, "cut.webp", b[:cut]), W: 40, H: 40}) // must not panic past the guard or hang
+		}
+		b[30+14+8] = 0xff // the frame's place, far off the canvas
+		if p := decodeView(kit.ImageKey{Path: tempFile(t, "off.webp", b), W: 40, H: 40}); !errors.Is(p.Err, kit.ErrBroken) {
+			t.Errorf("%s with its frame outside: %v", name, p.Err)
+		}
+	}
+}
+
+func TestStageDecodeSVG(t *testing.T) {
+	const doc = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="10" height="10" fill="#f00"/><rect x="15" width="5" height="10" fill="#00f"/></svg>`
+	p := decodeView(kit.ImageKey{Path: tempFile(t, "a.svg", []byte(doc)), W: 400, H: 400})
+	if p.Err != nil || p.W != 400 || p.H != 200 || p.Ratio != 2 || p.Small {
+		t.Fatalf("%v, %d×%d ratio %v small %v", p.Err, p.W, p.H, p.Ratio, p.Small)
+	}
+	if a, b, c := p.Tex.rgb(100, 100), p.Tex.rgb(350, 100), p.Tex.rgb(250, 100); a != (style.RGB{R: 255}) || b != (style.RGB{B: 255}) || c.R != c.G || c.G != c.B {
+		t.Errorf("colors %v %v and %v where it is see-through", a, b, c)
+	}
+	if p := decodeView(kit.ImageKey{Path: tempFile(t, "b.svg", []byte("<svg")), W: 40, H: 40}); !errors.Is(p.Err, kit.ErrBroken) {
+		t.Errorf("half an SVG: %v", p.Err)
+	}
+}
+
+// Decoders are given files a plugin chose. One that panics costs the picture, not fazai.
+func TestStageDecodePanicStaysInside(t *testing.T) {
+	real := decodeFile
+	defer func() { decodeFile = real }()
+	stamp := kit.Stamp{Size: 7}
+	decodeFile = func(pic *picture, _ kit.ImageKey) error {
+		pic.Stamp, pic.W, pic.Tex = stamp, 5, &canvas{}
+		var none []byte
+		_ = none[len(pic.Tex.pix)] // as a decoder would
+		return nil
+	}
+	p := decodeView(kit.ImageKey{Path: "x", W: 4, H: 4})
+	// The stamp stays, so the file isn't tried again until it changes.
+	if p == nil || !errors.Is(p.Err, kit.ErrBroken) || p.Tex != nil || p.W != 0 || p.Stamp != stamp {
+		t.Errorf("after a panic: %+v", p)
 	}
 }
 

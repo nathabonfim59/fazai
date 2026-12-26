@@ -57,7 +57,7 @@ func (b *block) place(f *Frame, x, y, w int) int {
 // order (notice, takeover warning, error, pause reason), the decision, the reply, then the
 // action row. A decision may take the whole height monH and goes on over further pages when it
 // is longer; one-line rows give way to it, the least important first.
-func composePanel(f *Frame, s layout.Scene, acts []Button, top, monH int, m Measurer, pg *pager) {
+func composePanel(f *Frame, s layout.Scene, acts []Button, top, monH int, m Measurer, pg *pager, hints answerHints) {
 	inner := f.W - 2*padX
 	for len(acts) > 0 && buttonsWidth(acts) > inner {
 		acts = acts[:len(acts)-1] // the primary goes first: Allow, then Resume
@@ -77,7 +77,7 @@ func composePanel(f *Frame, s layout.Scene, acts []Button, top, monH int, m Meas
 		// Every block is followed by one gap; the last one becomes the bottom inset. The action
 		// row keeps its room when the decision is no longer live, so its pages do not move.
 		room := func(n int) int { return limit - top - bottom - controlsH(n) }
-		ctl := newPageControls(s.Approval.ID, inner, m)
+		ctl := newPageControls(s.Approval.ID, inner, m, hints)
 		many := -1
 		if ctl.rows > 0 {
 			many = room(ctl.rows)
@@ -198,17 +198,14 @@ func rows(s layout.Scene, w, room int, m Measurer) (before, after []block) {
 
 // actionButtons is the bottom row of an open panel: a live decision's Deny and Allow, bound to
 // its ID, or a pause's Stop and Resume. A decision that is not live has none.
-func actionButtons(s layout.Scene, m Measurer) []Button {
+func actionButtons(s layout.Scene, m Measurer, hints answerHints) []Button {
 	if s.Shape != layout.Panel {
 		return nil
 	}
 	switch {
 	case s.Answerable(s.Approval.ID):
-		id := s.Approval.ID
-		return []Button{
-			*newButton(Target{Action: ActionDeny, ApprovalID: id}, copybook.Text(copybook.HUDDeny), false, m),
-			*newButton(Target{Action: ActionAllow, ApprovalID: id}, copybook.Text(copybook.HUDAllow), true, m),
-		}
+		bs := hints.buttons(s.Approval.ID, m)
+		return bs[:]
 	case s.Paused:
 		return []Button{
 			*newButton(Target{Action: ActionStop}, copybook.Text(copybook.HUDStop), false, m),

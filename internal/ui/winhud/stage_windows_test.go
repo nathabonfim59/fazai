@@ -18,7 +18,7 @@ func viewRig(t *testing.T, mode core.ViewMode, nested func() bool) (*winView, *[
 	runtime.LockOSThread()
 	t.Cleanup(runtime.UnlockOSThread)
 	var got []viewInput
-	w, err := newWinView(mode, func(ev viewInput) { got = append(got, ev) }, nested)
+	w, err := newWinView(mode, false, func(ev viewInput) { got = append(got, ev) }, nested)
 	if err != nil {
 		t.Fatal(err)
 	}

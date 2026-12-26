@@ -313,6 +313,12 @@ func (f *Form) rebase(fresh core.Settings) {
 	if f.Theme == old.Theme {
 		f.Theme = fresh.Theme
 	}
+	if f.TalkShortcut == old.TalkShortcut {
+		f.TalkShortcut = fresh.TalkShortcut
+	}
+	if f.TypeShortcut == old.TypeShortcut {
+		f.TypeShortcut = fresh.TypeShortcut
+	}
 	if f.AllowHTML == old.AllowHTML {
 		f.AllowHTML = fresh.AllowHTML
 	}

@@ -1,6 +1,9 @@
 package setup
 
 import (
+	"fmt"
+	"strconv"
+
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 	"github.com/nathabonfim59/fazai/internal/ui/plugins"
@@ -14,8 +17,8 @@ type PaneOptions struct {
 	Guide, GuideURL copybook.Key
 	// Link opens a page in the user's browser. Only the user's click calls it.
 	Link func(url string)
-	// Shortcut says what the shortcut to type a request does, or why there is none (failed).
-	Shortcut func() (text string, failed bool)
+	// Shortcuts says what each shortcut does, or why it does nothing (failed).
+	Shortcuts func() (texts []string, failed []bool)
 	// Retry runs with Check again, for what the controller doesn't check.
 	Retry func()
 	// Changed is called when Lines may say something new.
@@ -29,6 +32,7 @@ type Pane struct {
 	o     PaneOptions
 	model *Model // nil until the first Open
 	links map[string]string
+	keys  string // what shortcuts said last
 }
 
 // The controls that do something.
@@ -62,7 +66,7 @@ func (p *Pane) Apply(ev core.Event) {
 	case core.EvHealth:
 		p.model.Apply(ev)
 	case core.EvSettings:
-		if !p.model.SetAgent(p.ctl.Settings().Agent) {
+		if !p.model.SetAgent(p.ctl.Settings().Agent) && p.shortcuts() == p.keys {
 			return
 		}
 	default:
@@ -71,7 +75,16 @@ func (p *Pane) Apply(ev core.Event) {
 	p.changed()
 }
 
+// shortcuts is everything Shortcuts says, to compare.
+func (p *Pane) shortcuts() string {
+	if p.o.Shortcuts == nil {
+		return ""
+	}
+	return fmt.Sprint(p.o.Shortcuts())
+}
+
 func (p *Pane) changed() {
+	p.keys = p.shortcuts()
 	if p.o.Changed != nil {
 		p.o.Changed()
 	}
@@ -153,24 +166,22 @@ func (p *Pane) Lines() []plugins.Line {
 	text := func(key string, tone plugins.Tone, s string) {
 		add(plugins.Line{Gap: 4, Items: []plugins.Control{{Key: key, Kind: plugins.KindText, Tone: tone, Text: s, Fill: true}}})
 	}
-	command := func(key string, name, k copybook.Key) {
-		add(plugins.Line{Gap: 4, Items: []plugins.Control{{Key: key, Kind: plugins.KindField, ReadOnly: true, Fill: true,
-			Name: copybook.Text(name), Text: copybook.Text(k)}}})
-	}
 	title("keys", copybook.SetupWinKeysTitle)
-	if p.o.Shortcut != nil {
-		s, failed := p.o.Shortcut()
-		tone := plugins.TonePlain
-		if failed {
-			tone = plugins.ToneWarn
+	if p.o.Shortcuts != nil {
+		texts, failed := p.o.Shortcuts()
+		for i, s := range texts {
+			tone := plugins.TonePlain
+			if failed[i] {
+				tone = plugins.ToneWarn
+			}
+			text("keys/"+strconv.Itoa(i), tone, s)
 		}
-		text("keys/type", tone, s)
+		if len(texts) == 0 {
+			text("keys/none", plugins.TonePlain, copybook.Text(copybook.SetupWinKeysNone))
+		}
 	}
-	text("keys/talk", plugins.TonePlain, copybook.Text(copybook.SetupWinKeysTalk))
-	command("keys/command", copybook.SetupWinKeysTalk, copybook.SetupWinTalk)
 	title("start", copybook.SetupStartupTitle)
 	text("start/hint", plugins.TonePlain, copybook.Text(copybook.SetupWinStartHint))
-	command("start/folder", copybook.SetupWinStartHint, copybook.SetupWinStartup)
 	return out
 }
 

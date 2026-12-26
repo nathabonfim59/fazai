@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/nathabonfim59/fazai/internal/agent"
+	"github.com/nathabonfim59/fazai/internal/autostart"
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/core/fake"
 	"github.com/nathabonfim59/fazai/internal/desktop/macos"
@@ -80,6 +81,7 @@ func newUI(o daemonOptions) uiPart {
 	if o.Demo {
 		h.SetPlugins(fake.NewPlugins())
 		h.SetVoice(fake.NewVoice())
+		h.SetStartup(&autostart.Fake{})
 	}
 	return h
 }
