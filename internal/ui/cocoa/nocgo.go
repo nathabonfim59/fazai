@@ -127,3 +127,4 @@ func (*View) Close()                                   {}
 
 func Looks() (dark, reduced bool) { return false, false }
 func MainScreen() int             { return -1 }
+func CopyText(string) error       { return ErrUnavailable }
