@@ -257,6 +257,9 @@ func unknownTool(name string) error { return fmt.Errorf("tools: unknown tool %q"
 // side effects beyond reads needed for grounding (output geometry, window titles). A hidden tool is
 // unknown, and its name never reaches the Source: a plugin can't take a built-in tool's place.
 func (r *Registry) Prepare(ctx context.Context, name string, raw json.RawMessage) (Prepared, error) {
+	if name == changeTool {
+		return prepareChange(raw)
+	}
 	d, ok := r.byName[name]
 	if !ok {
 		return r.prepareSource(ctx, name, raw)

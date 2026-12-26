@@ -297,20 +297,25 @@ func (m *Manager) Remove(id string) error {
 // one that is on and asks for nothing more. With link the folder is used where it is, and
 // changes to it load by themselves: for writing plugins.
 func (m *Manager) Install(path string, link bool) (Installed, error) {
-	if !filepath.IsAbs(path) {
-		return Installed{}, fmt.Errorf("%q isn't a full path", path)
-	}
-	b, err := readSource(path)
+	b, folder, err := readInstall(path, link)
 	if err != nil {
 		return Installed{}, err
 	}
-	if !link {
-		return m.install(b, "", nil)
+	return m.install(b, folder, nil)
+}
+
+// readInstall reads what Install puts in place, and the folder to link to.
+func readInstall(path string, link bool) (b *bundle, folder string, err error) {
+	if !filepath.IsAbs(path) {
+		return nil, "", fmt.Errorf("%q isn't a full path", path)
+	}
+	if b, err = readSource(path); err != nil || !link {
+		return b, "", err
 	}
 	if info, err := os.Stat(path); err != nil || !info.IsDir() {
-		return Installed{}, errors.New("only a folder can be linked")
+		return nil, "", errors.New("only a folder can be linked")
 	}
-	return m.install(b, filepath.Clean(path), nil)
+	return b, filepath.Clean(path), nil
 }
 
 // agreement is a yes the user already gave, to these exact files.

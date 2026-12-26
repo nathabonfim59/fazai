@@ -11,13 +11,21 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ipc"
+	"github.com/nathabonfim59/fazai/internal/tools"
 )
+
+// questionWait is longer than any approval stays open.
+const questionWait = 10 * time.Minute
 
 func runCtl(args []string) error {
 	if len(args) == 0 {
 		return fmt.Errorf("ctl needs a command\n\n%s", usage)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	wait := 5 * time.Second
+	if args[0] == "yolo" {
+		wait = questionWait // a command's call waits for the user's answer
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
 	c, err := ipc.Dial(ctx, "")
 	if err != nil {
@@ -53,8 +61,13 @@ func runCtl(args []string) error {
 		}
 		var out struct {
 			Approvals core.ApprovalMode
+			Later     bool
 		}
 		if err := c.Call(ctx, "ctl.yolo", map[string]string{"Mode": rest[0]}, &out); err != nil {
+			return err
+		}
+		if out.Later {
+			_, err := fmt.Fprintln(os.Stdout, "Yolo mode turns on when this request is over")
 			return err
 		}
 		_, err := fmt.Fprintf(os.Stdout, "approvals: %s\n", out.Approvals)
@@ -73,15 +86,27 @@ func runCtl(args []string) error {
 // registerYolo exposes `fazai ctl yolo on|off|toggle`: on never asks for approval (not even for
 // run_command), off restores the consequential default, and toggle flips between the two. The
 // read-modify-update through UpdateSettings (which emits EvSettings) is serialized so two
-// toggles racing over the socket can't both read the same starting mode.
+// toggles racing over the socket can't both read the same starting mode. A command that fazai runs
+// can turn it off, but only the user's answer in the capsule turns it on.
 func registerYolo(srv *ipc.Server, ctl core.Controller) {
 	var mu sync.Mutex
-	srv.Handle("ctl.yolo", func(_ context.Context, raw json.RawMessage) (any, error) {
+	srv.Handle("ctl.yolo", func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var p struct {
 			Mode string
 		}
 		if err := decodeStrict(raw, &p); err != nil {
 			return nil, fmt.Errorf("ctl.yolo: %w", err)
+		}
+		if turnsOn := p.Mode == "on" || p.Mode == "toggle" && ctl.Settings().Approvals != core.ApproveYolo; turnsOn && ipc.Origin(ctx).Ours {
+			err := tools.Guard(ctx, ipc.Origin(ctx), tools.Change{
+				Title:  "Turning on Yolo mode",
+				Detail: "Turn on Yolo mode once this request is over. Every step then runs without asking you, shell commands included, until you turn it off.",
+				Run:    func(context.Context) error { yoloLater(ctl); return nil },
+			})
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"approvals": ctl.Settings().Approvals, "later": true}, nil
 		}
 		mu.Lock()
 		defer mu.Unlock()
@@ -105,4 +130,29 @@ func registerYolo(srv *ipc.Server, ctl core.Controller) {
 		}
 		return map[string]any{"approvals": set.Approvals}, nil
 	})
+}
+
+// yoloLater turns Yolo on when the running request is over: a request never loses its own
+// questions halfway. Any other change of the settings meanwhile is newer and wins.
+func yoloLater(ctl core.Controller) {
+	events, stop := ctl.Subscribe()
+	go func() {
+		defer stop()
+		for ev := range events {
+			switch ev.Kind {
+			case core.EvSettings:
+				return
+			case core.EvState:
+				if ev.State.Busy() {
+					continue
+				}
+				set := ctl.Settings()
+				set.Approvals = core.ApproveYolo
+				// An error is another request that started already, or the end of fazai.
+				if ctl.UpdateSettings(set) == nil {
+					return
+				}
+			}
+		}
+	}()
 }

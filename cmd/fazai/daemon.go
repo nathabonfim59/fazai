@@ -113,6 +113,16 @@ func runDaemon(args []string) (retErr error) {
 	return ui.Run(ctx, c.Controller())
 }
 
+// notFromCommand refuses h to the commands fazai runs: those must not answer in the user's place.
+func notFromCommand(h ipc.Handler) ipc.Handler {
+	return func(ctx context.Context, p json.RawMessage) (any, error) {
+		if ipc.Origin(ctx).Ours {
+			return nil, errors.New("only you can do this: a command that fazai runs can't answer for you")
+		}
+		return h(ctx, p)
+	}
+}
+
 // registerCtl exposes the Controller to `fazai ctl`.
 func registerCtl(srv *ipc.Server, ctl core.Controller, ui uiPart) {
 	simple := func(name string, fn func()) {
@@ -149,16 +159,17 @@ func registerCtl(srv *ipc.Server, ctl core.Controller, ui uiPart) {
 		return nil, nil
 	})
 	simple("ctl.cancel", ctl.Cancel)
-	simple("ctl.resume", ctl.Resume)
+	// Resume undoes the user's own takeover, so like an answer it can't come from a command.
+	srv.Handle("ctl.resume", notFromCommand(func(context.Context, json.RawMessage) (any, error) { ctl.Resume(); return nil, nil }))
 	simple("ctl.new", ctl.NewConversation)
 	answer := func(allow bool) ipc.Handler {
-		return func(context.Context, json.RawMessage) (any, error) {
+		return notFromCommand(func(context.Context, json.RawMessage) (any, error) {
 			if p := ctl.Status().Pending; p != nil {
 				ctl.Answer(p.ID, allow)
 				return nil, nil
 			}
 			return nil, errors.New("nothing is waiting for approval")
-		}
+		})
 	}
 	srv.Handle("ctl.approve", answer(true))
 	srv.Handle("ctl.deny", answer(false))
