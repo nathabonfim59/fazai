@@ -101,7 +101,7 @@ func TestTrySteps(t *testing.T) {
 // user's files.
 func TestTryStaysInside(t *testing.T) {
 	outside := t.TempDir()
-	writeFile(t, outside+"/a.txt", "private")
+	writeFile(t, outside+"/a.txt", "the user's own words") // not in any path: a Mac's temporary folder is in /private
 	t.Setenv("XDG_CONFIG_HOME", outside)
 	code := `
 fazai.phrase { match = "read {path}", run = function(c) return fazai.read(c.path) end }
@@ -109,7 +109,7 @@ fazai.phrase { match = "allow {path}", run = function(c) local ok, e = pcall(faz
 fazai.phrase { match = "home", run = function() return fazai.home end }`
 	quoted, _ := json.Marshal(outside)
 	out, _ := tryRun(t, `{"read":[`+string(quoted)+`]}`, code, "answer yes yes\nsay read "+outside+"/a.txt\nsay allow "+outside+"\nsay home")
-	if strings.Contains(out, "private") || strings.Contains(out, "question") || !strings.Contains(out, "reaches no files outside") || !strings.Contains(out, "off_limits") {
+	if strings.Contains(out, "own words") || strings.Contains(out, "question") || !strings.Contains(out, "reaches no files outside") || !strings.Contains(out, "off_limits") {
 		t.Error(out)
 	}
 	real, err := os.UserHomeDir()
