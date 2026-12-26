@@ -316,6 +316,7 @@ type releaseStatus struct {
 type releaseBatch struct {
 	waits   []chan struct{} // effects (and the previous batch) to wait for; guarded by mu
 	started bool            // ReleaseAll began: later requests need a new batch
+	ended   bool            // its result is known; done closes a moment later, off the lock
 	done    chan struct{}
 }
 
@@ -533,6 +534,7 @@ func (c *Controller) releaseInputLocked() chan struct{} {
 		}
 		c.mu.Lock()
 		defer c.mu.Unlock()
+		b.ended = true
 		if c.rel.batch == b {
 			c.releaseResultLocked(err) // a newer batch reports for itself
 		}
@@ -590,7 +592,7 @@ func (c *Controller) releaseResultLocked(err error) {
 
 // retryReleaseLocked starts another ReleaseAll when the last one failed.
 func (c *Controller) retryReleaseLocked() {
-	if c.rel.failed != "" && !c.releasePendingLocked() {
+	if c.rel.failed != "" && (c.rel.batch.ended || !c.releasePendingLocked()) {
 		c.releaseInputLocked()
 	}
 }
