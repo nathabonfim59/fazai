@@ -46,13 +46,15 @@ func TestStoryStaysPut(t *testing.T) {
 		if f.StoryAtEnd(id) {
 			t.Error("the end of a long text is in view at its top")
 		}
-		f.storySelect(id, 1000, 1100, 700)
+		// The starts of lines 46 and 50: a selection can't begin inside an emoji's two units.
+		const from0, to0 = 10*21 + 36*22, 10*21 + 40*22
+		f.storySelect(id, from0, to0, 700)
 		put(end, 0, "after\n")
-		if _, from, to, y := f.storyText(id); from != 1000 || to != 1100 || y != 700 {
+		if _, from, to, y := f.storyText(id); from != from0 || to != to0 || y != 700 {
 			t.Errorf("a text after: selection %d to %d, at %g", from, to, y)
 		}
 		n := put(0, 0, strings.Repeat("above\n", 20))
-		if _, from, to, y := f.storyText(id); from != 1000+n || to != 1100+n || y <= 700 {
+		if _, from, to, y := f.storyText(id); from != from0+n || to != to0+n || y <= 700 {
 			t.Errorf("a text above: selection %d to %d, at %g", from, to, y)
 		}
 		if err := f.WriteStory(id, 1<<20, 0, "x", []StoryRun{{Len: 1}}); err == nil {
