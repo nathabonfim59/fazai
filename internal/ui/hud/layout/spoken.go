@@ -33,6 +33,8 @@ func Spoken(s Scene) string {
 		}
 		add(VisibleProse(s.Approval.Title))
 		add(VisibleProse(s.Approval.Risk))
+		add(VisibleProse(s.Approval.How))
+		add(VisibleProse(s.Approval.Note))
 		add(visible(s.Approval.Detail))
 	}
 	if s.Paused {

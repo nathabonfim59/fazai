@@ -45,7 +45,7 @@ func launchAppDef() *toolDef {
 			}
 			gen := r.generation()
 			step := core.Step{Tool: "launch_app", Title: fmt.Sprintf("Launching “%s”", label),
-				Detail: stepDetail("launch desktop entry "+id, args)}
+				Detail: "launch desktop entry " + id, Note: agentNote(args)}
 			return Prepared{Step: step, Run: func(ctx context.Context) (mcp.CallResult, error) {
 				if err := ctx.Err(); err != nil {
 					return mcp.CallResult{}, err
@@ -125,7 +125,7 @@ func openURLDef() *toolDef {
 			}
 			gen := r.generation()
 			step := core.Step{Tool: "open_url", Title: fmt.Sprintf("Opening %s", u.Hostname()),
-				Detail: stepDetail("open "+s, args)}
+				Detail: "open " + s, Note: agentNote(args)}
 			return Prepared{Step: step, Run: func(ctx context.Context) (mcp.CallResult, error) {
 				if err := ctx.Err(); err != nil {
 					return mcp.CallResult{}, err

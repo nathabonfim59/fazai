@@ -6,12 +6,16 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/mcp"
+	"github.com/nathabonfim59/fazai/internal/ownproc"
 )
 
 const (
@@ -37,6 +41,10 @@ const (
 	// wl-copy): nothing is killed when it exits, and stdout/stderr are /dev/null so the survivor
 	// never holds a pipe of ours. Only the exit code is reported.
 	Detached
+	// ReapAll is ReapGroup for a command somebody else wrote (run_command, a plugin's): everything
+	// it started ends with it, also in a session or group of its own. What still runs is asked to
+	// end first (SIGTERM; not on Windows) and named in CmdResult.Ended.
+	ReapAll
 )
 
 // Cmd is one process to run. Argv[0] is looked up in PATH; nothing here ever goes through a
@@ -63,6 +71,9 @@ type CmdResult struct {
 	// OutputIncomplete: the process exited but a process outside its group kept the output pipes
 	// open past the drain delay, so the captured output may be cut short.
 	OutputIncomplete bool
+	// Ended names the programs that still ran when the command exited and were ended with it, by
+	// ReapAll. Names only: arguments can hold secrets.
+	Ended []string
 }
 
 // Runner starts a process and waits for it. A non-zero exit is not an error: it is reported in
@@ -155,7 +166,7 @@ func (r *Registry) execute(ctx context.Context, c Cmd, timeout time.Duration) (r
 	if err := ctx.Err(); err != nil {
 		return CmdResult{}, false, err
 	}
-	tctx, cancel := context.WithTimeout(ctx, timeout)
+	tctx, cancel := ownproc.Limit(ctx, timeout)
 	defer cancel()
 	res, err = r.runner().Run(tctx, c)
 	// A failed group kill outranks the timeout and cancel it is joined with: the command may
@@ -169,7 +180,7 @@ func (r *Registry) execute(ctx context.Context, c Cmd, timeout time.Duration) (r
 	}
 	// The deadline counts even if the runner did not report it (it may return nil, or a result,
 	// after the deadline passed): the command must be treated as timed out, not as finished.
-	if errors.Is(tctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(context.Cause(tctx), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
 		return res, true, nil
 	}
 	return res, false, err
@@ -306,11 +317,12 @@ func runCommandDef() *toolDef {
 		name: "run_command",
 		desc: "Run a shell command with " + shellName + " and return its exit code, stdout and stderr (each truncated past 32 KiB). " +
 			"The user is always asked to approve the exact command first. Use it only when no other tool can do the job; " +
-			commandScope + " To open an app, URL or file use launch_app, open_url or open_file instead.",
-		args: append([]argSpec{
+			commandScope + " Everything it started ends when it does, also with &, nohup, setsid or start, so an app opened this way closes again: " +
+			"to open an app, URL or file use launch_app, open_url or open_file instead.",
+		args: slices.Concat([]argSpec{
 			{name: "command", typ: "string", required: true, desc: "The shell command line, exactly as it should run"},
 			{name: "timeout_seconds", typ: "integer", desc: "Kill the command after this many seconds (1 to 300, default 30)"},
-		}, metaArgs()...),
+		}, shellArgs, metaArgs()),
 		mutates: true,
 		prepare: func(r *Registry, _ context.Context, args map[string]any) (Prepared, error) {
 			cmdline := argStr(args, "command")
@@ -322,15 +334,13 @@ func runCommandDef() *toolDef {
 			case !utf8.ValidString(cmdline) || strings.ContainsRune(cmdline, 0):
 				return Prepared{}, errors.New("tools: run_command: command must be valid text without NUL bytes")
 			}
-			if err := checkShellLine(cmdline); err != nil {
-				return Prepared{}, fmt.Errorf("tools: run_command: %w", err)
-			}
 			// The shell is resolved now: a line that could not run is refused before it is shown
 			// for approval, and Run starts exactly this argv.
-			argv, err := shellArgv(cmdline)
+			sh, err := shellFor(argStr(args, "shell"), cmdline)
 			if err != nil {
 				return Prepared{}, fmt.Errorf("tools: run_command: %w", err)
 			}
+			cmdline, argv := sh.line, sh.argv
 			timeout := defaultCommandTimeout
 			if _, ok := args["timeout_seconds"]; ok {
 				n := argInt(args, "timeout_seconds")
@@ -346,9 +356,10 @@ func runCommandDef() *toolDef {
 				return Prepared{}, err
 			}
 			gen := r.generation()
-			// The approval dialog shows Detail: the exact command line first, then where and for how long.
-			actual := fmt.Sprintf("%s\n(in %s, stops after %s)", cmdline, dir, timeout)
-			step := core.Step{Tool: "run_command", Title: "Running a command", Detail: stepDetail(actual, args)}
+			// Detail is the exact command line and nothing else; what fazai and the agent say about it
+			// has its own fields, so that no command can look like either.
+			step := core.Step{Tool: "run_command", Title: "Running a command", Detail: cmdline,
+				How: commandHow(sh.title, dir, timeout), Note: agentNote(args)}
 			return Prepared{Step: step, MandatoryApproval: true, AlwaysAsk: touchesPlugins(cmdline), Run: func(ctx context.Context) (mcp.CallResult, error) {
 				if err := ctx.Err(); err != nil {
 					return mcp.CallResult{}, err
@@ -357,7 +368,9 @@ func runCommandDef() *toolDef {
 					return mcp.CallResult{}, err
 				}
 				c := Cmd{Argv: append([]string(nil), argv...), Dir: dir, Env: r.cmdEnv(),
-					MaxOutput: maxOutputPerStream, Lifetime: ReapGroup}
+					MaxOutput: maxOutputPerStream, Lifetime: ReapAll}
+				ctx, own := ownproc.Begin(ctx, "A command", "")
+				defer own.End()
 				res, timedOut, err := r.execute(ctx, c, timeout)
 				if err != nil {
 					return mcp.CallResult{}, failure(ctx, "run_command", err)
@@ -366,6 +379,32 @@ func runCommandDef() *toolDef {
 			}}, nil
 		},
 	}
+}
+
+// shellRun is a command as one shell gets it.
+type shellRun struct {
+	title string   // names the shell in the approval
+	line  string   // the text to approve, exactly as it runs
+	argv  []string // what is started
+}
+
+// systemShell is line for the system's own shell.
+func systemShell(line string) (shellRun, error) {
+	if err := checkShellLine(line); err != nil {
+		return shellRun{}, err
+	}
+	argv, err := shellArgv(line)
+	return shellRun{shellTitle, line, argv}, err
+}
+
+// commandHow says which shell runs a command, for how long and where. The folder comes last: its name
+// isn't fazai's, so nothing after it could be mistaken for something fazai says.
+func commandHow(shell, dir string, limit time.Duration) string {
+	odd := func(r rune) bool { return !unicode.IsPrint(r) }
+	if strings.ContainsFunc(dir, odd) || strings.Contains(dir, "  ") || strings.TrimSpace(dir) != dir {
+		dir = strconv.Quote(dir)
+	}
+	return fmt.Sprintf("Runs with %s, stops after %s, in %s", shell, limit, dir)
 }
 
 // commandResult renders a finished command for the model. Non-zero exits and timeouts are marked
@@ -391,6 +430,10 @@ func commandResult(res CmdResult, timedOut bool, timeout time.Duration) mcp.Call
 	}
 	if res.OutputIncomplete {
 		b.WriteString("[the output may be incomplete: a process outside the command's process group kept it open]\n")
+	}
+	if len(res.Ended) > 0 {
+		fmt.Fprintf(&b, "[still running when the command ended, and ended with it: %s. Nothing a command starts stays open. "+
+			"To open something that stays, use launch_app, open_url or open_file.]\n", strings.Join(res.Ended, ", "))
 	}
 	out := textResult(b.String())
 	out.IsError = failed

@@ -188,7 +188,7 @@ Open it with `fazai ctl show window`, or on its Conversations page with
   that worked needs no word, and its outcome and time are in the tooltip. Delete asks for one
   confirmation. Windows and macOS have the page as a window of native controls, with the same
   rules, words and widths. There the transcript is one text to select from: the outcome and time
-  are written after a step, a long step ends in a "Show more" link, and one checkbox opens them
+  are written after a step, a long step ends in a "Show more" link (with a button for the step at the caret), and one checkbox opens them
   all for the keyboard. It follows new messages only while its end is in view, and nothing that
   arrives moves the text, the selection or the focus.
 - **Settings.** Controls edit a draft. The draft is saved only by Save or by Enter in the

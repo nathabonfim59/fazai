@@ -3,6 +3,7 @@ package winsys
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"runtime"
 	"unsafe"
 
@@ -43,7 +44,7 @@ func jobMemberOps(h windows.Handle) memberOps {
 			return listProcessIDs(func(room int) ([]uint32, error) { return queryProcessIDs(h, room) })
 		},
 		open: func(pid uint32) (uintptr, error) {
-			p, err := windows.OpenProcess(windows.SYNCHRONIZE|windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+			p, err := openToAsk(pid, windows.SYNCHRONIZE)
 			if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
 				// How OpenProcess reports an id that names no process.
 				return 0, errProcessGone
@@ -108,6 +109,26 @@ func processInJob(p, h windows.Handle) (bool, error) {
 		return false, fmt.Errorf("is process in job: %w", err)
 	}
 	return in != 0, nil
+}
+
+// Programs returns the file names of the programs running in the job, as far as they can be read.
+func (j *Job) Programs() []string {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.h == 0 {
+		return nil
+	}
+	j.members.capture()
+	j.members.reap()
+	var out []string
+	for _, h := range j.members.held {
+		buf := make([]uint16, windows.MAX_LONG_PATH)
+		n := uint32(len(buf))
+		if windows.QueryFullProcessImageName(windows.Handle(h), 0, &buf[0], &n) == nil {
+			out = append(out, filepath.Base(windows.UTF16ToString(buf[:n])))
+		}
+	}
+	return out
 }
 
 // Contains reports whether the process behind h belongs to the job. h needs

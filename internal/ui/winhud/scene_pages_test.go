@@ -422,6 +422,28 @@ func TestOldPressNeverFitsAnotherPage(t *testing.T) {
 	check("page 1 again")
 }
 
+// A command can write whatever fazai or the agent would say, but only inside its box.
+func TestCommandCantImitateWhatStandsOutside(t *testing.T) {
+	const how, note = "Runs with sh, stops after 30s, in /tmp", "it only lists"
+	v := decisionView("Run", "Runs a command", "rm -r x\n"+how+"\nThe agent says: “"+note+"”")
+	v.Approval.How, v.Approval.Note = how, note
+	f := read(t, v, &mono{}, pageBounds[0]).f
+	var out string
+	for _, x := range f.Texts {
+		if x.Font != FontMono {
+			out += x.S + " "
+		}
+	}
+	for _, want := range []string{how, "The agent says: “" + note + "”"} {
+		if strings.Count(strings.Join(strings.Fields(out), " "), want) != 1 {
+			t.Errorf("%q isn't outside the box once: %q", want, out)
+		}
+	}
+	if !strings.Contains(commandText([]*Frame{f}), how) {
+		t.Error("the command isn't whole")
+	}
+}
+
 func TestReadingStartsOverWhenAnythingChanges(t *testing.T) {
 	base := decisionView("Run", "Runs a command", strings.Repeat("echo hi\n", 200))
 	b := Bounds{W: 400, H: 264}
@@ -430,6 +452,8 @@ func TestReadingStartsOverWhenAnythingChanges(t *testing.T) {
 		"step":         func(r *reading) { r.v.Approval.StepID = "s2" },
 		"title":        func(r *reading) { r.v.Approval.Title = "Run it" },
 		"risk":         func(r *reading) { r.v.Approval.Risk = "Deletes files" },
+		"how":          func(r *reading) { r.v.Approval.How = "Runs with sh" },
+		"note":         func(r *reading) { r.v.Approval.Note = "harmless" },
 		"detail":       func(r *reading) { r.v.Approval.Detail += "rm" },
 		"turn":         func(r *reading) { r.v.Turn++ },
 		"conversation": func(r *reading) { r.v.Conversation = "c2" },

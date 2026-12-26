@@ -50,7 +50,7 @@ func prepareBrowserCall(r *Registry, bridge *browser.Bridge, req browserRequest,
 	if r.generation() != gen {
 		return Prepared{}, fmt.Errorf("tools: %s: conversation reset since this call was prepared; prepare again", req.name)
 	}
-	step := core.Step{Tool: req.name, Title: req.title, Detail: stepDetail(req.detail, args)}
+	step := core.Step{Tool: req.name, Title: req.title, Detail: req.detail, Note: agentNote(args)}
 	convert := req.convert
 	return Prepared{Step: step, Run: func(ctx context.Context) (mcp.CallResult, error) {
 		if err := verifyBrowserCall(ctx, r, bridge, req.name, gen, connection); err != nil {

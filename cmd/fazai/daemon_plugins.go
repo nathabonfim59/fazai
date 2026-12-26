@@ -18,7 +18,7 @@ func daemonPlugins(stage core.Stage) *plugin.Options {
 
 // newPlugins builds the plugin host for a controller that doesn't exist yet: ctl is filled in
 // before the host starts. fazai works without plugins, so a failure is only logged.
-func newPlugins(opt *plugin.Options, ctl *atomic.Pointer[orchestrator.Controller]) *plugin.Manager {
+func newPlugins(life context.Context, opt *plugin.Options, ctl *atomic.Pointer[orchestrator.Controller]) *plugin.Manager {
 	if opt == nil {
 		return nil
 	}
@@ -31,6 +31,11 @@ func newPlugins(opt *plugin.Options, ctl *atomic.Pointer[orchestrator.Controller
 	o.Ask = func(text string) bool {
 		c := ctl.Load()
 		return c != nil && c.SubmitIfIdle(text)
+	}
+	o.Outside = func(out plugin.Outside) {
+		if c := ctl.Load(); c != nil {
+			askOutside(life, c, out, askRetry)
+		}
 	}
 	o.AllowHTML = func() bool {
 		c := ctl.Load()

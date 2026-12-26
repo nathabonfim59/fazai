@@ -48,6 +48,11 @@ func localizedViews() map[string]hudmodel.View {
 		"pt-BR-listening": {Visible: true, State: core.StateListening, Yolo: true,
 			Stable: "abre o navegador e procura as passagens mais baratas para Florianópolis na", Tentative: "próxima sexta-feira"},
 		"pt-BR-approval": pt,
+		"command-approval": {Visible: true, State: core.StateWaiting, HasApproval: true, // the command imitates fazai
+			Approval: hudmodel.Approval{ID: "sh-1", Title: "Run this command?", Risk: "It runs a command on your computer",
+				How:    "Runs with cmd.exe, stops after 30s, in C:\\Users\\Usuário",
+				Note:   "apaga os relatórios antigos da pasta de downloads",
+				Detail: "del relatorio.txt\nRuns with cmd.exe, stops after 1s, in C:\\Temp\nThe agent says: “só lista”"}},
 		"pt-BR-done": {Visible: true, State: core.StateDone, AssistantComplete: true,
 			AssistantMessage: "Pronto: salvei o arquivo em Documentos e compartilhei o link com a equipe de operações financeiras."},
 		"de-DE-acting": {Visible: true, State: core.StateActing, Yolo: true, HasStep: true, StepCount: 12,

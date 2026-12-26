@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 	"github.com/nathabonfim59/fazai/internal/ui/hud/layout"
 	"github.com/nathabonfim59/fazai/internal/ui/hudmodel"
 )
@@ -138,8 +139,8 @@ func answerable(p *core.Approval, id string, now time.Time) bool {
 func samePayload(shown layout.Approval, v hudmodel.View, p *core.Approval) bool {
 	m := v.Approval
 	return v.HasApproval && !m.Answered && !m.Expired &&
-		shown.ID == m.ID && shown.Title == m.Title && shown.Detail == m.Detail && shown.Risk == m.Risk &&
-		p.ID == m.ID && p.StepID == m.StepID && p.Title == m.Title && p.Detail == m.Detail && p.Risk == m.Risk
+		shown.ID == m.ID && shown.Title == m.Title && shown.Detail == m.Detail && shown.How == m.How && shown.Note == copybook.AgentNote(m.Note) && shown.Risk == m.Risk &&
+		p.ID == m.ID && p.StepID == m.StepID && p.Title == m.Title && p.Detail == m.Detail && p.How == m.How && p.Note == m.Note && p.Risk == m.Risk
 }
 
 // pagesOnScreen reports that a page and a button to turn it are visible with no guard, so

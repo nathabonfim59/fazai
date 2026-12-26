@@ -65,6 +65,9 @@ type Options struct {
 	// Language is the language the user set for dictation, "" for none; nil is none. It may lock
 	// the controller.
 	Language func() string
+	// Outside is told in a goroutine of its own when plugins.json gives plugins more than the user
+	// agreed to. Nothing of that counts until the change it is given has run.
+	Outside func(Outside)
 	// Network replaces DNS, dialing and TLS roots in tests.
 	Network Network
 
@@ -88,10 +91,12 @@ type Manager struct {
 
 	opMu    sync.Mutex // one change at a time; held while a plugin loads
 	started bool       // under opMu
+	using   *os.File   // under opMu: the lock that tells the command line that fazai runs
 
 	mu      sync.Mutex // guards what follows, briefly
 	records map[string]*record
 	tickets map[string]*ticket // questions of fazai.allow under way
+	outside *diskState         // the last plugins.json with more in it than agreed to
 	snap    atomic.Pointer[snapshot]
 
 	htmlMu sync.Mutex  // one SettingsChanged at a time
@@ -188,8 +193,9 @@ func New(opt Options) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &Manager{opt: opt, log: opt.Logger, schemas: map[string]json.RawMessage{}, disk: disk{dir}, reserved: map[string]bool{toolAllow: true}, records: map[string]*record{},
+	m := &Manager{opt: opt, log: opt.Logger, schemas: map[string]json.RawMessage{}, disk: disk{dir: dir, daemon: new(atomic.Bool)}, reserved: map[string]bool{toolAllow: true}, records: map[string]*record{},
 		tickets: map[string]*ticket{}, private: append(privatePlaces(opt.Environ()), opt.StateDir, opt.ConfigDir)}
+	m.disk.outside = m.noteOutside
 	for _, t := range reg.List() {
 		m.reserved[t.Name], m.schemas[t.Name] = true, t.InputSchema
 		if strings.HasPrefix(t.Name, "browser_") {
@@ -218,7 +224,12 @@ func (m *Manager) Start(ctx context.Context) error {
 		m.opt.Stage.SetViewEvents(m.viewEvent)
 	}
 	m.SettingsChanged()
-	err := m.disk.locked(ctx, func() error { m.disk.recover(); return nil })
+	var err error
+	if m.using, err = m.disk.occupy(); err != nil {
+		m.log.Warn("plugins", "err", err)
+	}
+	m.disk.daemon.Store(true)
+	err = m.disk.locked(ctx, func() error { m.disk.recover(); return m.disk.settle() })
 	if serr := m.scan(); err == nil {
 		err = serr
 	}
@@ -266,6 +277,12 @@ func (m *Manager) Close() error {
 		wg.Go(in.stop)
 	}
 	wg.Wait()
+	m.opMu.Lock()
+	defer m.opMu.Unlock()
+	if m.using != nil {
+		m.using.Close()
+		m.using = nil
+	}
 	return nil
 }
 
@@ -528,7 +545,7 @@ func (m *Manager) newInstance(b *bundle, dry bool) (*instance, error) {
 		hosts = append(hosts, r)
 	}
 	in.fetcher = newFetcher(hosts, m.opt.Network)
-	in.runner = &runner{files: in.files, environ: m.opt.Environ, run: m.opt.RunProcess}
+	in.runner = &runner{plugin: id, name: b.manifest.Name, files: in.files, environ: m.opt.Environ, run: m.opt.RunProcess}
 	for _, s := range p.Commands {
 		r, err := parseCommandRule(s)
 		if err != nil {

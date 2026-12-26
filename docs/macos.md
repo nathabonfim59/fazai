@@ -127,6 +127,8 @@ Reading an old conversation doesn't continue it. Your next request always goes t
 
 A step with a long command or text shows its start. Click **Show more** to open it, or turn on **Show every step in full**. You can select and copy text. New messages come in while you read, without moving the text or your selection.
 
+With the keyboard in the text, the Left and Right arrow keys select the previous or next **Show more**, and Return presses it. Tab goes on to a button that does the same for that step, at the right above the text.
+
 The arrow keys move through the list. In the text they scroll, like Page Up, Page Down, Home and End. fazai hides the window before it takes a screenshot, clicks or types.
 
 ## The plugins window

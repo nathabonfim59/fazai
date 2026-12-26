@@ -16,6 +16,7 @@ type fakeDoc struct {
 	end    bool // the end is in view
 	writes []string
 	ends   int
+	caret  int
 	tops   int
 }
 
@@ -35,6 +36,7 @@ func (d *fakeDoc) Replace(at, n int, paras []Para) int {
 	d.writes = append(d.writes, fmt.Sprintf("%d-%d+%d", at, n, len(in)))
 	return len(in)
 }
+func (d *fakeDoc) Caret() int     { return d.caret }
 func (d *fakeDoc) AtEnd() bool    { return d.end }
 func (d *fakeDoc) ToEnd()         { d.ends++ }
 func (d *fakeDoc) ToTop()         { d.tops++ }

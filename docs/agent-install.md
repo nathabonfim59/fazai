@@ -37,7 +37,8 @@ git clone https://github.com/nathabonfim59/fazai
 cd fazai && make build
 ```
 
-and put `bin/fazai` on the user's `PATH`.
+and put `bin/fazai` on the user's `PATH`, with `bin/fazai-keeper` beside it. Without that one
+commands still work, but each starts a few hundredths of a second later.
 
 ## 3. Prerequisites
 

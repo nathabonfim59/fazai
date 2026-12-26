@@ -524,6 +524,8 @@ func TestAllowNeedsTheExactTextShown(t *testing.T) {
 		"title":  func(a *core.Approval) { a.Title += " " },
 		"detail": func(a *core.Approval) { a.Detail += "; rm -r x" },
 		"risk":   func(a *core.Approval) { a.Risk = "" },
+		"how":    func(a *core.Approval) { a.How = "Runs elsewhere" },
+		"note":   func(a *core.Approval) { a.Note = "something else" },
 		"step":   func(a *core.Approval) { a.StepID = "s-other" },
 	} {
 		t.Run(name, func(t *testing.T) {

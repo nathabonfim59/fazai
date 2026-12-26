@@ -492,9 +492,9 @@ func TestBrowserTitlesDetailsAndFlags(t *testing.T) {
 			if wantConsequential := strings.Contains(tc.raw, `"consequential":true`); p.Consequential != wantConsequential {
 				t.Errorf("Consequential = %v, want %v", p.Consequential, wantConsequential)
 			}
-			if p.Step.Tool != tc.tool || p.Step.Title != tc.wantTitle || p.Step.Detail != tc.wantStep {
+			if p.Step.Tool != tc.tool || p.Step.Title != tc.wantTitle || p.Step.Text() != tc.wantStep {
 				t.Errorf("step = {Tool:%q Title:%q Detail:%q}, want Title:%q Detail:%q",
-					p.Step.Tool, p.Step.Title, p.Step.Detail, tc.wantTitle, tc.wantStep)
+					p.Step.Tool, p.Step.Title, p.Step.Text(), tc.wantTitle, tc.wantStep)
 			}
 			browserRun(t, p)
 			calls := f.callsSnapshot()
@@ -532,7 +532,7 @@ func TestBrowserTitlesDetailsAndFlags(t *testing.T) {
 				t.Errorf("read-only flags = mutates:%v takeover:%v consequential:%v, want false",
 					p.Mutates, p.RequiresTakeover, p.Consequential)
 			}
-			if p.Step.Title != tc.wantTitle || p.Step.Detail != tc.wantStep {
+			if p.Step.Title != tc.wantTitle || p.Step.Text() != tc.wantStep {
 				t.Errorf("step = {Title:%q Detail:%q}, want Title:%q Detail:%q",
 					p.Step.Title, p.Step.Detail, tc.wantTitle, tc.wantStep)
 			}

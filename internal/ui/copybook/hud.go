@@ -1,6 +1,9 @@
 package copybook
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // HUD copy: status labels, notices, the entry prompt, action names and accessible names.
 // Anything the backend already phrases (step titles, approval title/detail/risk, notice and
@@ -106,6 +109,18 @@ func QuestionAnswer(allowKeys, denyKeys string) string {
 		return fmt.Sprintf(a11yDeny, denyKeys)
 	}
 	return a11yMouse
+}
+
+// agentNote says whose words these are: the agent's are never fazai's.
+const agentNote = "The agent says: “%s”"
+
+// AgentNote returns the agent's explanation of a step as the capsule shows it, or "" for none.
+func AgentNote(note string) string {
+	if note == "" {
+		return ""
+	}
+	// Its own quotation marks can't end ours.
+	return fmt.Sprintf(agentNote, strings.NewReplacer("“", `"`, "”", `"`).Replace(note))
 }
 
 // pageOrdinal is private to this file: PageN is the boundary a locale reimplements.
