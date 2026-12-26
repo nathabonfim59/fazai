@@ -17,13 +17,16 @@ static NSColor *fz_ui_rgb(uint32_t rgb) {
 				   alpha:1];
 }
 
-NSColor *fz_ui_ink(uint32_t light, uint32_t dark) {
+static NSColor *fz_ui_either(uint32_t light, uint32_t dark, BOOL ink) {
 	return [NSColor colorWithName:nil
 		      dynamicProvider:^NSColor *(NSAppearance *a) {
 			      NSAppearanceName n = [a bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]];
 			      BOOL on = [n isEqualToString:NSAppearanceNameDarkAqua];
-			      if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast)
+			      if (ink && NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast)
 				      return on ? NSColor.whiteColor : NSColor.blackColor;
 			      return fz_ui_rgb(on ? dark : light);
 		      }];
 }
+
+NSColor *fz_ui_ink(uint32_t light, uint32_t dark) { return fz_ui_either(light, dark, YES); }
+NSColor *fz_ui_ground(uint32_t light, uint32_t dark) { return fz_ui_either(light, dark, NO); }
