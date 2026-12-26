@@ -36,7 +36,7 @@ type macHost interface {
 	// newView makes the window of a plugin's view.
 	newView(cocoa.ViewKind, cocoa.ViewEvents) (viewOps, error)
 	// looks is the system's appearance, mainScreen the index of the display in use, or -1.
-	looks() (dark, reduced bool)
+	looks() (dark, reduced, contrast bool)
 	mainScreen() int
 	// newHotKey takes a shortcut from every app; shortcutTaken is whether macOS uses it itself.
 	newHotKey(k cocoa.Key, pressed func(at uint64, own bool)) (hotKeyOps, error)
@@ -105,8 +105,8 @@ func (cocoaHost) measure(k cocoa.ControlKind, text string, width float64) (w, h 
 	return cocoa.Measure(k, text, width)
 }
 
-func (cocoaHost) looks() (dark, reduced bool) { return cocoa.Looks() }
-func (cocoaHost) mainScreen() int             { return cocoa.MainScreen() }
+func (cocoaHost) looks() (dark, reduced, contrast bool) { return cocoa.Looks() }
+func (cocoaHost) mainScreen() int                       { return cocoa.MainScreen() }
 
 func (cocoaHost) newView(k cocoa.ViewKind, ev cocoa.ViewEvents) (viewOps, error) {
 	v, err := cocoa.NewView(k, ev)

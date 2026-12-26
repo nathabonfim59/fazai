@@ -38,6 +38,7 @@ type fakeMac struct {
 	views    []*fakeView
 	inUse    int  // the display with the keyboard focus
 	light    bool // the system's appearance
+	contrast bool // more of it, in Accessibility
 	keys     map[cocoa.Key]*fakeHotKey
 
 	mu      sync.Mutex
@@ -853,8 +854,8 @@ func (m *fakeMac) measure(_ cocoa.ControlKind, text string, width float64) (w, h
 	return w, h
 }
 
-func (m *fakeMac) looks() (dark, reduced bool) { return !m.light, false }
-func (m *fakeMac) mainScreen() int             { return m.inUse }
+func (m *fakeMac) looks() (dark, reduced, contrast bool) { return !m.light, false, m.contrast }
+func (m *fakeMac) mainScreen() int                       { return m.inUse }
 
 func (m *fakeMac) newView(k cocoa.ViewKind, ev cocoa.ViewEvents) (viewOps, error) {
 	v := &fakeView{m: m, kind: k, ev: ev, number: m.number()}

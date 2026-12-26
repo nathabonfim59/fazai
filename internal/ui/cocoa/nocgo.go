@@ -137,5 +137,5 @@ func (*View) NewWeb(webkit.Settings, webkit.Events) (webkit.Web, error) { return
 // PrepareWeb needs WebKit.
 func PrepareWeb(string, string) error { return ErrUnavailable }
 
-func Looks() (dark, reduced bool) { return false, false }
-func MainScreen() int             { return -1 }
+func Looks() (dark, reduced, contrast bool) { return false, false, false }
+func MainScreen() int                       { return -1 }
