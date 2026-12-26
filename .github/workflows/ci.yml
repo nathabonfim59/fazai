@@ -306,7 +306,7 @@ jobs:
             'internal/ui/webview'      = , 'TestLiveWebView2'
             'internal/ui/winhud'       = 'TestRunShowsAQuestionWithoutActivationAndCleansUp', 'TestSandboxHUD', 'TestLivePaging',
               'TestLiveSettingsWindow', 'TestLiveTrayOpensTheSettingsWindow', 'TestLiveTrayMenuLeavesTheScreenForGuards',
-              'TestLivePluginsWindow', 'TestLiveConvsWindow', 'TestLivePrompt', 'TestLiveStage', 'TestLiveStageWindow', 'TestLiveStagePanel', 'TestLiveStagePage',
+              'TestLivePluginsWindow', 'TestLiveConvsWindow', 'TestLiveEveryClickCounts', 'TestLivePrompt', 'TestLiveStage', 'TestLiveStageWindow', 'TestLiveStagePanel', 'TestLiveStagePage',
               'TestLiveStageKeys', 'TestLiveStageClipboard', 'TestLiveStageUserCopy', 'TestLiveStageFrames', 'TestLiveStagePassThrough',
               'TestLiveCPU' # only prints its figures
           }

@@ -26,6 +26,9 @@ var (
 const (
 	richEditClass   = "RICHEDIT50W"
 	esNoOLEDragDrop = 0x0008
+	wmLButtonDblClk = 0x0203
+	smCxDrag        = 68
+	smCyDrag        = 69
 
 	emPosFromChar     = 0x00D6
 	emCharFromPos     = 0x00D7
@@ -59,11 +62,14 @@ const (
 
 // winStory is a conversations.Doc in a rich text control, on the settings thread.
 type winStory struct {
-	hwnd   uintptr
-	skin   *skin
-	line   int
-	writes uint64 // moves with the text
-	busy   bool   // the selection is being moved for a change, and goes back
+	hwnd    uintptr
+	skin    *skin
+	line    int
+	busy    bool // the selection is being moved for a change, and goes back
+	pressed struct {
+		point
+		char int // -1 when nothing is, or the text there changed since
+	}
 }
 
 type charRange struct{ from, to int32 }
@@ -81,6 +87,7 @@ func newWinStory(parent, id uintptr, on *skin) (*winStory, error) {
 	sendMsg(hwnd, emExLimitText, 0, 0x7FFFFFFE)
 	sendMsg(hwnd, emSetEventMask, 0, enmSelChange)
 	s := &winStory{hwnd: hwnd, skin: on}
+	s.pressed.char = -1
 	s.behind()
 	on.scrolls(hwnd, func(pos int) {
 		var at point
@@ -210,7 +217,9 @@ func (s *winStory) still(edit func() (at, n, grew int)) {
 
 func (s *winStory) Replace(at, n int, paras []conversations.Para) int {
 	wrote := 0
-	s.writes++
+	if at <= s.pressed.char {
+		s.pressed.char = -1 // what comes after it, as an answer still being written, leaves it be
+	}
 	s.still(func() (int, int, int) {
 		before := s.length()
 		// The paragraph after can take on the look of the last one put before it.
@@ -302,9 +311,17 @@ func (s *winStory) ToTop() {
 
 func (s *winStory) Caret() int { return int(s.selection().from) }
 
+// press is the button going down at a place in the control.
+func (s *winStory) press(lp uintptr) { s.pressed.point, s.pressed.char = pointIn(lp), s.at(lp) }
+
+// pointIn is the place in a mouse message.
+func pointIn(lp uintptr) point {
+	return point{int32(int16(uint16(lp))), int32(int16(uint16(lp >> 16)))}
+}
+
 // at is the character under a place in the control, or -1 beside the text.
 func (s *winStory) at(lp uintptr) int {
-	p := point{int32(int16(uint16(lp))), int32(int16(uint16(lp >> 16)))}
+	p := pointIn(lp)
 	c := int(int32(sendMsg(s.hwnd, emCharFromPos, 0, uintptr(unsafe.Pointer(&p)))))
 	runtime.KeepAlive(&p)
 	// The control answers with the nearest one, however far.

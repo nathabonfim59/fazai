@@ -6,7 +6,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 	"unicode/utf16"
 	"unsafe"
 
@@ -162,9 +161,9 @@ func TestConvsLinksArePressed(t *testing.T) {
 		}
 	})
 	open := false
-	// press goes from one text to another, long enough after the last press to be no double click.
+	// press goes from one text to another. Some come so soon after another at the same place that the
+	// text control takes them for a double click, and selects the word.
 	press := func(from, to string, guarded bool) {
-		time.Sleep(700 * time.Millisecond)
 		g.guarded.Store(guarded)
 		defer g.guarded.Store(false)
 		g.on(t, func() {
@@ -204,7 +203,36 @@ func TestConvsLinksArePressed(t *testing.T) {
 		if press(less, less, false); open {
 			t.Errorf("%s: Show less does nothing", th)
 		}
+		// The same place again, as the message Windows makes of the second press.
+		g.on(t, func() {
+			for range 3 {
+				for _, what := range []string{more, less} {
+					at := g.place(what) + 2
+					mouse(wmLButtonDblClk, at)
+					mouse(wmLButtonUp, at)
+					if strings.Contains(g.said(), "the last") != (what == more) {
+						t.Fatalf("%s: a second press on %q does nothing", th, what)
+					}
+				}
+			}
+			a := g.place(more)
+			mouse(wmLButtonDown, a+1)
+			mouse(wmLButtonUp, a+len(more)-1)
+			if strings.Contains(g.said(), "the last") {
+				t.Errorf("%s: selecting some of the link opened the step", th)
+			}
+		})
 	}
+	// An answer that grows while the button is down changes nothing about the link over it.
+	g.on(t, func() { mouse(wmLButtonDown, g.place(more)+2) })
+	g.w.event(g.past.say(core.RoleAssistant, "and after"))
+	g.eventually(t, "the answer", func() bool { return strings.Contains(g.said(), "and after") })
+	g.on(t, func() {
+		mouse(wmLButtonUp, g.place(more)+2)
+		if !strings.Contains(g.said(), "the last") {
+			t.Error("a press during an answer does nothing")
+		}
+	})
 }
 
 // The step at the caret has a real button, for the keyboard and assistive technology.

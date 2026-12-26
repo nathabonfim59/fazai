@@ -69,13 +69,9 @@ type convsWindow struct {
 	line, item int
 	sizes      map[sizeKey]extent
 	lastFocus  uintptr
-	real       bool     // a click or key of the user's is being handled
-	pressed    struct { // on the transcript
-		at     int
-		writes uint64
-	}
-	moved   bool // the caret did, and a turn of the thread for it is asked for
-	syncing bool // controls are being set from the page: not the user
+	real       bool // a click or key of the user's is being handled
+	moved      bool // the caret did, and a turn of the thread for it is asked for
+	syncing    bool // controls are being set from the page: not the user
 }
 
 var _ convOps = (*convsWindow)(nil)
@@ -276,8 +272,8 @@ func (w *convsWindow) filter(m *msg) bool {
 		}
 	}
 	onText := known && part == conversations.PartTranscript
-	if onText && m.message == wmLButtonDown {
-		w.pressed.at, w.pressed.writes = w.at(m.lParam), w.writes
+	if onText && (m.message == wmLButtonDown || m.message == wmLButtonDblClk) {
+		w.press(m.lParam)
 	}
 	// ABI: IsDialogMessageW; see settingsWindow.filter.
 	r, _ := call(procIsDialogMessageW, w.hwnd, uintptr(unsafe.Pointer(m)))
@@ -298,28 +294,33 @@ func (w *convsWindow) filter(m *msg) bool {
 		call(procSetCursor, hand)
 	}
 	if onText && m.message == wmLButtonUp && w.hwnd != 0 {
-		w.release(w.at(m.lParam))
+		w.release(m.lParam)
 	}
 	runtime.KeepAlive(m)
 	return true
 }
 
-// release is the end of a press on the transcript. Only one that began and ended on the same link,
-// and selected nothing, opens it.
-func (w *convsWindow) release(at int) {
-	from := w.pressed
-	w.pressed.at = -1
-	if from.at < 0 || at < 0 || from.writes != w.writes {
+// release is the end of a press on the transcript. Only one that began and ended at about the same
+// place of a link opens it. What is selected then says nothing: the control takes a click soon after
+// another one there for a double click, and selects the word.
+func (w *convsWindow) release(lp uintptr) {
+	from, at := w.pressed, w.at(lp)
+	w.pressed.char = -1
+	if from.char < 0 || at < 0 {
 		return
 	}
-	for c := min(from.at, at); c <= max(from.at, at); c++ {
+	// ABI: GetSystemMetricsForDpi(int, UINT) returns the metric, or 0.
+	dx, _ := call(procGetSystemMetricsForDpi, smCxDrag, uintptr(w.sc.dpi))
+	dy, _ := call(procGetSystemMetricsForDpi, smCyDrag, uintptr(w.sc.dpi))
+	if p := pointIn(lp); max(p.x-from.x, from.x-p.x) > int32(dx) || max(p.y-from.y, from.y-p.y) > int32(dy) {
+		return // some of the text was selected
+	}
+	for c := min(from.char, at); c <= max(from.char, at); c++ {
 		if !w.pane.IsLink(c) {
 			return
 		}
 	}
-	if sel := w.selection(); sel.from == sel.to {
-		w.form.link(at, w.byUser())
-	}
+	w.form.link(at, w.byUser())
 }
 
 // enter is the Enter key. No button is the default one.
