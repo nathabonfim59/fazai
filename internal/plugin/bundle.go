@@ -362,7 +362,7 @@ func readFS(fsys fs.FS, open func(string) (fs.File, error)) (map[string][]byte, 
 		if d.IsDir() {
 			return nil
 		}
-		if d.Type()&fs.ModeSymlink != 0 {
+		if d.Type()&fs.ModeSymlink != 0 || isJunction(d) {
 			return fmt.Errorf("%q is a link; a plugin can only have files and folders", name)
 		}
 		if !d.Type().IsRegular() {

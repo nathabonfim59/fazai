@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"golang.org/x/sys/windows"
 
@@ -14,6 +15,20 @@ import (
 )
 
 const openNonblock = 0
+
+// isJunction reports a folder that leads to another one. Go calls it neither a folder nor a link,
+// only irregular, but Windows still marks it as a folder.
+func isJunction(d fs.DirEntry) bool {
+	if d.Type()&fs.ModeIrregular == 0 || d.IsDir() {
+		return false
+	}
+	info, err := d.Info()
+	if err != nil {
+		return false
+	}
+	at, ok := info.Sys().(*syscall.Win32FileAttributeData)
+	return ok && at.FileAttributes&syscall.FILE_ATTRIBUTE_DIRECTORY != 0
+}
 
 func tryLock(f *os.File) (bool, error) {
 	err := windows.LockFileEx(windows.Handle(f.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &windows.Overlapped{})

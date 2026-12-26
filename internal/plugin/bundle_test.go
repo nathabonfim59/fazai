@@ -149,10 +149,10 @@ func TestFolderWithLinksIsRefused(t *testing.T) {
 	_, err := readSource(dir)
 	wantErr(t, err, "is a link")
 	os.Remove(at)
-	if runtime.GOOS == "windows" { // a junction is no link to Go
+	if runtime.GOOS == "windows" { // a junction is no link to Go, but it is one to people
 		junction(t, outside, at)
 		_, err := readSource(dir)
-		wantErr(t, err, "isn't a plain file")
+		wantErr(t, err, "is a link")
 	}
 }
 
