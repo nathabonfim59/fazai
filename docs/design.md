@@ -264,7 +264,13 @@ Open it with `fazai ctl show window`.
   "Install the browser extension", a keyboard-focusable link to
   [the extension page](https://nathabonfim59.github.io/fazai/browser). The niri shortcuts have
   a Copy button and mirror `packaging/niri-binds.kdl`, which is where the bindings are defined.
-  The start-at-login command is selectable text and is never run.
+  On Windows and macOS the pane shows the chosen shortcuts instead.
+- **Start at login.** The last group of Settings on Linux and Windows, and in the setup part on
+  macOS. The switch acts at once, outside the draft, and shows what the system has: it looks again
+  when the window comes back to the front. It is disabled, with the reason, for anything the user
+  set up by hand, which fazai never changes.
+- **Answering by shortcut.** The native capsule never has the focus, so Deny and Allow name a
+  system-wide shortcut. A button keeps its size when its shortcut goes away.
 
 ## Views
 
