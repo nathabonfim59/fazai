@@ -221,7 +221,7 @@ const (
 	ViewKey     ViewEventKind = iota
 	ViewClose                 // the close button: the view stays until it is closed
 	ViewResized               // to another size or another scale
-	ViewLooks                 // the system's appearance changed
+	ViewLooks                 // the system's appearance, contrast or motion changed
 )
 
 // ViewEvent is one of those. Code, Text, Mods and Repeat are a key's: its virtual key code, what it
