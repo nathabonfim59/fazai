@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -69,16 +68,107 @@ func (d disk) sure() *diskState {
 	return st
 }
 
-// pending refuses to save over what the user wasn't asked about yet. The daemon asks, and keeps it
-// until the answer; the command line would lose it.
-func (d disk) pending() error {
-	if d.daemon.Load() {
-		return nil
+// held is plugins.json as the user agreed to it, and what waits for their answer.
+type held struct {
+	st, found *diskState
+	more      []string // the plugins found gives more than agreed to
+	never     []string // those of them that no copy says anything about
+}
+
+// marked is st for the copy, with why the plugins in more still wait.
+func (st *diskState) marked(h held, more []string) *diskState {
+	c := *st
+	c.NeverKept = slices.DeleteFunc(slices.Clone(h.never), func(id string) bool { return !slices.Contains(more, id) })
+	return &c
+}
+
+// keep is st, which was changed from h.st, for plugins.json: with what still waits for an answer.
+func (h held) keep(st *diskState, decided, done []string) *diskState {
+	out := *st
+	out.NeverKept = nil
+	out.Plugins, out.Folders = maps.Clone(st.Plugins), maps.Clone(st.Folders)
+	out.FoldersOff, out.Settings = maps.Clone(st.FoldersOff), maps.Clone(st.Settings)
+	for _, id := range h.more {
+		if slices.Contains(done, id) {
+			continue
+		}
+		if !slices.Contains(decided, id) {
+			if e := h.found.Plugins[id]; e != nil {
+				out.Plugins[id] = e
+			}
+			if out.BuiltInOff = without(out.BuiltInOff, id); slices.Contains(h.found.BuiltInOff, id) {
+				out.BuiltInOff = append(out.BuiltInOff, id)
+			}
+		}
+		put(&out.Folders, id, reapply(h.found.Folders[id], h.st.Folders[id], st.Folders[id], func(a, b userFolder) bool { return samePath(a.Path, b.Path) }))
+		put(&out.FoldersOff, id, reapply(h.found.FoldersOff[id], h.st.FoldersOff[id], st.FoldersOff[id], samePath))
+		vals := maps.Clone(h.found.Settings[id])
+		if vals == nil {
+			vals = map[string]json.RawMessage{}
+		}
+		for key, raw := range st.Settings[id] {
+			if !bytes.Equal(raw, h.st.Settings[id][key]) {
+				vals[key] = raw
+			}
+		}
+		for key := range h.st.Settings[id] {
+			if _, there := st.Settings[id][key]; !there {
+				delete(vals, key)
+			}
+		}
+		if out.Settings == nil {
+			out.Settings = map[string]map[string]json.RawMessage{}
+		}
+		if out.Settings[id] = vals; len(vals) == 0 {
+			delete(out.Settings, id)
+		}
 	}
-	if _, _, more, _, err := d.compare(); err != nil || len(more) == 0 {
-		return err
+	return &out
+}
+
+func put[T any](m *map[string][]T, id string, list []T) {
+	if *m == nil {
+		*m = map[string][]T{}
 	}
-	return errors.New("plugins.json gives plugins something fazai has to ask you about first; start fazai, answer it, and try again")
+	if (*m)[id] = list; len(list) == 0 {
+		delete(*m, id)
+	}
+}
+
+// reapply makes the change from before to after in list too.
+func reapply[T comparable](list, before, after []T, same func(a, b T) bool) []T {
+	out := slices.Clone(list)
+	drop := func(v T) { out = slices.DeleteFunc(out, func(o T) bool { return same(o, v) }) }
+	for _, v := range before {
+		if !slices.ContainsFunc(after, func(o T) bool { return same(o, v) }) {
+			drop(v)
+		}
+	}
+	for _, v := range after {
+		if !slices.Contains(before, v) {
+			drop(v)
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// view is all st says about one plugin, for comparing.
+func (st *diskState) view(id string) string {
+	c := st.choices(id)
+	data, err := json.Marshal([]any{st.Plugins[id], slices.Contains(st.BuiltInOff, id),
+		append([]userFolder{}, c.folders...), append([]string{}, c.off...), len(c.settings), c.settings})
+	if err != nil {
+		return ""
+	}
+	return string(data)
+}
+
+// open are the plugins in ids that still wait for the answer to what h says about them.
+func (h held) open(now held, ids []string) []string {
+	return slices.DeleteFunc(slices.Clone(ids), func(id string) bool {
+		return !slices.Contains(now.more, id) || now.found.view(id) != h.found.view(id)
+	})
 }
 
 // guard returns found without what it adds to agreed, and the plugins that would have got more.
@@ -160,17 +250,16 @@ func givenPaths(raw json.RawMessage) []pathEntry {
 	return slices.DeleteFunc(list, func(e pathEntry) bool { return !wider(e.Access, core.PathNone) })
 }
 
-// settle makes the copy what is in effect. Call it with the lock held. Without a copy none is made
-// before the user answered, so that the question stays the same at the next start.
-func (d disk) settle() error {
-	st, err := d.load()
+// copied makes the copy what is in effect. Call it with the lock held.
+func (d disk) copied() error {
+	h, err := d.compare()
 	if err != nil {
 		return err
 	}
-	if _, _, more, fresh, err := d.compare(); err != nil || fresh && len(more) > 0 {
-		return err
+	if len(h.more) > 0 && d.outside != nil {
+		d.outside(h)
 	}
-	return d.write(agreedFile, st)
+	return d.write(agreedFile, h.st.marked(h, h.more))
 }
 
 // occupy marks the folder as used by a running fazai, until the file is closed.
@@ -214,34 +303,37 @@ type Outside struct {
 	Drop func() error // the user said no: plugins.json goes back to what they agreed to
 }
 
-// noteOutside passes a change found in plugins.json on, once. fresh is without a copy to compare with.
-func (m *Manager) noteOutside(found *diskState, ids []string, fresh bool) {
+// noteOutside passes what waits for the user's answer on, once.
+func (m *Manager) noteOutside(h held) {
 	m.mu.Lock()
-	known := m.outside != nil && reflect.DeepEqual(m.outside, found)
-	m.outside = found
+	known := m.outside != nil && len(m.outside.open(h, h.more)) == len(h.more)
+	if !known {
+		m.outside = &h
+	}
 	m.mu.Unlock()
 	if known {
 		return
 	}
+	never := len(h.never) == len(h.more)
 	title := "Taking over a change to your plugins"
-	if fresh {
+	if never {
 		title = "Keeping your plugins"
 	}
-	m.log.Warn("plugins.json gives more than fazai knows the user agreed to; that doesn't count", "no copy", fresh, "plugins", strings.Join(ids, ", "))
+	m.log.Warn("plugins.json gives more than fazai knows the user agreed to; that doesn't count", "no copy", never, "plugins", strings.Join(h.more, ", "))
 	if m.opt.Outside == nil {
 		return
 	}
 	go m.opt.Outside(Outside{
-		Change: tools.Change{Title: title, Detail: m.outsideText(found, ids, fresh),
-			Run: func(context.Context) error { return m.adopt(found, ids) }},
+		Change: tools.Change{Title: title, Detail: m.outsideText(h.found, h.more, never),
+			Run: func(context.Context) error { return m.adopt(h) }},
 		Drop: func() error {
 			return m.disk.locked(m.ctx, func() error {
-				st, err := m.disk.load()
+				now, err := m.disk.compare()
 				if err != nil {
 					return err
 				}
 				m.forgetOutside()
-				return m.disk.save(st)
+				return m.disk.settle(now.st, nil, h.open(now, h.more))
 			})
 		},
 	})
@@ -254,9 +346,9 @@ func (m *Manager) forgetOutside() {
 	m.mu.Unlock()
 }
 
-func (m *Manager) outsideText(found *diskState, ids []string, fresh bool) string {
+func (m *Manager) outsideText(found *diskState, ids []string, never bool) string {
 	var b strings.Builder
-	if fresh {
+	if never {
 		b.WriteString("fazai now keeps its own copy of what you agreed to for your plugins, and has none yet. In plugins.json you had chosen this:")
 	} else {
 		b.WriteString("The file plugins.json was changed or deleted, and not by fazai. If that wasn't you, say no. It would give this:")
@@ -282,21 +374,28 @@ func (m *Manager) outsideText(found *diskState, ids []string, fresh bool) string
 		}
 		fmt.Fprintf(&b, "\n“%s”, id %s, %s.\n%s", mf.Name, id, state, mayText(mf, m.opt.Home, found.choices(id)))
 	}
-	if fresh {
+	if never {
 		b.WriteString("\nKeep it? If you didn't choose it, say no: then none of it counts.")
 	}
 	return b.String()
 }
 
-// adopt takes over what found says about these plugins, after a yes.
-func (m *Manager) adopt(found *diskState, ids []string) error {
+// adopt takes over what h found, after a yes. What changed since isn't what the user said yes to.
+func (m *Manager) adopt(h held) error {
+	found, ids := h.found, h.more
 	m.opMu.Lock()
 	defer m.opMu.Unlock()
 	err := m.disk.locked(m.ctx, func() error {
-		st, err := m.disk.load()
+		now, err := m.disk.compare()
 		if err != nil {
 			return err
 		}
+		if ids = h.open(now, ids); len(ids) == 0 {
+			m.forgetOutside()
+			_, _ = m.disk.load() // asks about what there is now
+			return errors.New("the plugins were changed meanwhile")
+		}
+		st := now.st
 		for _, id := range ids {
 			if m.isBuiltIn(id) {
 				if st.BuiltInOff = without(st.BuiltInOff, id); slices.Contains(found.BuiltInOff, id) {
@@ -320,7 +419,7 @@ func (m *Manager) adopt(found *diskState, ids []string) error {
 			}
 		}
 		m.forgetOutside()
-		return m.disk.save(st)
+		return m.disk.settle(st, nil, ids)
 	})
 	if err != nil {
 		return err

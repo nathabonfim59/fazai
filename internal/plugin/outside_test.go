@@ -135,8 +135,8 @@ func TestChangedPluginsFileIsAsked(t *testing.T) {
 	if on("notes") || !strings.Contains(o.Detail, "id notes, on") || !strings.Contains(o.Detail, "not by fazai") {
 		t.Errorf("on %v, asked %q", on("notes"), o.Detail)
 	}
-	if st, _ := r.disk.read(stateFile); st.Plugins["notes"].Enabled {
-		t.Error("saving another change took the plugin over")
+	if st, err := r.disk.load(); err != nil || st.Plugins["notes"].Enabled {
+		t.Error("saving another change took the plugin over ", err)
 	}
 	if err := o.Run(t.Context()); err != nil || !on("notes") {
 		t.Errorf("after a yes: %v, on %v", err, on("notes"))
@@ -191,7 +191,7 @@ func TestGoneFilesGiveNothing(t *testing.T) {
 	r := newRig(t)
 	want := func(name string, st *diskState, err error) {
 		t.Helper()
-		if err != nil || len(st.BuiltInOff) != 1 || len(st.FoldersOff["b"]) != 1 || string(st.Settings["b"]["dirs"]) != "[]" {
+		if err != nil || len(st.BuiltInOff) != 1 || len(st.FoldersOff["plug-b"]) != 1 || string(st.Settings["plug-b"]["dirs"]) != "[]" {
 			t.Errorf("%s: %+v, %v", name, st, err)
 		}
 	}
@@ -201,8 +201,8 @@ func TestGoneFilesGiveNothing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	agreed := &diskState{Version: stateVersion, BuiltInOff: []string{"b"}, FoldersOff: map[string][]string{"b": {"/o"}},
-		Plugins: map[string]*diskEntry{"a": {Enabled: true}}, Settings: map[string]map[string]json.RawMessage{"b": {"dirs": json.RawMessage("[]")}}}
+	agreed := &diskState{Version: stateVersion, BuiltInOff: []string{"plug-b"}, FoldersOff: map[string][]string{"plug-a": {"/o"}, "plug-b": {"/o"}},
+		Plugins: map[string]*diskEntry{"plug-a": {Enabled: true}}, Settings: map[string]map[string]json.RawMessage{"plug-b": {"dirs": json.RawMessage("[]")}}}
 	r.disk.daemon.Store(true)
 	if err := r.disk.save(agreed); err != nil {
 		t.Fatal(err)
@@ -220,24 +220,37 @@ func TestGoneFilesGiveNothing(t *testing.T) {
 	}
 	st, err = r.disk.load()
 	want("deleted", st, err)
-	if _, _, more, _, _ := r.disk.compare(); !slices.Equal(more, []string{"b"}) {
-		t.Errorf("asked about %v", more) // a, which is gone, has nothing to ask
+	if h, _ := r.disk.compare(); !slices.Equal(h.more, []string{"plug-b"}) || len(h.never) > 0 {
+		t.Errorf("asked about %v", h.more) // a, which is gone, has nothing to ask
 	}
 	if err := os.Remove(r.disk.sub(agreedFile)); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, more, _, err := r.disk.compare(); err != nil || len(more) > 0 {
-		t.Errorf("a new install: asked about %v, %v", more, err)
+	if h, err := r.disk.compare(); err != nil || len(h.more) > 0 {
+		t.Errorf("a new install: asked about %v, %v", h.more, err)
 	}
 }
 
-// Without a copy what gives plugins something is off until the user answers, and the question says why.
+// Without a copy what gives plugins something is off until the user answers, and the question says
+// why. Without an answer it is asked the same way at the next start, whatever was changed between.
 func TestPluginsWithoutACopy(t *testing.T) {
 	for name, broken := range map[string]string{"no copy": "", "a damaged one": "{", "another version's": `{"version":9}`} {
 		for _, yes := range []bool{true, false} {
 			asked := make(chan Outside, 4)
+			next := func() Outside {
+				t.Helper()
+				select {
+				case o := <-asked:
+					return o
+				case <-time.After(5 * time.Second):
+					t.Fatal(name, ": nothing was asked")
+					return Outside{}
+				}
+			}
 			first := newRig(t).start()
-			first.add("notes", `{}`, `fazai.phrase { match = "note", run = function() return "noted" end }`)
+			for _, id := range []string{"notes", "other"} {
+				first.add(id, `{}`, `fazai.phrase { match = "`+id+`", run = function() return "done" end }`)
+			}
 			if err := first.Close(); err != nil {
 				t.Fatal(err)
 			}
@@ -249,43 +262,155 @@ func TestPluginsWithoutACopy(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			at := func(o *Options) { o.StateDir, o.Home = first.state, first.home }
-			// The command line can't ask, and doesn't save over it.
-			cli := newRig(t, at)
-			if err := cli.SetEnabled("notes", false); err == nil || !strings.Contains(err.Error(), "start fazai") {
-				t.Errorf("%s: the command line: %v", name, err)
+			at := func(o *Options) {
+				o.StateDir, o.Home = first.state, first.home
+				o.Outside = func(c Outside) { asked <- c }
 			}
-			r := newRig(t, at, func(o *Options) { o.Outside = func(c Outside) { asked <- c } }).start()
-			on := func() bool { i, _ := r.Info("notes"); return i.Enabled }
-			if on() {
-				t.Errorf("%s: it is on before the answer", name)
+			is := func(r *rig, id string, want bool, when string) {
+				t.Helper()
+				if i, _ := r.Info(id); i.Enabled != want {
+					t.Errorf("%s, %s: %s on %v", name, when, id, i.Enabled)
+				}
 			}
-			var o Outside
-			select {
-			case o = <-asked:
-			case <-time.After(5 * time.Second):
-				t.Fatal(name, ": nothing was asked")
-			}
-			if strings.Contains(o.Detail, "not by fazai") || !strings.Contains(o.Detail, "id notes, on") || !strings.Contains(o.Detail, "Keep it?") {
+			r := newRig(t, at).start()
+			o := next()
+			if strings.Contains(o.Detail, "not by fazai") || !strings.Contains(o.Detail, "id notes, on") || !strings.Contains(o.Detail, "id other, on") || !strings.Contains(o.Detail, "Keep it?") {
 				t.Errorf("%s: asked %q", name, o.Detail)
 			}
-			if _, _, _, fresh, err := r.disk.compare(); err != nil || !fresh {
-				t.Errorf("%s: a copy was made before the answer (%v)", name, err)
+			is(r, "notes", false, "before the answer")
+			// The user turns one on again and quits.
+			if err := r.SetEnabled("other", true); err != nil {
+				t.Fatal(err)
+			}
+			is(r, "other", true, "turned on")
+			is(r, "notes", false, "after another change")
+			if err := r.Close(); err != nil {
+				t.Fatal(err)
+			}
+			// The command line can't ask either, and loses nothing.
+			for len(asked) > 0 {
+				<-asked
+			}
+			cli := newRig(t, at, func(o *Options) { o.Outside = nil })
+			if err := cli.SetEnabled("other", false); err != nil {
+				t.Fatal(err)
+			}
+			r = newRig(t, at).start()
+			o = next()
+			if !strings.Contains(o.Detail, "id notes, on") || strings.Contains(o.Detail, "id other") || !strings.Contains(o.Detail, "Keep it?") {
+				t.Errorf("%s: at the next start %q", name, o.Detail)
 			}
 			answer := o.Drop
 			if yes {
 				answer = func() error { return o.Run(t.Context()) }
 			}
-			if err := answer(); err != nil || on() != yes {
-				t.Errorf("%s: after %v: %v, on %v", name, yes, err, on())
+			if err := answer(); err != nil {
+				t.Errorf("%s: after %v: %v", name, yes, err)
 			}
-			if _, _, more, fresh, err := r.disk.compare(); err != nil || fresh || len(more) > 0 {
-				t.Errorf("%s: after %v it would be asked again: %v %v %v", name, yes, more, fresh, err)
+			is(r, "notes", yes, "after the answer")
+			is(r, "other", false, "after the answer")
+			if h, err := r.disk.compare(); err != nil || len(h.more) > 0 {
+				t.Errorf("%s: after %v it would be asked again: %v %v", name, yes, h.more, err)
 			}
 			if len(asked) > 0 {
 				t.Errorf("%s: it was asked more than once", name)
 			}
 		}
+	}
+}
+
+// A change by the user keeps what waits for an answer, of the same plugin too, and nothing else.
+func TestSavingKeepsWhatWaits(t *testing.T) {
+	r := newRig(t)
+	r.disk.daemon.Store(true)
+	f := func(p string) userFolder { return userFolder{Path: p, Real: p} }
+	list := func(p string) json.RawMessage {
+		return json.RawMessage(`[{"path":"` + p + `","real":"` + p + `","access":"read"}]`)
+	}
+	old := func() *diskState {
+		return &diskState{Version: stateVersion, BuiltInOff: []string{"plug-b"}, Plugins: map[string]*diskEntry{"plug-a": {}, "plug-c": {Enabled: true, Hash: "h"}},
+			Folders: map[string][]userFolder{"plug-a": {f("/one"), f("/two")}}, FoldersOff: map[string][]string{"plug-a": {"/off"}},
+			Settings: map[string]map[string]json.RawMessage{"plug-a": {"dirs": list("/w"), "speed": json.RawMessage("3")}}}
+	}
+	if err := r.disk.save(old()); err != nil {
+		t.Fatal(err)
+	}
+	r.edited(func(st *diskState) {
+		st.Plugins["plug-a"], st.BuiltInOff = &diskEntry{Enabled: true, Hash: "x"}, nil
+		st.Folders["plug-a"], st.FoldersOff = append(st.Folders["plug-a"], f("/more")), nil
+		st.Settings["plug-a"]["dirs"] = list("/wide")
+	})
+	st, err := r.disk.load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.view("plug-a") != old().view("plug-a") || st.view("plug-b") != old().view("plug-b") {
+		t.Fatalf("the change counts: %s", mustJSON(t, st))
+	}
+	st.dropFolder("plug-a", "/one")
+	if err := st.addFolder("plug-a", f("/three")); err != nil {
+		t.Fatal(err)
+	}
+	st.setValue("plug-a", "speed", json.RawMessage("4"))
+	st.Plugins["plug-c"].Enabled = false
+	if err := r.disk.save(st, "plug-c"); err != nil {
+		t.Fatal(err)
+	}
+	h, err := r.disk.compare()
+	if err != nil || h.st.view("plug-a") != st.view("plug-a") || h.st.view("plug-b") != st.view("plug-b") || h.st.Plugins["plug-c"].Enabled {
+		t.Errorf("counts now: %s, %v", mustJSON(t, h.st), err)
+	}
+	want := &diskState{Plugins: map[string]*diskEntry{"plug-a": {Enabled: true, Hash: "x"}}, Folders: map[string][]userFolder{"plug-a": {f("/two"), f("/more"), f("/three")}},
+		Settings: map[string]map[string]json.RawMessage{"plug-a": {"dirs": list("/wide"), "speed": json.RawMessage("4")}}}
+	if !slices.Equal(h.more, []string{"plug-a", "plug-b"}) || h.found.view("plug-a") != want.view("plug-a") || h.found.view("plug-b") != want.view("plug-b") {
+		t.Errorf("waiting for %v: %s", h.more, mustJSON(t, h.found))
+	}
+	// Turning a off is an answer about a being on, not about b.
+	if err := r.disk.save(h.st, "plug-a"); err != nil {
+		t.Fatal(err)
+	}
+	if h, _ = r.disk.compare(); h.found.Plugins["plug-a"].Enabled || !slices.Contains(h.more, "plug-b") {
+		t.Errorf("after deciding: %s", mustJSON(t, h.found))
+	}
+	// Removing a plugin leaves nothing of it.
+	st = h.st
+	delete(st.Plugins, "plug-a")
+	st.forget("plug-a")
+	if err := r.disk.settle(st, nil, []string{"plug-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if h, _ = r.disk.compare(); h.found.view("plug-a") != (&diskState{}).view("plug-a") || !slices.Equal(h.more, []string{"plug-b"}) {
+		t.Errorf("after removing: %s, waiting for %v", mustJSON(t, h.found), h.more)
+	}
+}
+
+// A yes is to what was shown: what changed since is asked about again.
+func TestYesToSomethingElse(t *testing.T) {
+	asked := make(chan Outside, 4)
+	r := newRig(t, func(o *Options) { o.Outside = func(c Outside) { asked <- c } }).start()
+	r.add("notes", `{}`, `fazai.phrase { match = "note", run = function() return "noted" end }`)
+	folder := func(p string) {
+		r.edited(func(st *diskState) { st.Folders = map[string][]userFolder{"notes": {{Path: p, Real: p}}} })
+	}
+	folder("/one")
+	if _, err := r.disk.load(); err != nil {
+		t.Fatal(err)
+	}
+	o := <-asked
+	folder("/two")
+	if err := o.Run(t.Context()); err == nil {
+		t.Error("the yes counted for another folder")
+	}
+	select {
+	case o = <-asked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("it wasn't asked again")
+	}
+	if err := o.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := r.disk.load(); err != nil || len(st.Folders["notes"]) != 1 || st.Folders["notes"][0].Path != "/two" {
+		t.Errorf("after the second yes: %+v, %v", st, err)
 	}
 }
 

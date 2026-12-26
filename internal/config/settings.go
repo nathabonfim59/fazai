@@ -23,6 +23,7 @@ import (
 	"io"
 	"io/fs"
 	"path/filepath"
+	"sync"
 	"unicode"
 
 	"github.com/nathabonfim59/fazai/internal/core"
@@ -76,6 +77,7 @@ func (p privatePath) path() string {
 type Store struct {
 	configDir string
 	stateDir  string
+	agreedMu  sync.Mutex // the copy is read, changed and written, also by ForgetAsked
 }
 
 // New resolves dirs to the directories the Store will use. An injected dir must be
@@ -173,6 +175,8 @@ func (s *Store) SaveSettings(set core.Settings) error {
 		return fmt.Errorf("config: encoded settings are %d bytes, over the %d-byte limit", len(data), maxSettingsSize)
 	}
 	// The copy goes first: cut short in between, the file is asked about, never taken over.
+	s.agreedMu.Lock()
+	defer s.agreedMu.Unlock()
 	if err := s.saveAgreed(set); err != nil {
 		return err
 	}

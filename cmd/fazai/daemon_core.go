@@ -138,8 +138,7 @@ func newCore(ctx context.Context, overlay core.Overlay, opts daemonOptions) (cor
 		return nil, fmt.Errorf("settings: %w", err)
 	}
 	settings = platformSettings(settings)
-	found := settings
-	settings, weakened, err := guardSettings(store, found)
+	settings, found, weakened, err := guardSettings(store, settings)
 	if err != nil {
 		return nil, fmt.Errorf("settings: %w", err)
 	}
@@ -174,7 +173,7 @@ func newCore(ctx context.Context, overlay core.Overlay, opts daemonOptions) (cor
 	}
 	if weakened != nil {
 		slog.Warn("settings.json was made less strict by something else than fazai; that doesn't count until you agree")
-		c.weakened = new(settingsChange(c.ctl, *weakened, found, settings))
+		c.weakened = new(settingsChange(c.ctl, store, *weakened, found, settings))
 	}
 	return c, nil
 }

@@ -96,7 +96,7 @@ type Manager struct {
 	mu      sync.Mutex // guards what follows, briefly
 	records map[string]*record
 	tickets map[string]*ticket // questions of fazai.allow under way
-	outside *diskState         // the last plugins.json with more in it than agreed to
+	outside *held              // the last plugins.json with more in it than agreed to
 	snap    atomic.Pointer[snapshot]
 
 	htmlMu sync.Mutex  // one SettingsChanged at a time
@@ -229,7 +229,7 @@ func (m *Manager) Start(ctx context.Context) error {
 		m.log.Warn("plugins", "err", err)
 	}
 	m.disk.daemon.Store(true)
-	err = m.disk.locked(ctx, func() error { m.disk.recover(); return m.disk.settle() })
+	err = m.disk.locked(ctx, func() error { m.disk.recover(); return m.disk.copied() })
 	if serr := m.scan(); err == nil {
 		err = serr
 	}

@@ -45,8 +45,8 @@ const (
 // the command line can both make them.
 type disk struct {
 	dir     config.PrivateDir
-	daemon  *atomic.Bool                                     // set while this process is the running fazai
-	outside func(found *diskState, ids []string, fresh bool) // told when plugins.json gives more than agreed to
+	daemon  *atomic.Bool // set while this process is the running fazai
+	outside func(held)   // told when plugins.json gives more than agreed to
 }
 
 // diskState is plugins.json.
@@ -54,6 +54,9 @@ type diskState struct {
 	Version    int                   `json:"version"`
 	BuiltInOff []string              `json:"builtin_off,omitempty"`
 	Plugins    map[string]*diskEntry `json:"plugins"`
+	// NeverKept is only in the copy: the plugins that wait for the user's answer because there was no
+	// copy, not because something changed plugins.json.
+	NeverKept []string `json:"never_kept,omitempty"`
 	// Folders are those the user let each plugin read, the ones that come with fazai included.
 	Folders map[string][]userFolder `json:"folders,omitempty"`
 	// FoldersOff are those the user switched off, as full paths. They stay when a new version
@@ -79,35 +82,39 @@ func (d disk) data(id string) string      { return d.sub("data", id) }
 
 // load reads plugins.json, without what something else than fazai added to it.
 func (d disk) load() (*diskState, error) {
-	st, found, more, fresh, err := d.compare()
+	h, err := d.compare()
 	if err != nil {
 		return nil, err
 	}
-	if len(more) > 0 && d.outside != nil {
-		d.outside(found, more, fresh)
+	if len(h.more) > 0 && d.outside != nil {
+		d.outside(h)
 	}
-	return st, nil
+	return h.st, nil
 }
 
-// compare holds plugins.json against its copy: st is what counts, more the plugins that would have
-// got more. A file that is gone is a change like any other. fresh is when there is no copy, or none
-// that can be read.
-func (d disk) compare() (st, found *diskState, more []string, fresh bool, err error) {
-	if found, err = d.read(stateFile); err != nil {
-		return nil, nil, nil, false, err
+// compare holds plugins.json against its copy. A file that is gone is a change like any other.
+func (d disk) compare() (held, error) {
+	found, err := d.read(stateFile)
+	if err != nil {
+		return held{}, err
 	}
 	if found == nil {
 		found = &diskState{Version: stateVersion, Plugins: map[string]*diskEntry{}}
 	}
+	found.NeverKept = nil // only the copy says this
 	agreed, err := d.read(agreedFile)
 	if err != nil && !errors.Is(err, errDamaged) {
-		return nil, nil, nil, false, err
+		return held{}, err
 	}
-	if fresh = agreed == nil; fresh {
-		agreed = bare(found)
+	h := held{found: found}
+	if agreed == nil {
+		h.st, h.more = guard(found, bare(found))
+		h.never = h.more
+		return h, nil
 	}
-	st, more = guard(found, agreed)
-	return st, found, more, fresh, nil
+	h.st, h.more = guard(found, agreed)
+	h.never = slices.DeleteFunc(slices.Clone(agreed.NeverKept), func(id string) bool { return !slices.Contains(h.more, id) })
+	return h, nil
 }
 
 // errDamaged marks a file of ours that was read and makes no sense.
@@ -132,16 +139,23 @@ func (d disk) parse(name string, data []byte) (*diskState, error) {
 	return st, nil
 }
 
-// save writes the state and its copy. The copy goes first: cut short in between, plugins.json gives
-// too little or is asked about, never too much.
-func (d disk) save(st *diskState) error {
-	if err := d.pending(); err != nil {
+// save writes the state and its copy. What the user has yet to answer stays in plugins.json, except
+// whether the plugins in decided are on: that they said now. The copy goes first: cut short in
+// between, plugins.json gives too little or is asked about, never too much.
+func (d disk) save(st *diskState, decided ...string) error { return d.settle(st, decided, nil) }
+
+// settle is save, with nothing left to answer about the plugins in done.
+func (d disk) settle(st *diskState, decided, done []string) error {
+	h, err := d.compare()
+	if err != nil {
 		return err
 	}
-	if err := d.write(agreedFile, st); err != nil {
+	file := h.keep(st, decided, done)
+	_, more := guard(file, st)
+	if err := d.write(agreedFile, st.marked(h, more)); err != nil {
 		return err
 	}
-	return d.write(stateFile, st)
+	return d.write(stateFile, file)
 }
 
 func (d disk) write(name string, st *diskState) error {

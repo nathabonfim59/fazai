@@ -19,11 +19,11 @@ import (
 const askRetry = time.Second
 
 // guardSettings returns the settings to start with, and what to ask when settings.json is weaker
-// than what the user is known to have agreed to (config.Store.Guard).
-func guardSettings(store *config.Store, found core.Settings) (core.Settings, *plugin.Outside, error) {
-	use, doubt, err := store.Guard(found)
+// than what the user is known to have agreed to (config.Store.Guard). found has what a yes gives.
+func guardSettings(store *config.Store, loaded core.Settings) (use, found core.Settings, ask *plugin.Outside, err error) {
+	use, found, doubt, err := store.Guard(loaded)
 	if err != nil || doubt == config.NoDoubt {
-		return use, nil, err
+		return use, found, nil, err
 	}
 	var lines []string
 	if found.Approvals != use.Approvals {
@@ -54,12 +54,12 @@ func guardSettings(store *config.Store, found core.Settings) (core.Settings, *pl
 			Detail: "fazai now keeps its own copy of the settings that keep you in charge, and has none yet. In settings.json you had chosen this:" + list +
 				"\nKeep it? If you didn't choose it, say no: then fazai's defaults count."}
 	}
-	return use, &plugin.Outside{Change: ch}, nil
+	return use, found, &plugin.Outside{Change: ch}, nil
 }
 
 // settingsChange gives the question of guardSettings what its answers do. Settings changed since
 // win over the file.
-func settingsChange(ctl core.Controller, o plugin.Outside, found, use core.Settings) plugin.Outside {
+func settingsChange(ctl core.Controller, store *config.Store, o plugin.Outside, found, use core.Settings) plugin.Outside {
 	save := func(set core.Settings) error {
 		now := ctl.Settings()
 		if !config.SameAgreed(now, use) {
@@ -80,7 +80,12 @@ func settingsChange(ctl core.Controller, o plugin.Outside, found, use core.Setti
 		yoloLater(ctl)
 		return nil
 	}
-	o.Drop = func() error { return save(use) }
+	o.Drop = func() error {
+		if err := store.ForgetAsked(); err != nil {
+			return err
+		}
+		return ctl.UpdateSettings(ctl.Settings()) // settings.json may still have the others
+	}
 	return o
 }
 

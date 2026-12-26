@@ -69,7 +69,7 @@ func TestGuard(t *testing.T) {
 		if weaker {
 			doubt = Changed
 		}
-		use, got, err := s.Guard(found)
+		use, _, got, err := s.Guard(found)
 		if err != nil || got != doubt || use != want {
 			t.Errorf("%s: doubt %v, use %+v, err %v", name, got, use, err)
 		}
@@ -106,58 +106,107 @@ func TestGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("a long model", long, long, false)
-	if err := os.WriteFile(filepath.Join(dir, "state", agreedFile), []byte("{"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	check("a damaged copy", yolo, normal, true)
 }
 
-// Without the copy only the defaults are sure: what is weaker is asked about, at every start until
-// there is an answer.
+// Without the copy, or with a damaged one, only the defaults are sure of what keeps the user in
+// charge. The agent stays: another one would get the screen of somebody who never chose it.
 func TestGuardWithoutACopy(t *testing.T) {
+	var s *Store
+	start := func(broken string) {
+		t.Helper()
+		dir := t.TempDir()
+		var err error
+		if s, err = New(Dirs{Config: filepath.Join(dir, "config"), State: filepath.Join(dir, "state")}); err != nil {
+			t.Fatal(err)
+		}
+		if broken != "" {
+			if err := s.SaveSettings(core.DefaultSettings()); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(s.agreedPath().path(), []byte(broken), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	guard := func(name string, found, use, wants core.Settings, doubt Doubt) {
+		t.Helper()
+		u, w, d, err := s.Guard(found)
+		if err != nil || d != doubt || !SameAgreed(u, use) || !SameAgreed(w, wants) || u.Effort != found.Effort {
+			t.Errorf("%s: doubt %v, use %+v, wants %+v, err %v", name, d, u, w, err)
+		}
+	}
+	safe := core.DefaultSettings()
+	safe.Agent, safe.Model, safe.Effort = core.AgentCodex, "chosen", "high"
+	with := func(change func(*core.Settings)) core.Settings { out := safe; change(&out); return out }
+	for _, broken := range []string{"", "{", "{}", `{"approvals":"none of them"}`} {
+		for name, found := range map[string]core.Settings{
+			"yolo":             with(func(s *core.Settings) { s.Approvals = core.ApproveYolo }),
+			"without takeover": with(func(s *core.Settings) { s.NeedTakeover = false }),
+			"web pages":        with(func(s *core.Settings) { s.AllowHTML = true }),
+		} {
+			start(broken)
+			guard(name, found, safe, found, NeverKept)
+			guard(name+", next start", found, safe, found, NeverKept)
+			// Another setting is saved before the user answered: settings.json has the safe ones now.
+			if err := s.SaveSettings(safe); err != nil {
+				t.Fatal(err)
+			}
+			guard(name+", after a save", safe, safe, found, NeverKept)
+			// From the first start on another agent is a change like any other.
+			other := found
+			other.Agent = core.AgentOpenCode
+			guard(name+", another agent", other, safe, other, Changed)
+			if err := s.ForgetAsked(); err != nil { // a no
+				t.Fatal(err)
+			}
+			guard(name+", after a no", safe, safe, safe, NoDoubt)
+		}
+		start(broken)
+		guard("only another agent", safe, safe, safe, NoDoubt)
+		start(broken)
+		strict := with(func(s *core.Settings) { s.Approvals = core.ApproveEverything })
+		guard("stricter", strict, strict, strict, NoDoubt)
+	}
+	start("")
+	guard("a new install", core.DefaultSettings(), core.DefaultSettings(), core.DefaultSettings(), NoDoubt)
+}
+
+// What the user chooses in fazai meanwhile answers that part alone.
+func TestSavingKeepsWhatIsAsked(t *testing.T) {
 	dir := t.TempDir()
 	s, err := New(Dirs{Config: filepath.Join(dir, "config"), State: filepath.Join(dir, "state")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	copied := func() bool { _, err := os.Stat(s.agreedPath().path()); return err == nil }
-	safe := core.DefaultSettings()
-	safe.Agent = core.AgentClaude // what "" means
-	for name, change := range map[string]func(*core.Settings){
-		"yolo":             func(s *core.Settings) { s.Approvals = core.ApproveYolo },
-		"without takeover": func(s *core.Settings) { s.NeedTakeover = false },
-		"web pages":        func(s *core.Settings) { s.AllowHTML = true },
-		"another agent":    func(s *core.Settings) { s.Agent = core.AgentCodex },
-		"another model":    func(s *core.Settings) { s.Model = "other" },
-	} {
-		found := core.DefaultSettings()
-		change(&found)
-		for range 2 {
-			if use, doubt, err := s.Guard(found); err != nil || doubt != NeverKept || !SameAgreed(use, safe) || copied() {
-				t.Errorf("%s: doubt %v, use %+v, copy made %v, err %v", name, doubt, use, copied(), err)
-			}
-		}
-	}
-	strict := core.DefaultSettings()
-	strict.Approvals = core.ApproveEverything
-	for name, found := range map[string]core.Settings{"a new install": core.DefaultSettings(), "stricter": strict} {
-		if use, doubt, err := s.Guard(found); err != nil || doubt != NoDoubt || use != found || !copied() {
-			t.Errorf("%s: doubt %v, use %+v, copy made %v, err %v", name, doubt, use, copied(), err)
-		}
-		if err := os.Remove(s.agreedPath().path()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// A deleted copy doesn't let a changed file through.
-	if err := s.SaveSettings(strict); err != nil {
+	base := core.DefaultSettings()
+	base.Agent = core.AgentClaude
+	if err := s.SaveSettings(base); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(s.agreedPath().path()); err != nil {
+	found := base
+	found.Approvals, found.NeedTakeover, found.AllowHTML, found.Agent, found.Model = core.ApproveYolo, false, true, core.AgentCodex, "m"
+	use, _, doubt, err := s.Guard(found)
+	if err != nil || doubt != Changed || use != base {
+		t.Fatalf("doubt %v, use %+v, %v", doubt, use, err)
+	}
+	use.Approvals = core.ApproveEverything
+	if err := s.SaveSettings(use); err != nil {
 		t.Fatal(err)
 	}
-	yolo := strict
-	yolo.Approvals = core.ApproveYolo
-	if use, doubt, err := s.Guard(yolo); err != nil || doubt != NeverKept || use.Approvals != core.ApproveConsequential {
-		t.Errorf("a deleted copy: doubt %v, use %+v, err %v", doubt, use, err)
+	found.Approvals = core.ApproveEverything
+	if u, w, d, err := s.Guard(use); err != nil || d != Changed || u != use || w != found {
+		t.Errorf("doubt %v, use %+v, wants %+v, %v", d, u, w, err)
+	}
+	if err := s.SaveSettings(found); err != nil { // a yes
+		t.Fatal(err)
+	}
+	if u, _, d, err := s.Guard(found); err != nil || d != NoDoubt || u != found {
+		t.Errorf("after a yes: doubt %v, use %+v, %v", d, u, err)
+	}
+	if err := s.SaveSettings(base); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, d, err := s.Guard(base); err != nil || d != NoDoubt {
+		t.Errorf("an old question came back: %v, %v", d, err)
 	}
 }

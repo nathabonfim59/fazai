@@ -261,7 +261,7 @@ func (m *Manager) change(id string, fn func(*diskState) error) error {
 		if err := fn(st); err != nil {
 			return err
 		}
-		return m.disk.save(st)
+		return m.disk.save(st, id)
 	})
 }
 
@@ -277,7 +277,7 @@ func (m *Manager) Remove(id string) error {
 		// The entry goes first: from here on nothing would run it.
 		delete(st.Plugins, id)
 		st.forget(id)
-		if err := m.disk.save(st); err != nil {
+		if err := m.disk.settle(st, nil, []string{id}); err != nil {
 			return err
 		}
 		old, err := m.disk.setAside(id)
@@ -362,9 +362,9 @@ func (m *Manager) install(b *bundle, link string, agree *agreement) (Installed, 
 		}
 		st.Plugins[id] = e
 		if link == "" {
-			return m.disk.put(b, func() error { return m.disk.save(st) })
+			return m.disk.put(b, func() error { return m.disk.save(st, id) })
 		}
-		if err := m.disk.save(st); err != nil {
+		if err := m.disk.save(st, id); err != nil {
 			return err
 		}
 		if gone, err := m.disk.setAside(id); err == nil && gone != "" {
