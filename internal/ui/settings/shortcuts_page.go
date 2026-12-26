@@ -16,15 +16,16 @@ import (
 // buildShortcuts shows the bindings to copy: on Wayland the compositor has the shortcuts, so there
 // is nothing here to choose. They are the Setup page's.
 func (p *Page) buildShortcuts() *gtk.Box {
-	binds := newWrapped(strings.TrimSuffix(setup.Binds, "\n"), style.ClassMono, style.ClassSelectable)
+	keys := setup.CurrentKeymap()
+	binds := newWrapped(strings.TrimSuffix(keys.Binds, "\n"), style.ClassMono, style.ClassSelectable)
 	binds.SetSelectable(true)
 	copied := newLabel(copybook.Text(copybook.SetupBindsCopied), style.ClassMeta)
 	copied.SetVAlign(gtk.AlignCenter)
 	copied.SetVisible(false)
 	b := gtk.NewButtonWithLabel(copybook.Text(copybook.SetupBindsCopy))
-	describe(b, copybook.Text(copybook.SetupA11yCopyBinds), copybook.Text(copybook.SetupBindsIntro))
+	describe(b, copybook.Text(keys.Copy), copybook.Text(keys.Intro))
 	b.ConnectClicked(func() {
-		b.Clipboard().SetText(setup.Binds)
+		b.Clipboard().SetText(keys.Binds)
 		copied.SetVisible(true)
 		b.Announce(copybook.Text(copybook.SetupBindsCopied), gtk.AccessibleAnnouncementPriorityMedium)
 	})
@@ -37,5 +38,5 @@ func (p *Page) buildShortcuts() *gtk.Box {
 	box.Append(binds)
 	box.Append(actions)
 	return group(copybook.SettingsGroupShortcuts,
-		stackedRow(icon.Pencil, copybook.SetupBindsTitle, copybook.SetupBindsIntro, box))
+		stackedRow(icon.Pencil, keys.Title, keys.Intro, box))
 }

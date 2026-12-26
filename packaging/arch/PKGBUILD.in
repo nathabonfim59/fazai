@@ -60,7 +60,8 @@ package() {
   install -Dm755 "bin/fazai-voice" "$pkgdir/usr/lib/fazai/fazai-voice"
   install -Dm644 packaging/fazai.service "$pkgdir/usr/lib/systemd/user/fazai.service"
   install -Dm644 packaging/fazai.desktop "$pkgdir/usr/share/applications/fazai.desktop"
-  install -Dm644 packaging/niri-binds.kdl "$pkgdir/usr/share/doc/fazai/niri-binds.kdl"
+  install -Dm644 -t "$pkgdir/usr/share/doc/fazai" packaging/niri-binds.kdl packaging/sway-binds.conf \
+    packaging/hyprland-binds.lua packaging/hyprland-binds.conf
   install -Dm644 docs/browser.md "$pkgdir/usr/share/doc/fazai/browser.md"
   for f in manifest.json worker.js worker-transport.js commands.js snapshot.js content.js; do
     install -Dm644 "extension/$f" "$pkgdir/usr/share/fazai/extension/$f"

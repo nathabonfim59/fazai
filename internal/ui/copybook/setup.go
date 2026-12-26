@@ -3,7 +3,7 @@ package copybook
 import "fmt"
 
 // Setup page copy: check titles, the compositor and diagnostics notes, the summary line,
-// the niri bindings section and the autostart hint. The health text itself arrives from the
+// the section with the compositor's bindings and the autostart hint. The health text itself arrives from the
 // backend with its fix already written and is shown literally; only the page's own framing
 // has keys here.
 const (
@@ -46,7 +46,7 @@ const (
 	SetupChecking Key = "Checking the new agent…"
 
 	// SetupCompositorNote explains what virtual input and screen capture need.
-	SetupCompositorNote Key = "Use niri or sway for virtual input and screen capture."
+	SetupCompositorNote Key = "Use niri, sway or Hyprland for virtual input and screen capture."
 	// SetupDoctorNote points at the command-line check report while any check fails.
 	SetupDoctorNote Key = "Run fazai doctor for diagnostics."
 
@@ -74,7 +74,7 @@ const (
 	SetupGroupRefused  Key = "Nothing was changed: the password wasn't accepted, or your system couldn't ask for it because no polkit agent runs. You can also run the command from the check above in a terminal."
 	SetupGroupFailed   Key = "That didn't work. Run the command from the check above in a terminal."
 
-	// niri key bindings section. SetupBindsTalk explains the toggle: press to start,
+	// The key bindings section, in niri's words. SetupBindsTalk explains the toggle: press to start,
 	// press again to send. SetupBindsType names the text shortcut.
 	SetupBindsTitle    Key = "niri keyboard shortcuts"
 	SetupBindsIntro    Key = "Paste inside the binds {} section of ~/.config/niri/config.kdl, then reload."
@@ -83,6 +83,18 @@ const (
 	SetupBindsCopy     Key = "Copy bindings"
 	SetupBindsCopied   Key = "Bindings copied"
 	SetupA11yCopyBinds Key = "Copy niri keyboard shortcuts"
+
+	// The same section on sway and Hyprland, which call the key Super and can bind a release.
+	SetupSwayBindsTitle        Key = "sway keyboard shortcuts"
+	SetupSwayBindsIntro        Key = "Add these to ~/.config/sway/config, then reload."
+	SetupA11yCopySway          Key = "Copy sway keyboard shortcuts"
+	SetupHyprlandBindsTitle    Key = "Hyprland keyboard shortcuts"
+	SetupHyprlandBindsIntro    Key = "Add these to ~/.config/hypr/hyprland.lua. Hyprland reads it again when you save."
+	SetupHyprlandOldBindsIntro Key = "Add these to ~/.config/hypr/hyprland.conf. Hyprland reads it again when you save."
+	SetupA11yCopyHyprland      Key = "Copy Hyprland keyboard shortcuts"
+	SetupSuperTalk             Key = "Press Super+Alt+Space to start listening. Press it again to send."
+	SetupSuperType             Key = "Super+Alt+Return opens the HUD to type a request."
+	SetupBindsHold             Key = "To hold the keys while you talk instead, bind fazai ctl talk start to the press and fazai ctl talk stop to the release."
 
 	// Autostart section: how fazai launches with the session.
 	SetupStartupTitle   Key = "Start at login"
