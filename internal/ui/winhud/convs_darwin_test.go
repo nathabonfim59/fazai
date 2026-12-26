@@ -134,6 +134,15 @@ func TestMacConvsOnlyForTheUser(t *testing.T) {
 	r.press(yes, func() cocoa.Action { return old })
 	kept("a click from before a guard")
 	time.Sleep(3 * time.Millisecond)
+	r.main(func() {
+		r.f.use(ctlID(convID(yes)), r.real())
+		r.h.ov.mu.Lock()
+		r.h.ov.inputGen++
+		r.h.ov.mu.Unlock()
+	})
+	r.idle()
+	kept("although a guard came in between")
+	time.Sleep(3 * time.Millisecond)
 	r.main(func() { r.f.use(ctlID(convID(yes)), r.real()); r.h.convs.form.version++ })
 	r.idle()
 	kept("a click on a page that changed")
