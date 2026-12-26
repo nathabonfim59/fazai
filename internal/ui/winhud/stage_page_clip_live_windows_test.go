@@ -84,7 +84,9 @@ addEventListener("copy",()=>setTimeout(()=>{fazai.send("copied");a.focus()},100)
 a.focus();a.select();fazai.send("ready")</script>`)
 	l.pageSays()
 	c.Set("mine")
-	l.press("ctrl+c")
+	if err := l.in.Keys(t.Context(), []string{"ctrl", "c"}); err != nil {
+		t.Fatal(err)
+	}
 	if got := l.pageSays(); got != `"copied"` {
 		t.Fatalf("Ctrl+C: %s", got)
 	}

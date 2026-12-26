@@ -289,8 +289,10 @@ func (s sbSnap) allow() (sbButton, bool) {
 }
 
 // capsuleMark is a capsule pixel on no button: the middle of its left cap.
+// capsuleMark is a place on the capsule beside its buttons: near its left edge, at half height, where
+// a question has nothing to press.
 func (s sbSnap) capsuleMark() desktop.Point {
-	return desktop.Point{X: float64(s.ox + s.h/2), Y: float64(s.oy + s.h/2)}
+	return desktop.Point{X: float64(s.ox + 12), Y: float64(s.oy + s.h/2)}
 }
 
 func (s sbSnap) onButton(p desktop.Point) bool {
