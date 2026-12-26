@@ -76,7 +76,10 @@ func newGuardRig(t *testing.T, mode core.ApprovalMode) *guardRig {
 	c.Register(srv)
 	g := &guardRig{controlled: c, socket: filepath.Join(dir, "run", "s"), dir: dir}
 	if err := srv.Listen(g.socket); err != nil {
-		t.Skip("no sockets here: ", err)
+		if strings.Contains(err.Error(), "10047") {
+			t.Skip("Wine has no such sockets: ", err)
+		}
+		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})

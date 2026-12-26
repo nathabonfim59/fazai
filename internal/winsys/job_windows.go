@@ -427,7 +427,11 @@ func isBatchFile(path string) bool {
 // Has reports whether the process with this number, created at start (FILETIME ticks), is in the
 // job. The handle keeps the number from being reused while it is looked at.
 func (j *Job) Has(pid int, start uint64) (bool, error) {
-	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	// Limited rights are enough for Windows, and all an elevated process gives; Wine wants the rest.
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_INFORMATION|windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	if err != nil {
+		h, err = windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	}
 	if err != nil {
 		return false, fmt.Errorf("open process %d: %w", pid, err)
 	}
