@@ -236,6 +236,7 @@ jobs:
           "image $env:ImageOS $env:ImageVersion"
       - uses: actions/checkout@v7
         env:
+          FAZAI_LIVE_CLICKS: 6m
           GIT_CONFIG_COUNT: '1'
           GIT_CONFIG_KEY_0: core.autocrlf
           GIT_CONFIG_VALUE_0: 'false'
