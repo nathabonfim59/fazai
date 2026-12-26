@@ -178,11 +178,13 @@ func TestLiveStagePage(t *testing.T) {
 	l.ctl.Speed = 2 // the question closes the list, so leave time to look at it first
 	l.ctl.Submit("delete the old invoices")
 	l.until("the HUD", func() bool { return lowestHUD() != 0 })
-	l.clickMiddle(w)
-	if l.ui(func() {}); !l.soon(list) { // the first click may only have closed the page's idea of the list
-		l.clickMiddle(w)
-		l.until("the list again", list)
+	// The list is still open where the capture left it out; a click would close it.
+	for range 2 { // the first click may only close the page's idea of a list that was hidden
+		if !l.soon(list) {
+			l.clickMiddle(w)
+		}
 	}
+	l.until("the list with fazai at work", list)
 	time.Sleep(100 * time.Millisecond)
 	l.ui(func() {
 		all := p.Popups()
