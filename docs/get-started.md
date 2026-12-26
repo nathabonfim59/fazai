@@ -6,7 +6,7 @@ This page takes you from nothing to your first request in about ten minutes.
 
 ## What you need
 
-- **A wlroots-style Wayland compositor.** fazai is built for [niri](https://github.com/YaLTeR/niri). sway, Hyprland, river and other compositors with screencopy and the virtual pointer and keyboard protocols work too, but only on niri and sway can fazai list your windows, switch between them and read what is in the focused one; elsewhere it works from screenshots. GNOME and KDE don't offer those protocols yet, so fazai can't run there.
+- **A wlroots-style Wayland compositor.** fazai is built for [niri](https://github.com/YaLTeR/niri). It is tested on sway too. Hyprland, river and other compositors with screencopy and the virtual pointer and keyboard protocols should work, but are untested. Only on niri and sway can fazai list your windows, switch between them and read what is in the focused one; elsewhere it works from screenshots. GNOME and KDE don't offer those protocols yet, so fazai can't run there.
 - **[Hex](https://github.com/anomalyco/hex)** for dictation. fazai starts it with `hex start` if it isn't running.
 - **An agent CLI.** Claude Code (the `claude` command), logged in with a Claude subscription, is the default. Codex and OpenCode are alternatives. Their exact login and version requirements are in [step 2](#_2-log-in-to-your-agent).
 - **GTK 4 and gtk4-layer-shell**, which draw the capsule.

@@ -18,7 +18,7 @@ command -v claude codex opencode hex 2>/dev/null
 id -nG
 ```
 
-fazai needs a Wayland session on niri, sway, Hyprland, river or another wlroots-style compositor. **Stop if the desktop is GNOME or KDE**: tell the user fazai doesn't support them yet.
+fazai needs a Wayland session on niri, sway, Hyprland, river or another wlroots-style compositor. Only niri and sway are tested: on another one, say so to the user before going on. **Stop if the desktop is GNOME or KDE**: tell the user fazai doesn't support them yet.
 
 Ask which agent the user wants if one isn't already set up. Claude Code is the default. Codex and OpenCode are alternatives.
 
