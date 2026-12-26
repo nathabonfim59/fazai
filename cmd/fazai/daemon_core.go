@@ -138,6 +138,11 @@ func newCore(ctx context.Context, overlay core.Overlay, opts daemonOptions) (cor
 		return nil, fmt.Errorf("settings: %w", err)
 	}
 	settings = platformSettings(settings)
+	found := settings
+	settings, weakened, err := guardSettings(store, found)
+	if err != nil {
+		return nil, fmt.Errorf("settings: %w", err)
+	}
 	// A cleaner that cannot verify the root it would clean (a memory-only runtime directory on
 	// Linux, a private per-user folder on Windows) leaves everything in place. Startup continues
 	// either way; the diagnostic carries no auth data or session contents.
@@ -147,7 +152,7 @@ func newCore(ctx context.Context, overlay core.Overlay, opts daemonOptions) (cor
 	// The backends open nothing until first use. From here on buildCore owns the closable ones
 	// (the screen's capture state, the accessibility backend) and closes them on every path.
 	b := desktopBackends()
-	return buildCore(ctx, coreDeps{
+	c, err := buildCore(ctx, coreDeps{
 		Settings:    settings,
 		Screen:      b.Screen,
 		Input:       b.Input,
@@ -164,6 +169,14 @@ func newCore(ctx context.Context, overlay core.Overlay, opts daemonOptions) (cor
 		Plugins:     daemonPlugins(opts.Stage),
 		Speech:      newSpeechEngine,
 	})
+	if err != nil {
+		return nil, err
+	}
+	if weakened != nil {
+		slog.Warn("settings.json was made less strict by something else than fazai; that doesn't count until you agree")
+		c.weakened = new(settingsChange(c.ctl, *weakened, found, settings))
+	}
+	return c, nil
 }
 
 // daemonHealthCheck builds the probe set for the agent snapshot of one controller probe run.
@@ -226,7 +239,8 @@ func buildCore(ctx context.Context, d coreDeps) (_ *daemonCore, err error) {
 		source tools.Source
 		ext    orchestrator.Extensions
 	)
-	host := newPlugins(d.Plugins, &ctlRef)
+	life, cancel := context.WithCancel(ctx)
+	host := newPlugins(life, d.Plugins, &ctlRef)
 	if host != nil {
 		source, ext = host.Tools(), host
 		defer func() {
@@ -253,6 +267,7 @@ func buildCore(ctx context.Context, d coreDeps) (_ *daemonCore, err error) {
 		},
 	})
 	if err != nil {
+		cancel()
 		return nil, fmt.Errorf("core: tools: %w", err)
 	}
 	var turnStarted func()
@@ -261,7 +276,6 @@ func buildCore(ctx context.Context, d coreDeps) (_ *daemonCore, err error) {
 	}
 	speaker := newSpeaker(d.Speech, &ctlRef)
 	voices := newVoiceHost(d.Speech, &ctlRef)
-	life, cancel := context.WithCancel(ctx)
 	ctl, err := orchestrator.New(life, orchestrator.Dependencies{
 		NewAgent:      d.NewAgent,
 		Agent:         d.Agent,
@@ -314,6 +328,8 @@ type daemonCore struct {
 	plugins *plugin.Manager // nil without plugins
 	speaker *speech.Speaker // nil without speech
 	voices  *voiceHost      // nil without speech
+	// weakened asks about a settings.json that something else made less strict; nil otherwise.
+	weakened *plugin.Outside
 
 	life   context.Context // ends at Close or when the daemon's context ends
 	cancel context.CancelFunc
@@ -359,6 +375,9 @@ func (c *daemonCore) Run(ctx context.Context) error {
 	bg.Add(2)
 	go func() { defer bg.Done(); _ = c.ctl.Run(rctx) }()
 	go func() { defer bg.Done(); c.superviseWatcher(rctx) }()
+	if c.weakened != nil {
+		bg.Go(func() { askOutside(rctx, c.ctl, *c.weakened, askRetry) })
+	}
 	if c.plugins != nil {
 		bg.Go(func() { c.runPlugins(rctx) })
 	}

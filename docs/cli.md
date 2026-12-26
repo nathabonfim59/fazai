@@ -69,7 +69,7 @@ The model is kept in `~/.local/share/fazai/voices` (macOS: `~/Library/Applicatio
 
 ## Yolo
 
-`fazai ctl yolo on` turns approvals off: the agent's steps run without asking, shell commands included. Only what stays after the request still asks: installing a plugin, or giving one a folder. `fazai ctl yolo off` goes back to the default (important steps), and `toggle` flips between the two. The command prints the resulting mode. Taking over still pauses and Esc still cancels; the setting is kept in `settings.json` like any other.
+`fazai ctl yolo on` turns approvals off: the agent's steps run without asking, shell commands included. Only what stays after the request still asks: installing a plugin, or giving one a folder. `fazai ctl yolo off` goes back to the default (important steps), and `toggle` flips between the two. The command prints the resulting mode. Taking over still pauses and Esc still cancels; the setting is kept in `settings.json` like any other. When a command that fazai runs asks for `on`, you are [asked in the capsule](./safety.md#commands-that-turn-to-fazai), and Yolo comes on after the request.
 
 While it is on, the capsule stays on screen to remind you.
 

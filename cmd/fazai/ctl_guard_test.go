@@ -16,6 +16,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ipc"
 	"github.com/nathabonfim59/fazai/internal/mcp"
+	"github.com/nathabonfim59/fazai/internal/orchestrator"
 	"github.com/nathabonfim59/fazai/internal/ownproc"
 	"github.com/nathabonfim59/fazai/internal/tools"
 )
@@ -119,13 +120,16 @@ func TestYoloLater(t *testing.T) {
 	yoloLater(h.ctl)
 	evs, stop := h.ctl.Subscribe()
 	defer stop()
-	h.ctl.Submit("hello") // it ends one way or another
+	if !h.ctl.(*orchestrator.Controller).AskChange(tools.Change{Title: "A request"}, func(error) {}) {
+		t.Fatal("not idle")
+	}
 	for ev := range evs {
-		if ev.Kind == core.EvState && !ev.State.Busy() {
+		if ev.Kind == core.EvApprovalRequested {
+			if h.ctl.Settings().Approvals == core.ApproveYolo {
+				t.Fatal("yolo during the request")
+			}
+			h.ctl.Answer(ev.Approval.ID, false)
 			break
-		}
-		if ev.Kind == core.EvState && h.ctl.Settings().Approvals == core.ApproveYolo {
-			t.Fatal("yolo during the request")
 		}
 	}
 	for end := time.Now().Add(5 * time.Second); h.ctl.Settings().Approvals != core.ApproveYolo; time.Sleep(5 * time.Millisecond) {

@@ -24,6 +24,12 @@ const changeTool = "fazai_change"
 // ErrNotAgreed means the user didn't agree to a Change.
 var ErrNotAgreed = errors.New("the user didn't agree to it")
 
+// ErrNoAnswer means nobody answered the question in time.
+var ErrNoAnswer = errors.New("the user didn't answer in time")
+
+// NoAnswerText is the result of a call whose approval ran out, as the orchestrator words it.
+const NoAnswerText = "The user didn't answer the approval request in time; the action was not performed."
+
 // Change is one question and what a yes does.
 type Change struct {
 	Title  string // "Turning on Notes"
@@ -60,10 +66,14 @@ func Ask(ctx context.Context, c Change) error {
 	if err != nil {
 		return err
 	}
-	if _, err := Invoke(ctx, changeTool, args); err != nil {
+	res, err := Invoke(ctx, changeTool, args)
+	if err != nil {
 		return err
 	}
 	if !t.ran.Load() {
+		if len(res.Content) > 0 && res.Content[0].Text == NoAnswerText {
+			return ErrNoAnswer
+		}
 		return ErrNotAgreed
 	}
 	return t.err

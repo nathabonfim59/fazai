@@ -172,6 +172,10 @@ func (s *Store) SaveSettings(set core.Settings) error {
 	if len(data) > maxSettingsSize {
 		return fmt.Errorf("config: encoded settings are %d bytes, over the %d-byte limit", len(data), maxSettingsSize)
 	}
+	// The copy goes first: cut short in between, the file is asked about, never taken over.
+	if err := s.saveAgreed(set); err != nil {
+		return err
+	}
 	return writePrivateFile(s.settingsFile(), "settings", data)
 }
 

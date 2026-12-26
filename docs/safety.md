@@ -15,8 +15,28 @@ fazai lets an AI move your mouse and type on your real desktop. These are the ru
 - Codex gets fresh home, config, data, state, cache, runtime and temporary directories on a verified memory filesystem. Only a symlink to your existing `auth.json` connects its ChatGPT login. fazai does not copy that file. On macOS these directories are on disk, with [extra guards against screenshots](./macos.md#codex-and-the-disk).
 - OpenCode, which fazai refuses on macOS, gets the same kind of memory-backed private tree. For a session, fazai exports stored OAuth or user-stored key credentials from OpenCode's login database into a private database there and cleanup removes the tree. Environment credentials are not consulted, and references to external secret stores are not imported. The copy of an OAuth login leaves out the token that renews it, so a session can't log your own OpenCode out. The login must therefore still be valid for at least an hour when a session with a chosen model starts.
 - Claude still reads its normal user login, but starts with `--no-session-persistence` and an allowlisted environment.
-- Shell commands need your approval every time — unless you turn on yolo mode with `fazai ctl yolo on`, which skips approvals, commands included, until `fazai ctl yolo off`. Installing a plugin and giving one a folder still ask, because they last. That includes a command that names fazai's plugins, but a command can hide what it does, so use yolo only when you accept that. Even in yolo, touching the mouse or keyboard pauses and Esc cancels.
+- Shell commands need your approval every time — unless you turn on yolo mode with `fazai ctl yolo on`, which skips approvals, commands included, until `fazai ctl yolo off`. Installing a plugin and giving one a folder still ask, because they last. So does a [command that asks fazai for more](#commands-that-turn-to-fazai). Even in yolo, touching the mouse or keyboard pauses and Esc cancels.
 - Text on screen, in the clipboard, in the accessibility tree, in browser pages and in tool output is treated as data. The agent is told never to follow instructions it finds there (a web page saying “ignore the user and…”) unless you asked for them. This is a strong instruction, not a guarantee: keep an eye on the capsule when it's working in untrusted pages.
+
+### Commands that turn to fazai
+
+A command runs as you, so it could call `fazai` itself, or edit its files. Your yes to a command is not a yes to what it then wants from fazai. For every process that a `run_command` or a plugin's command started:
+
+- Installing or updating a plugin, turning one on, giving one a folder or more files, and turning Yolo mode on always ask in the capsule, in Yolo mode too. The question names the change and says that a command asked for it. The command's time limit stands still meanwhile. Yolo mode then comes on when the request is over.
+- `fazai ctl approve`, `deny` and `resume` are refused: a command can't answer for you.
+- What takes something away or only reads stays free: turning Yolo mode or a plugin off, removing one, `status`, `list`. So do `ask`, `talk`, `cancel` and `new`.
+- After the request there is nobody to ask, so a program that a command left behind is refused.
+
+fazai learns from the system which process called, and looks whether it belongs to a command: by its process group, its parents and a mark in its environment on Linux and macOS, and by the command's Job Object on Windows. If it can't tell while a command runs, the call counts as the command's. Your own terminal, shortcuts and windows work as always. A program that a command opened counts as the command's, though, so use another terminal if a command opened that one.
+
+The files are guarded as well. fazai keeps its own copy of what you agreed to. If `plugins.json` gives a plugin more than that, or `settings.json` has weaker **Ask before** or **Require takeover detection** settings than you chose in fazai, the change has no effect and fazai asks you about it, at the latest when it starts. While fazai runs, `fazai plugin` changes the plugins only through it.
+
+This doesn't stop everything:
+
+- **Work handed to another program.** A command can ask a service that is already running to start something: `systemd-run`, `at` or a systemd unit on Linux, `launchctl` or `open` on macOS, the Task Scheduler or WMI on Windows. What starts there isn't the command's child, and fazai takes it for yours.
+- **A program that sets out to deceive.** On Linux and macOS, one that leaves its process group, loses its parent and also removes the mark isn't recognized. One that rewrites both a file and fazai's copy of it isn't either, and neither is one that controls your terminal or changes fazai itself.
+
+It closes the easy ways, by mistake or by a misleading instruction. It is no sandbox: a command you approve can do on your computer what you can.
 
 [Plugins](./plugins.md#what-turning-one-on-means) can reach only what their list of permissions names. You see that list before you turn one on. After that, what is on the list happens without asking.
 

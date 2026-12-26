@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/nathabonfim59/fazai/internal/config"
@@ -32,6 +33,7 @@ const (
 // disk is the plugin folder, StateDir/plugins:
 //
 //	plugins.json     what is on, and what the user agreed to
+//	agreed.json      its copy as fazai last wrote it (outside.go)
 //	installed/<id>   the files of a plugin
 //	data/<id>        what the plugin writes
 //	store/<id>.json  fazai.store
@@ -41,7 +43,11 @@ const (
 //
 // Changes are made with the lock file held, after reading plugins.json again, so the daemon and
 // the command line can both make them.
-type disk struct{ dir config.PrivateDir }
+type disk struct {
+	dir     config.PrivateDir
+	daemon  *atomic.Bool                         // set while this process is the running fazai
+	outside func(found *diskState, ids []string) // told when plugins.json gives more than agreed to
+}
 
 // diskState is plugins.json.
 type diskState struct {
@@ -71,20 +77,36 @@ func (d disk) sub(elem ...string) string {
 func (d disk) installed(id string) string { return d.sub("installed", id) }
 func (d disk) data(id string) string      { return d.sub("data", id) }
 
+// load reads plugins.json, without what something else than fazai added to it.
 func (d disk) load() (*diskState, error) {
-	st := &diskState{Version: stateVersion, Plugins: map[string]*diskEntry{}}
-	data, err := d.dir.Read(stateFile, maxStateSize)
-	if errors.Is(err, fs.ErrNotExist) {
-		return st, nil
-	}
+	found, err := d.read(stateFile)
 	if err != nil {
 		return nil, err
 	}
+	if found == nil {
+		return &diskState{Version: stateVersion, Plugins: map[string]*diskEntry{}}, nil
+	}
+	agreed, err := d.read(agreedFile)
+	if err != nil {
+		return nil, err
+	}
+	if agreed == nil {
+		return found, nil // written before there was a copy; Start makes one
+	}
+	st, more := guard(found, agreed)
+	if len(more) > 0 && d.outside != nil {
+		d.outside(found, more)
+	}
+	return st, nil
+}
+
+func (d disk) parse(name string, data []byte) (*diskState, error) {
+	st := &diskState{Version: stateVersion, Plugins: map[string]*diskEntry{}}
 	if err := json.Unmarshal(data, st); err != nil {
-		return nil, fmt.Errorf("%s is damaged (%v); delete it to start over with every plugin off", d.sub(stateFile), jsonError(data, err))
+		return nil, fmt.Errorf("%s is damaged (%v); delete it to start over with every plugin off", d.sub(name), jsonError(data, err))
 	}
 	if st.Version != stateVersion {
-		return nil, fmt.Errorf("%s was written by another version of fazai", d.sub(stateFile))
+		return nil, fmt.Errorf("%s was written by another version of fazai", d.sub(name))
 	}
 	if st.Plugins == nil {
 		st.Plugins = map[string]*diskEntry{}
@@ -97,28 +119,51 @@ func (d disk) load() (*diskState, error) {
 	return st, nil
 }
 
+// save writes the state and its copy. The copy goes first: cut short in between, plugins.json gives
+// too little or is asked about, never too much.
 func (d disk) save(st *diskState) error {
+	if err := d.write(agreedFile, st); err != nil {
+		return err
+	}
+	return d.write(stateFile, st)
+}
+
+func (d disk) write(name string, st *diskState) error {
 	data, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return err
 	}
-	return d.dir.Write(stateFile, "plugins", append(data, '\n'))
+	return d.dir.Write(name, "plugins", append(data, '\n'))
+}
+
+// open opens a lock file.
+func (d disk) open(name string) (*os.File, error) {
+	dir, err := d.dir.Ensure("plugins")
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	f, err := root.OpenFile(name, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("plugin lock: %w", err)
+	}
+	return f, nil
 }
 
 // locked runs fn with the lock file held.
 func (d disk) locked(ctx context.Context, fn func() error) (err error) {
-	dir, err := d.dir.Ensure("plugins")
+	if !d.daemon.Load() {
+		if err := d.free(); err != nil {
+			return err
+		}
+	}
+	f, err := d.open(lockFile)
 	if err != nil {
 		return err
-	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	f, err := root.OpenFile(lockFile, os.O_RDWR|os.O_CREATE, 0o600)
-	if err != nil {
-		return fmt.Errorf("plugin lock: %w", err)
 	}
 	defer f.Close()
 	ctx, cancel := context.WithTimeout(ctx, lockWait)

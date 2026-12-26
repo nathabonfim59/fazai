@@ -1,0 +1,95 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/nathabonfim59/fazai/internal/config"
+	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/plugin"
+	"github.com/nathabonfim59/fazai/internal/tools"
+)
+
+// askRetry is how long a question about a changed file waits for fazai to be idle again.
+const askRetry = time.Second
+
+// guardSettings returns the settings to start with, and what to ask when settings.json was made
+// weaker by something else than fazai (config.Store.Guard).
+func guardSettings(store *config.Store, found core.Settings) (core.Settings, *plugin.Outside, error) {
+	use, weaker, err := store.Guard(found)
+	if err != nil || !weaker {
+		return use, nil, err
+	}
+	var lines []string
+	if found.Approvals != use.Approvals {
+		lines = append(lines, map[core.ApprovalMode]string{
+			core.ApproveYolo:          "Yolo mode: every step runs without asking you, shell commands included.",
+			core.ApproveNothing:       "Ask before: nothing. Only shell commands still ask.",
+			core.ApproveConsequential: "Ask before: important steps, instead of every change.",
+		}[found.Approvals])
+	}
+	if found.NeedTakeover != use.NeedTakeover {
+		lines = append(lines, "Require takeover detection: off. fazai then also acts when it can't see that you touch the mouse or keyboard.")
+	}
+	detail := "The file settings.json was changed, and not by fazai. If that wasn't you, say no. It would set this:\n• " + strings.Join(lines, "\n• ")
+	return use, &plugin.Outside{Change: tools.Change{Title: "Taking over changed settings", Detail: detail}}, nil
+}
+
+// settingsChange gives the question of guardSettings what its answers do. Settings changed since
+// win over the file.
+func settingsChange(ctl core.Controller, o plugin.Outside, found, use core.Settings) plugin.Outside {
+	save := func(set core.Settings) error {
+		now := ctl.Settings()
+		if now.Approvals != use.Approvals || now.NeedTakeover != use.NeedTakeover {
+			return errors.New("the settings were changed meanwhile")
+		}
+		now.Approvals, now.NeedTakeover = set.Approvals, set.NeedTakeover
+		return ctl.UpdateSettings(now)
+	}
+	o.Run = func(context.Context) error {
+		if found.Approvals != core.ApproveYolo {
+			return save(found)
+		}
+		// Yolo can't come on while a request runs, and this question is one.
+		without := found
+		without.Approvals = use.Approvals
+		if err := save(without); err != nil {
+			return err
+		}
+		yoloLater(ctl)
+		return nil
+	}
+	o.Drop = func() error { return save(use) }
+	return o
+}
+
+// asker is the controller's part in askOutside.
+type asker interface {
+	AskChange(ch tools.Change, done func(error)) bool
+}
+
+// askOutside asks about a changed file as soon as fazai is idle. Without an answer the change
+// stays without effect, and fazai asks again at its next start.
+func askOutside(ctx context.Context, ctl asker, o plugin.Outside, every time.Duration) {
+	answer := make(chan error, 1)
+	for !ctl.AskChange(o.Change, func(err error) { answer <- err }) {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(every):
+		}
+	}
+	select {
+	case <-ctx.Done():
+	case err := <-answer:
+		if errors.Is(err, tools.ErrNotAgreed) {
+			err = o.Drop()
+		}
+		if err != nil && !errors.Is(err, tools.ErrNoAnswer) {
+			slog.Error("a changed file", "err", err)
+		}
+	}
+}

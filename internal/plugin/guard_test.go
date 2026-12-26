@@ -15,6 +15,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ipc"
+	"github.com/nathabonfim59/fazai/internal/ownproc"
 )
 
 // socketCall is what TestSocketHelper does: the test binary run again as a program that calls
@@ -233,5 +234,60 @@ func TestEscapedCommandIsRefused(t *testing.T) {
 	}
 	if got := g.answer(out); !strings.Contains(got, "a command asked for this") || g.on("notes") {
 		t.Errorf("answered %q, on %v", got, g.on("notes"))
+	}
+}
+
+// The command isn't stopped for the time the user takes to answer.
+func TestQuestionStopsTheClock(t *testing.T) {
+	g := newGuardRig(t, core.ApproveYolo)
+	g.add("notes", `{}`, `fazai.phrase { match = "note", run = function() return "noted" end }`)
+	g.add("quick", `{"tools":["run_command"]}`, `
+fazai.phrase { match = "hurry {line}", run = function(c)
+  return fazai.call("run_command", { command = c.line, timeout_seconds = 1 }) and "done"
+end }`)
+	if err := g.SetEnabled("notes", false); err != nil {
+		t.Fatal(err)
+	}
+	line, out := g.line("plugin.enable", params{ID: "notes"}, 0)
+	g.ctl.Submit("hurry " + line)
+	for ev := range g.evs {
+		if ev.Kind == core.EvApprovalRequested {
+			time.Sleep(1500 * time.Millisecond)
+			g.ctl.Answer(ev.Approval.ID, true)
+		}
+		if ev.Kind == core.EvTurnDone || ev.Kind == core.EvError {
+			if ev.Kind == core.EvError {
+				t.Error("the command failed: ", ev.Text)
+			}
+			break
+		}
+	}
+	if got := g.answer(out); got != "ok" || !g.on("notes") {
+		t.Errorf("answered %q", got)
+	}
+}
+
+// A plugin's own command would wait for a question that waits for the command, and one that runs
+// outside a request has nobody to ask.
+func TestPluginsOwnCommand(t *testing.T) {
+	g := newGuardRig(t, core.ApproveYolo)
+	g.add("notes", `{}`, `fazai.phrase { match = "note", run = function() return "noted" end }`)
+	if err := g.SetEnabled("notes", false); err != nil {
+		t.Fatal(err)
+	}
+	for owner, want := range map[string]string{"notes": errOwnPlugin.Error(), "sh": "a command asked for this"} {
+		line, out := g.line("plugin.enable", params{ID: "notes"}, 500*time.Millisecond)
+		args := strings.Fields(line)
+		cmd := exec.Command(args[0], args[1:]...)
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		_, own := ownproc.Begin(t.Context(), "A command of "+owner, owner)
+		own.Started(cmd.Process.Pid, nil)
+		if got := g.answer(out); !strings.Contains(got, want) || g.on("notes") {
+			t.Errorf("%s: answered %q, on %v", owner, got, g.on("notes"))
+		}
+		own.End()
+		_ = cmd.Wait()
 	}
 }
