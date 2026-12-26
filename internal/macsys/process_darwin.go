@@ -52,6 +52,37 @@ func Lookup(pid int) (Process, error) {
 	}, nil
 }
 
+// Entry is one line of the process table.
+type Entry struct {
+	Process
+	PID, Group int
+	Name       string // cut after 16 characters by the kernel
+}
+
+// List reads the whole process table.
+func List() ([]Entry, error) {
+	ks, err := unix.SysctlKinfoProcSlice("kern.proc.all")
+	if err != nil {
+		return nil, fmt.Errorf("list processes: %w", err)
+	}
+	out := make([]Entry, len(ks))
+	for i := range ks {
+		k := &ks[i]
+		out[i] = Entry{
+			Process: Process{Parent: int(k.Eproc.Ppid), Started: time.Unix(k.Proc.P_starttime.Unix()), Exiting: exiting(k)},
+			PID:     int(k.Proc.P_pid), Group: int(k.Eproc.Pgid), Name: unix.ByteSliceToString(k.Proc.P_comm[:]),
+		}
+	}
+	return out, nil
+}
+
+// HasEnv reports whether pid was started with the variable kv ("NAME=value"). macOS hides the
+// environment of other users' processes and of its own protected programs: those read as false.
+func HasEnv(pid int, kv string) bool {
+	b, err := unix.SysctlRaw("kern.procargs2", pid)
+	return err == nil && hasEnv(b, kv)
+}
+
 func exiting(k *unix.KinfoProc) bool {
 	return k.Proc.P_stat == sZomb || k.Proc.P_flag&pWExit != 0
 }
