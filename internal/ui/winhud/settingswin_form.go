@@ -117,6 +117,11 @@ const (
 	ctlEdgeHint
 	ctlEdge0
 	ctlEdge1
+	ctlThemeLabel
+	ctlThemeHint
+	ctlTheme0
+	ctlTheme1
+	ctlTheme2
 	ctlHTML
 	ctlHTMLHint
 	ctlHTMLMissing // why pages can't be shown here
@@ -188,6 +193,9 @@ func choiceGroups() []choiceGroup {
 		{ctlEdge0, settings.EdgeOptions(),
 			func(v settings.View) string { return string(v.Form.HUDEdge) },
 			func(m *settings.Model, s string) { m.Edit(func(f *settings.Form) { f.HUDEdge = core.HUDEdge(s) }) }},
+		{ctlTheme0, settings.ThemeOptions(),
+			func(v settings.View) string { return string(v.Form.Theme) },
+			func(m *settings.Model, s string) { m.Edit(func(f *settings.Form) { f.Theme = core.Theme(s) }) }},
 	}
 }
 
@@ -280,6 +288,9 @@ func settingsControls() []ctlSpec {
 	add(ctlEdgeLabel, kindText, mnemonic(text(copybook.SettingsHUDEdge), 'p'))
 	add(ctlEdgeHint, kindText, text(copybook.SettingsHUDEdgeHint))
 	radios(ctlEdge0)
+	add(ctlThemeLabel, kindText, text(copybook.SettingsTheme))
+	add(ctlThemeHint, kindText, text(copybook.SettingsThemeHint))
+	radios(ctlTheme0)
 	add(ctlHTML, kindCheck, text(copybook.SettingsHTML))
 	add(ctlHTMLHint, kindText, text(copybook.SettingsHTMLHint))
 	add(ctlHTMLMissing, kindText, "")
