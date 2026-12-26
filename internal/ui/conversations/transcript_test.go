@@ -140,6 +140,9 @@ func TestTranscriptShowsStepsInFull(t *testing.T) {
 		text := r.doc.String()
 		return len(utf16.Encode([]rune(text[:strings.Index(text, s)])))
 	}
+	if !r.link(at("Show more"), base) || !r.link(at("Show more")+8, base) || r.link(at("Show more")+9, base) || r.link(at("Show more")-1, base) || r.link(-1, base) || r.link(1<<20, base) {
+		t.Error("the link isn't where it reads Show more")
+	}
 	if r.toggle(at("go")) || r.toggle(-1) || r.toggle(1<<20) {
 		t.Error("something that isn't a long step opened")
 	}
@@ -204,5 +207,47 @@ func TestSplit(t *testing.T) {
 		if got := Split(c.width); got != c.list {
 			t.Errorf("Split(%d) = %d, want %d", c.width, got, c.list)
 		}
+	}
+}
+
+func TestTranscriptIsColouredAgainInPieces(t *testing.T) {
+	r := newTextRig()
+	var msgs []core.Message
+	for i := range 40 {
+		msgs = append(msgs, said(core.RoleAssistant, fmt.Sprintf("%d %s", i, strings.Repeat("🙂 word ", 1000))))
+	}
+	r.put("a", msgs)
+	text := r.doc.String()
+	r.doc.writes = nil
+	r.stale = len(r.shown)
+	// A message comes in while the pieces do.
+	r.show(r.doc, "a", msgs, base)
+	if n := len(r.doc.writes); n != 1 || len(r.turns) != 1 {
+		t.Fatalf("%d writes in one turn, %d turns to come", n, len(r.turns))
+	}
+	msgs = append(slices.Clone(msgs), said(core.RoleUser, "new"))
+	r.put("a", msgs)
+	if got := r.doc.String(); !strings.HasPrefix(got, text) || !strings.HasSuffix(got, "new\n") || r.total != len(r.doc.text) || r.stale != 0 {
+		t.Errorf("the text changed, or %d units were counted for %d, %d stale", r.total, len(r.doc.text), r.stale)
+	}
+	if n := len(r.doc.writes); n < 4 || n > 20 {
+		t.Errorf("%d writes", n)
+	}
+	covered := 0
+	for _, w := range r.doc.writes {
+		var at, n, in int
+		if _, err := fmt.Sscanf(w, "%d-%d+%d", &at, &n, &in); err != nil {
+			t.Fatal(err)
+		}
+		covered += n
+	}
+	if want := len(utf16.Encode([]rune(text))); covered != want {
+		t.Errorf("%d of %d units were written again", covered, want)
+	}
+	// Another conversation has nothing left to colour.
+	r.stale = len(r.shown)
+	r.put("b", []core.Message{said(core.RoleUser, "other")})
+	if r.stale != 0 || r.doc.String() != "You · 12:00\nother\n" {
+		t.Errorf("%d stale, %q", r.stale, r.doc)
 	}
 }

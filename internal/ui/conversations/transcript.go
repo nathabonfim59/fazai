@@ -79,6 +79,8 @@ type Transcript struct {
 	follow bool         // the end was in view when a complete transcript grew
 	partly bool         // the rest is still to come
 	queued bool         // and a turn of the UI thread for it is asked for
+	stale  int          // so many of the messages shown, from the first on, have another look's colours
+	fixing bool         // and a turn of the UI thread for them is asked for
 }
 
 func newTranscript(later func(func()), changed func()) *Transcript {
@@ -129,6 +131,33 @@ func (t *Transcript) toggle(at int) bool {
 	return false
 }
 
+// link reports whether a place of the doc is on a run that does something when pressed.
+func (t *Transcript) link(at int, now time.Time) bool {
+	if at < 0 {
+		return false
+	}
+	for i, size := range t.sizes {
+		if at >= size {
+			at -= size
+			continue
+		}
+		for _, p := range t.paras(i, now) {
+			for _, r := range p.Runs {
+				n := Para{Runs: []Run{r}}.units() - 1
+				if at < n {
+					return r.Ink == InkLink
+				}
+				at -= n
+			}
+			if at == 0 {
+				return false // the line's end
+			}
+			at--
+		}
+	}
+	return false
+}
+
 // show brings doc to msgs of the conversation id. Another conversation starts at its top.
 func (t *Transcript) show(doc Doc, id string, msgs []core.Message, now time.Time) {
 	fresh := id != t.id
@@ -158,6 +187,9 @@ func (t *Transcript) show(doc Doc, id string, msgs []core.Message, now time.Time
 		}
 	}
 	clear(t.redo)
+	if t.stale > 0 && !t.fixing {
+		t.fix(doc, now)
+	}
 	if !t.queued {
 		// While a long one is still coming in, its end so far is no place to follow.
 		if n := len(t.shown); n > 0 && n < len(t.want) && !t.partly {
@@ -193,7 +225,47 @@ func (t *Transcript) cut(doc Doc, keep int) {
 		delete(t.open, i)
 		delete(t.redo, i)
 	}
+	t.stale = min(t.stale, keep)
 	t.shown, t.sizes, t.total = t.shown[:keep:keep], t.sizes[:keep], at
+}
+
+// fix writes the last of the messages in another look's colours again, and has the rest follow in
+// other turns of the UI thread. The words stay the same, so the user's place and selection do too.
+func (t *Transcript) fix(doc Doc, now time.Time) {
+	from, units := t.stale, 0
+	for from > 0 && units < batchRunes {
+		from--
+		units += t.sizes[from]
+	}
+	at, n := 0, 0
+	for i, size := range t.sizes[:t.stale] {
+		if i < from {
+			at += size
+		} else {
+			n += size
+		}
+	}
+	var paras []Para
+	for i := from; i < t.stale; i++ {
+		size := 0
+		for _, p := range t.paras(i, now) {
+			paras = append(paras, p)
+			size += p.units()
+		}
+		t.sizes[i] = size
+	}
+	wrote := doc.Replace(at, n, paras)
+	sum := 0
+	for _, size := range t.sizes[from:t.stale] {
+		sum += size
+	}
+	t.sizes[t.stale-1] += wrote - sum
+	t.total += wrote - n
+	t.stale = from
+	if from > 0 {
+		t.fixing = true
+		t.later(func() { t.fixing = false; t.changed() })
+	}
 }
 
 // more writes the next messages, and has the rest follow in another turn of the UI thread.

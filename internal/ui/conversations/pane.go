@@ -291,6 +291,15 @@ func (p *Pane) Link(at int) {
 	}
 }
 
+// IsLink reports whether a place in the text is on what looks like a link.
+func (p *Pane) IsLink(at int) bool { return p.text.link(at, p.now()) }
+
+// Recolour has the text written again, after the colours of a Doc's inks changed.
+func (p *Pane) Recolour() {
+	p.text.stale = len(p.text.shown)
+	p.text.changed()
+}
+
 // SyncText brings doc, which only the pane writes to, in line with the conversation.
 func (p *Pane) SyncText(doc Doc) {
 	d := p.model.View().Detail
