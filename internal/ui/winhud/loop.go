@@ -303,6 +303,7 @@ func (l *hudLoop) step() error {
 			return err
 		}
 	}
+	l.syncHints()
 	if l.dirty || l.placeDirty {
 		if err := l.syncCapsule(); err != nil {
 			return err
@@ -313,6 +314,13 @@ func (l *hudLoop) step() error {
 	}
 	l.syncPages()
 	l.syncAnswers()
+	if l.syncHints() { // a shortcut was refused: its button must not name it
+		if err := l.syncCapsule(); err != nil {
+			return err
+		}
+		l.syncPages()
+		l.syncAnswers()
+	}
 	if l.views != nil {
 		l.viewsNext = l.views.step(l.now())
 	}

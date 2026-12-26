@@ -203,7 +203,8 @@ type Composer struct {
 	bounds Bounds
 	frame  *Frame
 	pages  pager
-	stale  bool // the pager moved on from frame
+	hints  answerHints
+	stale  bool // the pager or the hints moved on from frame
 }
 
 // errNoMeasurer refuses a missing measurer: frames without one would silently hide the Yolo
@@ -218,6 +219,13 @@ func NewComposer(m Measurer) (*Composer, error) {
 	return &Composer{m: m}, nil
 }
 
+// hint sets the shortcuts the next frame names on its buttons.
+func (c *Composer) hint(h answerHints) {
+	if h != c.hints {
+		c.hints, c.stale = h, true
+	}
+}
+
 // Update returns the frame for v on a monitor of bounds b and whether it differs from the
 // previous one. An unchanged frame is the same pointer.
 func (c *Composer) Update(v hudmodel.View, b Bounds) (*Frame, bool) {
@@ -227,7 +235,7 @@ func (c *Composer) Update(v hudmodel.View, b Bounds) (*Frame, bool) {
 	}
 	s := layout.Present(v)
 	c.pages.bind(v, s.HasApproval)
-	f := composeScene(s, v.State, c.m, b, &c.pages)
+	f := composeScene(s, v.State, c.m, b, &c.pages, c.hints)
 	c.key, c.bounds, c.frame, c.stale = k, b, &f, false
 	return c.frame, true
 }
@@ -283,8 +291,8 @@ const (
 
 // composeScene lays a scene out. st is the state it was presented from: Scene carries the
 // glow accent, while the native capsule uses the readable dot and text roles. pg is the
-// reading state of s's decision, bound to it.
-func composeScene(s layout.Scene, st core.State, m Measurer, b Bounds, pg *pager) Frame {
+// reading state of s's decision, bound to it; hints are the shortcuts its buttons name.
+func composeScene(s layout.Scene, st core.State, m Measurer, b Bounds, pg *pager, hints answerHints) Frame {
 	f := Frame{Scene: s, Complete: true}
 	if s.Shape == layout.Hidden {
 		return f
@@ -301,7 +309,10 @@ func composeScene(s layout.Scene, st core.State, m Measurer, b Bounds, pg *pager
 	f.Plate, f.Hairline, f.DotColor = style.HUDPlate, style.HUDHairline, dotColor
 
 	h := newHeader(s, st, m)
-	acts := actionButtons(s, m)
+	if a := hints.buttons(s.Approval.ID, m); b.W > 0 && buttonsWidth(a[:])+2*padX > b.W {
+		hints = answerHints{} // the buttons themselves matter more
+	}
+	acts := actionButtons(s, m, hints)
 	w := max(layout.Width(s.Shape, b.W), h.width(true), buttonsWidth(acts)+2*padX)
 	if b.W > 0 {
 		w = min(w, b.W)
@@ -314,6 +325,6 @@ func composeScene(s layout.Scene, st core.State, m Measurer, b Bounds, pg *pager
 		f.H = layout.Height(s.Shape, 0, b.H)
 		return f
 	}
-	composePanel(&f, s, acts, layout.Border+hh, b.H, m, pg)
+	composePanel(&f, s, acts, layout.Border+hh, b.H, m, pg, hints)
 	return f
 }

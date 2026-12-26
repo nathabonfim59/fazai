@@ -281,7 +281,7 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 	ch, stop := ctl.Subscribe()
 	unsub = stop
 	st := ctl.Status()
-	l.answers.hand = h.hands(h.q.nudge)
+	l.answers.watch(shortcut.Mac, h.hands(h.q.nudge))
 	if err := l.start(st); err != nil {
 		return err
 	}

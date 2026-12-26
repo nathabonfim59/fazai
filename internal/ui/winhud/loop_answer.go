@@ -116,9 +116,20 @@ type answerInput struct {
 	q     shownText
 	press answerPress
 	stuck bool // a failed release was logged
+
+	names   [answerKeys]string // the shortcuts as the buttons spell them
+	refused [answerKeys]bool   // for this question
 }
 
-// startAnswers connects the shortcuts to the capsule's window. l.answers.hand is set before start.
+// watch has hand tell the user's presses of the shortcuts, which sys spells its own way.
+func (a *answerInput) watch(sys shortcut.System, hand handWatch) {
+	a.hand = hand
+	for k, b := range answerBindings {
+		a.names[k] = b.chord.Short(sys)
+	}
+}
+
+// startAnswers connects the shortcuts to the capsule's window. The hand is set before start.
 func (l *hudLoop) startAnswers() { l.answers.keys, _ = l.passive.ops.(answerKeyOps) }
 
 // answerButton is the button on screen that k presses.
@@ -204,7 +215,7 @@ func (l *hudLoop) syncAnswers() {
 		return
 	}
 	if q := textOf(l.frame); q != a.q {
-		a.q, a.press, a.tried = q, answerPress{}, [answerKeys]bool{}
+		a.q, a.press, a.tried, a.refused = q, answerPress{}, [answerKeys]bool{}, [answerKeys]bool{}
 		for k := range a.since {
 			a.since[k] = l.now()
 		}
@@ -219,12 +230,34 @@ func (l *hudLoop) syncAnswers() {
 			continue
 		}
 		a.tried[k] = true
+		a.refused[k] = false
 		if err := a.keys.registerAnswerKey(k); err != nil {
 			slog.Warn("winhud: shortcut unavailable, use the button", "keys", answerBindings[k].chord.String(), "err", err)
+			a.refused[k] = true
 			continue
 		}
 		a.held[k], a.since[k] = true, l.now()
 	}
+}
+
+// syncHints has the buttons name the shortcuts that work, and reports a change to draw. A guard takes
+// them away only for a moment, so the names stay.
+func (l *hudLoop) syncHints() bool {
+	a := &l.answers
+	if l.painter == nil {
+		return false
+	}
+	h := answerHints{names: a.names, off: a.refused}
+	if a.keys == nil || a.hand == nil {
+		h = answerHints{}
+	} else if a.hand.Ready() != nil {
+		h.off = [answerKeys]bool{true, true}
+	}
+	if h == l.painter.hints {
+		return false
+	}
+	l.painter.hints, l.dirty = h, true
+	return true
 }
 
 // releaseAnswerKey gives a shortcut back. One the system would not release stays recorded, so the

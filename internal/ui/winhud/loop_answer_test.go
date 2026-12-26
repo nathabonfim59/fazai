@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 )
 
 func (s *loopSurface) registerAnswerKey(k answerKey) error {
@@ -43,7 +44,7 @@ func newAnswerRig(t *testing.T, st core.Status) (*loopRig, *fakeHands) {
 	t.Helper()
 	r := newLoopRig(t, st)
 	h := &fakeHands{}
-	r.l.answers.hand = h
+	r.l.answers.watch(shortcut.Windows, h)
 	r.l.settle()
 	return r, h
 }
@@ -239,4 +240,51 @@ func TestAnswerKeysComeAndGo(t *testing.T) {
 	if err := r.l.close(); err != nil || !h.stopped {
 		t.Errorf("close: %v, watcher stopped %v", err, h.stopped)
 	}
+}
+
+// The buttons name the shortcuts that work. One that doesn't goes without anything moving: a long
+// question isn't read again for it.
+func TestAnswerButtonsNameTheirShortcuts(t *testing.T) {
+	label := func(r *loopRig, a Action) Button {
+		for _, b := range r.l.frame.Buttons {
+			if b.Target.Action == a {
+				return b
+			}
+		}
+		return Button{}
+	}
+	r, h := newAnswerRig(t, loopWaiting("q1", loopExpiry))
+	allow, deny := label(r, ActionAllow), label(r, ActionDeny)
+	if allow.Label.S != "Allow  Ctrl+Alt+Enter" || deny.Label.S != "Deny  Ctrl+Alt+Backspace" {
+		t.Errorf("labels %q and %q", allow.Label.S, deny.Label.S)
+	}
+	frame := r.l.frame
+	if err := r.ov.release(); err != nil {
+		t.Fatal(err)
+	}
+	r.l.settle()
+	if r.l.frame != frame {
+		t.Error("drawn again for a guard")
+	}
+	h.err = errors.New("gone")
+	r.l.settle()
+	if got := label(r, ActionAllow); got.Label.S != "Allow" || got.Box != allow.Box {
+		t.Errorf("with no watcher: %+v, was %+v", got, allow)
+	}
+
+	r, _ = newAnswerRig(t, pagedWaiting("q1"))
+	r.passive().answerErr[answerAllow] = errors.New("taken")
+	for r.offers(ActionNext) {
+		r.confirm(nil)
+		r.key(pageKeyNext)
+	}
+	page := r.l.frame.Page
+	r.confirm(nil)
+	if got := label(r, ActionAllow); got.Label.S != "Allow" || r.l.frame.Page != page {
+		t.Errorf("refused on the last page: label %q on page %d of %d", got.Label.S, r.l.frame.Page, page)
+	}
+	if got := label(r, ActionDeny); got.Label.S == "Deny" {
+		t.Error("Deny lost its shortcut with Allow's")
+	}
+	r.noFailures(t)
 }
