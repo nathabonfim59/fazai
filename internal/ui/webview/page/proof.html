@@ -1,0 +1,48 @@
+<!doctype html><meta charset="utf-8"><title>Check</title><body><script>
+// Looks for ways out of the page. Every address ends in .invalid, which exists nowhere.
+(async () => {
+  const open = [];
+  const seen = new Set();
+  document.addEventListener("securitypolicyviolation", (e) => seen.add(e.effectiveDirective));
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = "https://door.invalid/";
+
+  // The policy has to be in force: each of these must be reported as blocked by it.
+  fetch(out).catch(() => {});
+  new Image().src = out;
+  const frame = document.createElement("iframe");
+  frame.src = out;
+  document.body.append(frame);
+  const s = document.createElement("script");
+  s.src = out;
+  document.body.append(s);
+  const l = document.createElement("link");
+  l.rel = "stylesheet";
+  l.href = out;
+  document.head.append(l);
+  try { new WebSocket("wss://door.invalid/"); } catch (e) {}
+  for (let i = 0; i < 60 && seen.size < 5; i++) await wait(50);
+  for (const [want, name] of [["connect-src", "connections"], ["img-src", "pictures"], ["frame-src", "frames"],
+    ["script-src", "scripts"], ["style-src", "styles"]]) {
+    if (![...seen].some((d) => d.startsWith(want))) open.push(name);
+  }
+
+  // The policy knows nothing of these. A frame has a window of its own, which must lack them too.
+  const inner = document.createElement("iframe");
+  document.body.append(inner);
+  const windows = [["", window]];
+  try { if (inner.contentWindow) windows.push([" in a frame", inner.contentWindow]); } catch (e) {}
+  for (const [where, w] of windows) {
+    for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "WebTransport"]) {
+      try { if (w[name]) open.push(name + where); } catch (e) {}
+    }
+  }
+
+  // No other window, and no other address.
+  try { if (window.open("about:blank")) open.push("windows"); } catch (e) {}
+  try { location.href = out; } catch (e) {}
+  await wait(150);
+  if (location.href !== "fazai-view://page/") open.push("addresses");
+  fazai.send({ open, done: true });
+})();
+</script>

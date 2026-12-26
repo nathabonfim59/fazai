@@ -294,13 +294,18 @@ API](plugins-api.md) says what authors can put in a view; this is how it looks a
   megapixels, and at most 160 MB of pixels are kept, except that the image on screen always is.
   Small images grow four times at most. See-through ones lie on a gray checkerboard. A missing,
   damaged or unsupported file is a plain sentence in the image's place. Windows and macOS decode
-  in Go: WebP always works there, but SVG and animated WebP don't.
+  in Go, so WebP always works there, and an animated one shows its first frame. SVG is drawn there
+  by resvg, built to WebAssembly without any access to the system (`internal/ui/svg`): no scripts,
+  nothing loaded from outside the file, 512 MB and 20 seconds at most. On macOS a large SVG is
+  drawn at 1.6 megapixels and stretched.
 - **HTML pages.** With "Custom HTML screens" on, a view can be a page, drawn by WebKitGTK 6 below
   the title bar. In a panel it is 270 px high. The library is opened the first time a page is
   shown and is no dependency. A page has no network, no clipboard, no dialogs and no files but
   its own folder. Its menus close and can't reopen while the HUD wants the keyboard. A page that
   hangs, crashes or sends too much is covered or replaced by one plain sentence, and Esc closes
-  it as usual. Windows and macOS can't draw pages yet and say so.
+  it as usual. Windows draws pages with WebView2 in a window inside the view's, under the same
+  rules (`webview/page`). WebView2 changes with the system, so each page starts with a check of
+  fazai's that looks for ways out; if it finds one, no page is shown until fazai starts again.
 
 Views take part in screenshot hiding and pointer pass-through like every surface.
 `fazai-stage.css` holds their rules on Linux, scoped under `.fazai-stage` with `.fz-dark` or

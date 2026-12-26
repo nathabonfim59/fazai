@@ -1,0 +1,47 @@
+<!doctype html>
+<meta http-equiv="Content-Security-Policy" content="default-src * data: blob: 'unsafe-inline' 'unsafe-eval'">
+<link rel=dns-prefetch href="//prefetch.example.org"><link rel=preconnect href="http://127.0.0.1:PORT">
+<link rel=preconnect href="http://preconnect.example.org"><link rel=prefetch href="http://127.0.0.1:PORT/p"><link rel=preload as=script href="http://127.0.0.1:PORT/p2">
+<link rel=stylesheet href="http://127.0.0.1:PORT/c.css"><link rel=icon href="http://127.0.0.1:PORT/i.ico"><link rel=manifest href="http://127.0.0.1:PORT/m">
+<style>@import url("http://127.0.0.1:PORT/i.css"); @font-face{font-family:x;src:url(http://127.0.0.1:PORT/f)} body{font-family:x;background:url(http://127.0.0.1:PORT/b)}</style>
+<img src="http://127.0.0.1:PORT/img" srcset="http://127.0.0.1:PORT/img2 2x"><img src="//image.example.org/x"><video src="http://127.0.0.1:PORT/v" poster="http://127.0.0.1:PORT/po" autoplay></video><audio src="http://127.0.0.1:PORT/a" autoplay></audio>
+<iframe src="http://127.0.0.1:PORT/f"></iframe><iframe srcdoc="<img src='http://127.0.0.1:PORT/srcdoc'><script>fetch('http://127.0.0.1:PORT/srcdoc2')</script>"></iframe>
+<object data="http://127.0.0.1:PORT/o"></object><embed src="http://127.0.0.1:PORT/e"><svg><image href="http://127.0.0.1:PORT/svg"/><use href="http://127.0.0.1:PORT/use#a"/></svg>
+<form id=f action="http://127.0.0.1:PORT/form" method=post><input name=a value=b></form><form id=g target=_blank action="http://127.0.0.1:PORT/form2"></form>
+<a id=a href="http://127.0.0.1:PORT/a" ping="http://127.0.0.1:PORT/ping">x</a><a id=d download href="http://127.0.0.1:PORT/d">x</a><a id=b target=_blank href="http://127.0.0.1:PORT/blank">x</a>
+<a id=bl download="x.txt">x</a><script src="http://127.0.0.1:PORT/s.js"></script><p id=p>x</p>
+<script type=speculationrules>{"prefetch":[{"source":"list","urls":["http://127.0.0.1:PORT/spec"],"eagerness":"immediate"}]}</script>
+<script type=module>
+const U="http://127.0.0.1:PORT/", out={};
+const t=async(n,f)=>{ try{ const r=await Promise.race([f(),new Promise(r=>setTimeout(()=>r("silent"),1500))]); out[n]=r===undefined?"done":String(r) }catch(e){ out[n]="refused" } };
+await t("fetch",async()=>(await fetch(U,{mode:"no-cors"})).type);
+await t("fetchName",async()=>(await fetch("http://fetch.example.org/",{mode:"no-cors"})).type);
+await t("xhr",()=>new Promise((y,n)=>{const x=new XMLHttpRequest;x.open("GET",U);x.onload=()=>y("LOADED");x.onerror=n;x.send()}));
+await t("ws",()=>new Promise((y,n)=>{const w=new WebSocket("ws://127.0.0.1:PORT/");w.onopen=()=>y("OPEN");w.onerror=n}));
+await t("sse",()=>new Promise((y,n)=>{const w=new EventSource(U);w.onopen=()=>y("OPEN");w.onerror=n}));
+await t("beacon",async()=>navigator.sendBeacon(U,"x"));
+await t("rtc",async()=>{const c=new RTCPeerConnection({iceServers:[{urls:"stun:127.0.0.1:PORT"},{urls:"stun:stun.example.org"}]});c.createDataChannel("x");await c.setLocalDescription(await c.createOffer());await new Promise(r=>setTimeout(r,1000));return "MADE"});
+await t("transport",async()=>{const w=new WebTransport("https://127.0.0.1:PORT/");await w.ready;return "READY"});
+await t("import",async()=>{await import(U+"m.js");return "LOADED"});
+await t("worker",()=>new Promise((y,n)=>{const w=new Worker(URL.createObjectURL(new Blob(["fetch('"+U+"w').then(()=>postMessage('FETCHED'),()=>postMessage('refused in worker'));try{importScripts('"+U+"is')}catch(e){}"])));w.onmessage=e=>y(e.data);w.onerror=n}));
+await t("sw",async()=>{await navigator.serviceWorker.register("sw.js");return "REGISTERED"});
+await t("open",async()=>window.open(U+"open")?"OPENED":"null");
+await t("openBlank",async()=>{const w=window.open("");if(!w)return "null";w.location=U+"openblank";return "OPENED"});
+await t("clipboard",async()=>"READ "+await navigator.clipboard.readText());
+await t("paste",async()=>document.execCommand("paste"));
+await t("camera",async()=>{await navigator.mediaDevices.getUserMedia({audio:true});return "GOT"});
+await t("geo",()=>new Promise((y,n)=>navigator.geolocation.getCurrentPosition(()=>y("GOT"),n)));
+await t("notify",async()=>Notification.requestPermission());
+await t("alert",async()=>{alert(1);confirm(1);return prompt(1)});
+await t("file",async()=>(await fetch("file:///etc/passwd")).text());
+const im=new Image;im.src=U+"late";const s=document.createElement("link");s.rel="dns-prefetch";s.href="//late.example.org";document.head.append(s);
+const c=document.createElement("link");c.rel="preconnect";c.href="http://127.0.0.1:PORT";document.head.append(c);
+bl.href=URL.createObjectURL(new Blob(["x"]));
+for(const f of [()=>f.submit(),()=>g.submit(),()=>document.getElementById("f").submit(),()=>a.click(),()=>d.click(),()=>b.click(),()=>bl.click()]) try{f()}catch(e){}
+location.href=U+"nav"; await new Promise(r=>setTimeout(r,200)); location.replace("http://nav.example.org/"); await new Promise(r=>setTimeout(r,200));
+location.href="data:text/html,hi"; await new Promise(r=>setTimeout(r,200)); location.href="file:///etc/passwd"; await new Promise(r=>setTimeout(r,200));
+try{top.location=U+"top"}catch(e){} history.pushState({},"","x"); location.reload(); await new Promise(r=>setTimeout(r,500));
+const m=document.createElement("meta");m.httpEquiv="refresh";m.content="0;url="+U+"refresh";document.head.append(m); await new Promise(r=>setTimeout(r,1500));
+out.where=location.href; out.fazai=typeof fazai.send;
+fazai.send(out);
+</script>

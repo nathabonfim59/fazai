@@ -20,7 +20,7 @@ Change settings on the Settings page of the fazai window (`fazai ctl show window
 | **Show markers and annotations** | on | The ring before each click, and the circles, arrows and labels the agent draws to point things out. |
 | **HUD position** | Top | The edge of the screen the capsule appears on. |
 | **Theme** | System | How the fazai window looks: like your desktop, always light or always dark. The capsule is always dark. On Linux only. |
-| **Custom HTML screens** | off | Lets plugins and the agent show pages they wrote themselves. Needs WebKitGTK 6, and works on Linux only. See [Plugins](./plugins.md). |
+| **Custom HTML screens** | off | Lets plugins and the agent show pages they wrote themselves. Needs WebKitGTK 6 on Linux and the WebView2 Runtime on Windows. See [Plugins](./plugins.md#html-screens). |
 | **Say what fazai is doing** | off | Reads the capsule's steps aloud, in English. See [Speaking aloud](#speaking-aloud). |
 | **Read the start of the answer** | off | Reads the first sentence of each answer aloud, in English or Portuguese. |
 | **Voice engine** | Not chosen | What speaks: the local model or the voices of your system. |

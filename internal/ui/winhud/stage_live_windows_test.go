@@ -142,7 +142,12 @@ func (l *liveStage) press(key string) {
 func (l *liveStage) clickMiddle(w *winView) {
 	l.t.Helper()
 	r := windowRect(w.hwnd)
-	at := desktop.Point{X: float64(r.left+r.right) / 2, Y: float64(r.top+r.bottom) / 2}
+	l.click(float64(r.left+r.right)/2, float64(r.top+r.bottom)/2)
+}
+
+func (l *liveStage) click(x, y float64) {
+	l.t.Helper()
+	at := desktop.Point{X: x, Y: y}
 	if err := l.in.Move(context.Background(), at); err != nil {
 		l.t.Fatal(err)
 	}
@@ -207,7 +212,13 @@ func TestLiveStage(t *testing.T) {
 	if e := l.wait(core.ViewKey); e.Key != "n" {
 		t.Errorf("n sent %+v", e)
 	}
-	l.clickMiddle(w)
+	var x, y int
+	l.ui(func() {
+		n := l.h.views.views.open[0]
+		x, y = middle(n, n.body.hits[0].box)
+		x, y = x+n.x, y+n.y
+	})
+	l.click(float64(x), float64(y))
 	l.wait(core.ViewSelect)
 
 	l.ctl.Submit("delete the old invoices")

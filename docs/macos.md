@@ -115,7 +115,7 @@ To reach the buttons with Tab, turn on **Keyboard navigation** in System Setting
 
 A full screen takes the keyboard without making fazai the active app, and gives it back while fazai works, asks you something, or has its text field open. fazai hides plugin screens before each screenshot.
 
-Plugin screens can't draw SVG pictures, animated WebP or [HTML screens](./plugins.md#html-screens) yet.
+An animated WebP shows its first frame. Plugin screens can't draw [HTML screens](./plugins.md#html-screens) yet.
 
 ## Agents
 

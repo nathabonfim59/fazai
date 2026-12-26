@@ -352,7 +352,7 @@ end)
 - Changing the title or `hint` with the same `html` keeps the page as it is; other `html` loads it anew. Until the page sets `fazai.onmessage`, up to 100 messages wait for it. The simplest order is that the page asks for its data when it is ready.
 - Pages are off until the user turns on *Custom HTML screens* in fazai's settings window. `fazai.html()` returns true when they can be shown now, or false and the reason. Offer a view made of blocks when it is false.
 - When the user turns the setting off, the page closes and the plugin gets `closed` and then `html_changed`.
-- It needs Linux and WebKitGTK 6 (`webkitgtk-6.0`). On Windows and macOS `fazai.html()` returns false and says that pages can't be drawn there yet.
+- On Linux it needs WebKitGTK 6 (`webkitgtk-6.0`), and on Windows the WebView2 Runtime, which most computers have. On macOS `fazai.html()` returns false and says that pages can't be drawn there yet.
 
 ## Views
 
@@ -398,7 +398,7 @@ To build your own screen, put items inside `row`, `column` and `card`, at most 6
 - A picture that is missing or can't be read becomes a line of text that says so; the rest is shown. `fazai.show` returns a list of these problems, empty when there are none.
 - `preload = { "b.png" }` names up to 4 pictures likely to come next, so they appear at once.
 - `key`, `select` and `press` events have `columns`, how many columns a grid has now, to move up and down in it.
-- At most 500 items, counting nested ones, and 256 KB of text. Images are PNG, JPEG, WebP, GIF or SVG from a folder the plugin may read. A GIF shows its first frame. On Windows and macOS an SVG or an animated WebP can't be drawn.
+- At most 500 items, counting nested ones, and 256 KB of text. Images are PNG, JPEG, WebP, GIF or SVG from a folder the plugin may read. A GIF shows its first frame, and on Windows and macOS so does an animated WebP. An SVG runs no scripts and loads nothing from outside its file.
 - `key` events: `key` is `left`, `right`, `up`, `down`, `space`, `enter`, or one printable character as typed, such as `k`, `K` or `7`. Nothing else arrives: not Tab, Home, Page Up or function keys, and nothing with Ctrl, Alt or Super. Holding a key repeats only the arrows. Space and enter press a button that has the focus instead. A `stack` or `grid` without an `index` also scrolls with up and down.
 - A `panel` never gets keys. In an HTML page they go to the page.
 - Esc always closes a view.
