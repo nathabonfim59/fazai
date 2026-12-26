@@ -5,7 +5,6 @@
 #include "form.h"
 #include "story.h"
 
-enum { fz_ui_form_resized, fz_ui_form_closed, fz_ui_form_keyed, fz_ui_form_resigned };
 
 static const CGFloat fz_ui_form_row = 22;
 
@@ -532,10 +531,14 @@ char *fz_ui_form_slide(void *form, int ctl, int max, int pos, const char *spoken
 char *fz_ui_form_describe(void *form, int ctl, const char *name, const char *hint) {
 	FZ_UI_TRY
 		FZ_UI_MAIN
-		NSView *in = fz_ui_inner(((__bridge FZUIForm *)form).views[@(ctl)]);
+		FZUIForm *f = (__bridge FZUIForm *)form;
+		NSView *in = fz_ui_inner(f.views[@(ctl)]);
 		if (!in) return fz_ui_error(@"no such control");
 		NSString *n = fz_ui_string(name), *h = fz_ui_string(hint);
+		BOOL renamed = n.length && in.accessibilityLabel.length && ![n isEqualToString:in.accessibilityLabel];
 		if (n.length) in.accessibilityLabel = n;
+		// One that changes under the keyboard, such as "Show more" once pressed, is read again.
+		if (renamed && f.firstResponder == in) NSAccessibilityPostNotification(in, NSAccessibilityTitleChangedNotification);
 		if (h.length || in.accessibilityHelp.length) in.accessibilityHelp = h;
 	FZ_UI_CATCH
 }

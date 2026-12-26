@@ -169,7 +169,7 @@ Reading an old conversation doesn't continue it. Your next request always goes t
 
 A step with a long command or text shows its start. Click **Show more** to open it, or turn on **Show every step in full**. You can select and copy text. New messages come in while you read, without moving the text or your selection.
 
-Tab moves between the parts, and the arrow keys through the list. In the text, Enter on a step opens or closes it, and screen readers say so.
+Tab moves between the parts, and the arrow keys through the list. In the text, Enter on a step opens or closes it. While the caret is in a step with more to show, Tab goes on to a **Show more** button for that step, at the right above the text.
 
 The agent can't use this window, for the same reasons as the settings window.
 

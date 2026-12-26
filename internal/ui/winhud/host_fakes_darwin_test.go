@@ -407,6 +407,7 @@ type fakeForm struct {
 	voices               map[ctlID]modelList
 	focus                int
 	story                []uint16
+	caret                int
 	runs                 []cocoa.StoryRun // of the last text written
 	order                []int
 	scrolled, content    float64
@@ -513,6 +514,7 @@ func (f *fakeForm) WriteStory(_, at, n int, text string, runs []cocoa.StoryRun) 
 	f.story, f.runs = slices.Concat(f.story[:at], in, f.story[at+n:]), runs
 	return nil
 }
+func (f *fakeForm) StoryCaret(int) int    { return f.caret }
 func (f *fakeForm) StoryAtEnd(int) bool   { return false }
 func (f *fakeForm) ScrollStory(int, bool) {}
 

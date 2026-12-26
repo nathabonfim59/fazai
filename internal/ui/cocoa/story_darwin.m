@@ -39,7 +39,34 @@ static void fz_ui_story_go(NSTextView *t, CGFloat y) {
 	[t.enclosingScrollView reflectScrolledClipView:clip];
 }
 
+// The next link after a place, or the last one before it.
+static NSRange fz_ui_story_link(NSAttributedString *text, NSUInteger from, BOOL back) {
+	NSRange found = NSMakeRange(NSNotFound, 0);
+	for (NSUInteger at = 0; at < text.length;) {
+		NSRange r;
+		id link = [text attribute:NSLinkAttributeName atIndex:at longestEffectiveRange:&r inRange:NSMakeRange(0, text.length)];
+		if (link && back && NSMaxRange(r) <= from) found = r;
+		if (link && !back && r.location >= from) return r;
+		at = NSMaxRange(r);
+	}
+	return found;
+}
+
 @implementation FZUIStory
+// Every other way to select comes through here.
+- (void)setSelectedRanges:(NSArray<NSValue *> *)ranges affinity:(NSSelectionAffinity)affinity stillSelecting:(BOOL)still {
+	[super setSelectedRanges:ranges affinity:affinity stillSelecting:still];
+	uint64_t form = still ? 0 : fz_ui_form_id(self.window);
+	if (form) fz_ui_go_form_tell(form, fz_ui_form_moved);
+}
+- (void)toLink:(BOOL)back {
+	NSRange sel = self.selectedRange;
+	NSUInteger from = !sel.length ? fz_ui_story_top(self) : back ? sel.location : NSMaxRange(sel);
+	NSRange to = fz_ui_story_link(self.textStorage, from, back);
+	if (to.location == NSNotFound) return;
+	self.selectedRange = to;
+	[self scrollRangeToVisible:to];
+}
 - (void)clickedOnLink:(id)link atIndex:(NSUInteger)at { [self pressedAt:at]; }
 - (void)pressedAt:(NSUInteger)at {
 	fz_ui_go_form_pick(fz_ui_form_id(self.window), self.ctl, (int)at, fz_ui_form_cause(self.window));
@@ -65,6 +92,10 @@ static void fz_ui_story_go(NSTextView *t, CGFloat y) {
 		return;
 	case 0x1B:
 		[self.window cancelOperation:self];
+		return;
+	case NSLeftArrowFunctionKey:
+	case NSRightArrowFunctionKey:
+		[self toLink:key == NSLeftArrowFunctionKey];
 		return;
 	case NSUpArrowFunctionKey:
 		y -= line;
@@ -203,21 +234,34 @@ char *fz_ui_story_write(void *form, int ctl, int at, int n, const char *text, co
 
 		NSUInteger from = (NSUInteger)at, old = (NSUInteger)n, top = fz_ui_story_top(t);
 		CGFloat off = t.enclosingScrollView.contentView.bounds.origin.y - fz_ui_story_y(t, top);
-		NSRange sel = t.selectedRange;
+		NSRange sel = t.selectedRange, on = NSMakeRange(0, 0);
+		// "Show more" selected, and about to be "Show less".
+		BOOL link = sel.length && sel.location >= from && NSMaxRange(sel) <= from + old &&
+			    [store attribute:NSLinkAttributeName atIndex:sel.location longestEffectiveRange:&on inRange:NSMakeRange(0, store.length)] &&
+			    NSEqualRanges(on, sel);
 		[store beginEditing];
 		[store replaceCharactersInRange:NSMakeRange(from, old) withAttributedString:put];
 		[store endEditing];
 		// A place after what was replaced moves with its text, one inside stays inside.
 		NSUInteger (^moved)(NSUInteger) = ^NSUInteger(NSUInteger c) {
 			if (c <= from) return c;
-			return c >= from + old ? c - old + s.length : MIN(c, from + s.length);
+			return c >= from + old ? c - old + s.length : MIN(c, from + (s.length ? s.length - 1 : 0));
 		};
 		NSUInteger a = moved(sel.location), b = moved(NSMaxRange(sel));
-		t.selectedRange = NSMakeRange(a, b - a);
+		NSRange again = link ? fz_ui_story_link(put, 0, NO) : NSMakeRange(NSNotFound, 0);
+		t.selectedRange = again.location == NSNotFound ? NSMakeRange(a, b - a) : NSMakeRange(from + again.location, again.length);
 		[t.layoutManager ensureLayoutForTextContainer:t.textContainer];
 		[t sizeToFit];
 		if (store.length) fz_ui_story_go(t, fz_ui_story_y(t, MIN(moved(top), store.length - 1)) + off);
 	FZ_UI_CATCH
+}
+
+int fz_ui_story_caret(void *form, int ctl) {
+	int at = 0;
+	@autoreleasepool { @try {
+		at = (int)fz_ui_story(form, ctl).selectedRange.location;
+	FZ_UI_QUIET
+	return at;
 }
 
 int fz_ui_story_at_end(void *form, int ctl) {

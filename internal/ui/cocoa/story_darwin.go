@@ -29,6 +29,14 @@ func (f *Form) WriteStory(id, at, n int, text string, runs []StoryRun) error {
 	return failure("write a text", C.fz_ui_story_write(f.ref, C.int(id), C.int(at), C.int(n), s, &c[0], C.int(len(runs))))
 }
 
+// StoryCaret is where a story's selection starts, in UTF-16 units.
+func (f *Form) StoryCaret(id int) int {
+	if f.ref == nil {
+		return 0
+	}
+	return int(C.fz_ui_story_caret(f.ref, C.int(id)))
+}
+
 // StoryAtEnd reports whether a story's end is in view.
 func (f *Form) StoryAtEnd(id int) bool {
 	return f.ref != nil && C.fz_ui_story_at_end(f.ref, C.int(id)) != 0

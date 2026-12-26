@@ -54,6 +54,7 @@ extern void fz_ui_go_form_key(uint64_t form, int ctl, int escape, fz_ui_cause fr
 extern void fz_ui_go_form_left(uint64_t form, int ctl, fz_ui_cause from);
 // A key pressed while the form records one: nonzero when nothing else may see it.
 extern int fz_ui_go_form_press(uint64_t form, int code, uint64_t mods, fz_ui_cause from);
+enum { fz_ui_form_resized, fz_ui_form_closed, fz_ui_form_keyed, fz_ui_form_resigned, fz_ui_form_moved };
 extern void fz_ui_go_form_tell(uint64_t form, int what);
 
 // For a window that takes the keyboard: whether to drop an event before AppKit sees it, and

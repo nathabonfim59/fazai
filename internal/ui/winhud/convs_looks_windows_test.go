@@ -206,3 +206,76 @@ func TestConvsLinksArePressed(t *testing.T) {
 		}
 	}
 }
+
+// The step at the caret has a real button, for the keyboard and assistive technology.
+func TestConvsStepButton(t *testing.T) {
+	pretend(t, systemLook{})
+	g := newConvsRig(t)
+	g.past.mu.Lock()
+	for _, title := range []string{"Ran a command", "Ran another"} {
+		g.past.list[0].Messages = append(g.past.list[0].Messages, core.Message{Role: core.RoleStep, At: convNow, Step: &core.Step{
+			ID: title, Tool: "run_command", Title: title, Detail: strings.Repeat("a line\n", 40) + "the last", Status: core.StepOK,
+		}})
+	}
+	g.past.mu.Unlock()
+	g.w.event(g.past.say(core.RoleAssistant, "before"))
+	g.eventually(t, "the steps", func() bool { return strings.Contains(g.said(), "before") })
+	s, button := g.c.winStory, g.c.ctls[conversations.PartStep]
+	var story rect
+	g.on(t, func() {
+		if shown(button) {
+			t.Error("there is a button with the caret on no step")
+		}
+		story = windowRect(s.hwnd)
+		s.choose(g.place("Ran a command")+2, g.place("Ran a command")+5) // as a screen reader does it
+	})
+	g.eventually(t, "the button", func() bool { return shown(button) })
+	var top, y int
+	var sel charRange
+	g.on(t, func() {
+		if windowRect(s.hwnd) != story {
+			t.Error("the transcript moved for the button")
+		}
+		if next, _ := call(procGetNextDlgTabItem, g.c.hwnd, s.hwnd, 0); next != button || windowTextOf(button) != "Show more" {
+			t.Errorf("Tab from the text goes to %d, the button reads %q", g.c.ids[next], windowTextOf(button))
+		}
+		if n := g.c.names; n.o != 0 && n.given[accKey{button, accName}] != "Show more: Ran a command" {
+			t.Errorf("the button is named %q", n.given[accKey{button, accName}])
+		}
+		top, sel = s.top(), s.selection()
+		y = s.spot(top)
+	})
+	for _, want := range []struct {
+		text  string
+		lasts int
+	}{{"Show less", 1}, {"Show more", 0}} {
+		g.press(t, conversations.PartStep)
+		g.on(t, func() {
+			if got := windowTextOf(button); got != want.text || !shown(button) || strings.Count(g.said(), "the last") != want.lasts {
+				t.Errorf("after a press the button reads %q, shown %t, want %q", got, shown(button), want.text)
+			}
+			if got := s.selection(); got != sel || s.spot(top) != y {
+				t.Errorf("%s: the selection went from %v to %v, the view from %d to %d", want.text, sel, got, y, s.spot(top))
+			}
+		})
+	}
+	// At the end of an open step, closing it leaves the caret in the step.
+	g.press(t, conversations.PartStep)
+	g.on(t, func() { s.choose(g.place("the last"), g.place("the last")) })
+	g.press(t, conversations.PartStep)
+	g.on(t, func() {
+		if c := s.Caret(); c < g.place("Ran a command") || c >= g.place("Ran another") || !shown(button) {
+			t.Errorf("closing the step left the caret at %d, the button shown %t", c, shown(button))
+		}
+	})
+	g.guarded.Store(true)
+	g.press(t, conversations.PartStep)
+	g.guarded.Store(false)
+	g.on(t, func() {
+		if strings.Contains(g.said(), "the last") {
+			t.Error("a press under a guard opened the step")
+		}
+	})
+	g.on(t, func() { s.choose(0, 0) })
+	g.eventually(t, "the button gone", func() bool { return !shown(button) })
+}

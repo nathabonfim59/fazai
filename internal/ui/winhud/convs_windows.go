@@ -74,6 +74,7 @@ type convsWindow struct {
 		at     int
 		writes uint64
 	}
+	moved   bool // the caret did, and a turn of the thread for it is asked for
 	syncing bool // controls are being set from the page: not the user
 }
 
@@ -329,7 +330,7 @@ func (w *convsWindow) enter(c convPart) {
 	case convList:
 		w.form.open(true)
 	case convStory:
-		w.form.link(w.caret(), true)
+		w.form.link(w.Caret(), true)
 	}
 }
 
@@ -386,6 +387,18 @@ func (w *convsWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, 
 	case wmCommand:
 		if lp != 0 {
 			w.command(uint32(uint16(wp>>16)), lp)
+		}
+		return 0, true
+	case wmNotify:
+		if n := (*notice)(pointerOf(lp)); n.from == w.winStory.hwnd && n.code == enSelChange && !w.busy && !w.moved {
+			// Later: the control is still inside its own message.
+			w.moved = true
+			w.on.post("follow the caret", func() {
+				w.moved = false
+				if w.form != nil {
+					w.pane.CaretMoved(w.Caret())
+				}
+			})
 		}
 		return 0, true
 	case wmDrawItem:
@@ -530,6 +543,9 @@ func (w *convsWindow) set(c convPart, s conversations.PartState) {
 			text = ""
 		case convButton, convCheck:
 			text = caption(text)
+			if s.Name != "" {
+				w.names.set(h, accName, s.Name) // before the text, whose change is what gets announced
+			}
 		default:
 			text = strings.ReplaceAll(text, "\n", "\r\n")
 		}
