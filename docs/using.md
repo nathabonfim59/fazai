@@ -41,7 +41,7 @@ A moment before every click, a ring grows on screen where the click will land, s
 
 ## Approvals
 
-Some steps wait for you. The capsule shows an amber hand, takes keyboard focus and shows exactly what will happen: the message to send, the file to delete, the command to run with its folder and time limit. Press Enter or **Allow** to let it happen, Esc or **Deny** to refuse. A text too long for the capsule can only be allowed after you have seen all of it: until then the button says **Scroll to the end**. Scroll with the mouse, the arrow keys or Page Down. On Windows and macOS it comes in pages. From a terminal: `fazai ctl approve` or `fazai ctl deny`.
+Some steps wait for you. The capsule shows an amber hand, takes keyboard focus and shows exactly what will happen: the message to send, the file to delete, the command to run with its folder and time limit. Press Enter or **Allow** to let it happen, Esc or **Deny** to refuse. What runs or is sent stands in a box of its own. What fazai says about it, such as the shell and the folder, and what the agent says, marked “The agent says”, stand outside the box: anything inside it is part of the command. A text too long for the capsule can only be allowed after you have seen all of it: until then the button says **Scroll to the end**. Scroll with the mouse, the arrow keys or Page Down. On Windows and macOS it comes in pages. From a terminal: `fazai ctl approve` or `fazai ctl deny`.
 
 ![An approval: Star this repository, the exact step, and the buttons Deny and Allow](./images/approval.webp "An approval in the demo, which runs with takeover detection off.")
 

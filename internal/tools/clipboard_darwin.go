@@ -80,7 +80,7 @@ func clipboardSetDef() *toolDef {
 				}
 			}
 			gen := r.generation()
-			step := core.Step{Tool: "clipboard_set", Title: "Copying to the clipboard", Detail: stepDetail(clipboardSetDetail(text), args)}
+			step := core.Step{Tool: "clipboard_set", Title: "Copying to the clipboard", Detail: clipboardSetDetail(text), Note: agentNote(args)}
 			return Prepared{Step: step, Run: func(ctx context.Context) (mcp.CallResult, error) {
 				if err := ctx.Err(); err != nil {
 					return mcp.CallResult{}, err

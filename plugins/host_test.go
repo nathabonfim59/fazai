@@ -651,6 +651,24 @@ func TestAutomations(t *testing.T) {
 	})
 }
 
+// A saved command keeps its shell: the same text means something else in the other one.
+func TestAutomationsKeepTheShell(t *testing.T) {
+	both(t, "automations", func(h *host) {
+		h.answer = func(string, map[string]any) (string, error) { return "Exit code 0.", nil }
+		save := `{"name":"Tidy up","phrases":["tidy up"],"steps":{"steps":[
+			{"kind":"tool","tool":"run_command","args":{"command":"Get-Date","shell":"%s"}}]}}`
+		if _, _, err := h.m.Tools().Prepare(h.ctx, strings.ReplaceAll(h.id, "-", "_")+"_save", json.RawMessage(fmt.Sprintf(save, "bash"))); err == nil {
+			h.Error("another shell can be saved")
+		}
+		save = fmt.Sprintf(save, "powershell")
+		h.has(h.prepare("save", save).Step.Detail, "1. Run the command in PowerShell: Get-Date")
+		text, _ := h.use("save", save)
+		h.has(text, "Saved")
+		h.say("tidy up")
+		h.has(h.last(&h.called), `"shell":"powershell"`)
+	})
+}
+
 const ttbStub = `#!/bin/sh
 printf '%s\n' "$*" >> "$HOME/argv"
 case "$*" in

@@ -113,7 +113,7 @@ func stepLabels(s *core.Step) stepText {
 	if s == nil {
 		return stepText{title: copybook.Text(copybook.ConversationsStepUnfinished)}
 	}
-	t := stepText{title: s.Title, note: s.Detail}
+	t := stepText{title: s.Title, note: s.Text()}
 	if t.title == "" {
 		t.title = s.Tool
 	}
@@ -220,7 +220,7 @@ func sameMessage(a, b core.Message) bool {
 	if (x.Target == nil) != (y.Target == nil) || (x.Target != nil && *x.Target != *y.Target) {
 		return false
 	}
-	return x.ID == y.ID && x.Tool == y.Tool && x.Title == y.Title && x.Detail == y.Detail &&
+	return x.ID == y.ID && x.Tool == y.Tool && x.Title == y.Title && x.Detail == y.Detail && x.How == y.How && x.Note == y.Note &&
 		x.Status == y.Status && x.Error == y.Error && x.Start.Equal(y.Start) && x.End.Equal(y.End)
 }
 

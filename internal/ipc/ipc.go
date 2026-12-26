@@ -14,6 +14,8 @@ import (
 	"net"
 	"os"
 	"sync"
+
+	"github.com/nathabonfim59/fazai/internal/ownproc"
 )
 
 // Request is one call.
@@ -103,17 +105,29 @@ func (s *Server) Serve(ctx context.Context) error {
 		s.wg.Add(1)
 		go func() {
 			defer s.wg.Done()
-			s.serveConn(ctx, uc)
+			caller, done := callerOf(uc)
+			defer done()
+			s.serveConn(ctx, uc, caller)
 		}()
 	}
 }
 
-func (s *Server) serveConn(ctx context.Context, c net.Conn) {
+type originKey struct{}
+
+// Origin is whose the request in a Handler's ctx is.
+func Origin(ctx context.Context) ownproc.Origin {
+	o, _ := ctx.Value(originKey{}).(ownproc.Origin)
+	return o
+}
+
+func (s *Server) serveConn(ctx context.Context, c net.Conn, caller ownproc.Caller) {
 	defer c.Close()
 	go func() {
 		<-ctx.Done()
 		_ = c.Close()
 	}()
+	// Now, not when a request needs it: by then the caller can have hidden where it comes from.
+	rctx := context.WithValue(ctx, originKey{}, ownproc.Trace(caller))
 	r := bufio.NewReaderSize(c, 64<<10)
 	var wmu sync.Mutex
 	enc := json.NewEncoder(c)
@@ -131,7 +145,7 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) {
 				calls.Add(1)
 				go func() {
 					defer calls.Done()
-					resp := s.dispatch(ctx, req)
+					resp := s.dispatch(rctx, req)
 					wmu.Lock()
 					_ = enc.Encode(resp)
 					wmu.Unlock()

@@ -15,7 +15,7 @@ local TOOLS = {
   type_text = { text = "string" },
   press_keys = { keys = "keys" },
   clipboard_set = { text = "string" },
-  run_command = { command = "string", timeout_seconds = "seconds" },
+  run_command = { command = "string", timeout_seconds = "seconds", shell = "shell" },
 }
 local INSTEAD = {
   click_element = "use a click step", set_text = "use a fill step", elements = "use a click, fill or wait_for step",
@@ -119,6 +119,9 @@ local function check_args(i, s, params)
       if type(v) ~= "table" or #v == 0 or #v > 6 then bad(i, "keys must be a list of 1 to 6 key names") end
       args.keys = {}
       for n, key in ipairs(v) do args.keys[n] = clean(i, "keys", key) end
+    elseif want == "shell" then
+      if v ~= "cmd" and v ~= "powershell" then bad(i, "shell must be cmd or powershell, and only on Windows") end
+      args[k] = v
     elseif want == "seconds" then
       if type(v) ~= "number" or v < 1 or v > 300 then bad(i, "timeout_seconds must be 1 to 300") end
       args[k] = math.tointeger(v) or 30
@@ -135,7 +138,7 @@ local function check_args(i, s, params)
     end
   end
   for k in pairs(spec) do
-    if k ~= "timeout_seconds" and args[k] == nil then bad(i, s.tool .. " needs " .. k) end
+    if k ~= "timeout_seconds" and k ~= "shell" and args[k] == nil then bad(i, s.tool .. " needs " .. k) end
   end
   if (s.tool == "type_text" or s.tool == "press_keys") and (s.window or "") == "" then
     bad(i, s.tool .. " needs window: the app, or part of the title, that gets the keys. For a shortcut that works anywhere, window can be *")
@@ -237,7 +240,7 @@ function M.describe(s)
     elseif s.tool == "type_text" then out = "Type “" .. a.text .. "”"
     elseif s.tool == "press_keys" then out = "Press " .. table.concat(a.keys, "+")
     elseif s.tool == "clipboard_set" then out = "Copy “" .. a.text .. "” to the clipboard"
-    else out = "Run the command: " .. a.command
+    else out = "Run the command" .. (a.shell == "powershell" and " in PowerShell" or "") .. ": " .. a.command
     end
     out = out .. where(s)
   elseif k == "focus" then out = "Go to the window “" .. s.window .. "”"

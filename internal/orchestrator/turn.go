@@ -747,8 +747,8 @@ func (c *Controller) continuityLocked(hist int) []agent.Entry {
 
 func stepSummary(s *core.Step) string {
 	t := fmt.Sprintf("%s (%s)", s.Title, s.Status)
-	if s.Detail != "" {
-		t += ": " + s.Detail
+	if d := s.Text(); d != "" {
+		t += ": " + d
 	}
 	if s.Error != "" {
 		t += " — " + s.Error

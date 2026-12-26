@@ -64,6 +64,7 @@ type widgets struct {
 	approval      *gtk.Box
 	approvalTitle *gtk.Label
 	risk          *gtk.Label
+	how, note     *gtk.Label
 	detailScroll  *gtk.ScrolledWindow
 	detail        *gtk.Label
 	wrapMarks     *gtk.DrawingArea // beside detail, see drawContinued
@@ -286,6 +287,9 @@ func (w *widgets) buildRows() {
 	w.approval = gtk.NewBox(gtk.OrientationVertical, rowGap)
 	w.approvalTitle = proseLabel("fazai-approval-title")
 	w.risk = proseLabel("fazai-approval-risk")
+	// Outside the box with the command, which could otherwise imitate them.
+	w.how = proseLabel("fazai-approval-risk")
+	w.note = proseLabel("fazai-approval-risk")
 	// The command is shown exactly, except that characters which draw nothing or reorder text
 	// show as U+FFFD (layout.VisibleCommand). No ellipsis, selectable, scrolling down inside a
 	// bounded box. It wraps, since what runs off the side could be missed; a line that goes on
@@ -312,6 +316,8 @@ func (w *widgets) buildRows() {
 	w.answer = answerRow()
 	w.approval.Append(w.approvalTitle)
 	w.approval.Append(w.detailScroll)
+	w.approval.Append(w.how)
+	w.approval.Append(w.note)
 	w.approval.Append(w.risk)
 	w.approval.Append(w.answer)
 
@@ -453,6 +459,14 @@ func (w *widgets) show(prev, s layout.Scene) {
 	setVisible(w.risk, pa.Risk != "", a.Risk != "")
 	if pa.Risk != a.Risk {
 		w.risk.SetText(layout.VisibleProse(a.Risk))
+	}
+	setVisible(w.how, pa.How != "", a.How != "")
+	if pa.How != a.How {
+		w.how.SetText(layout.VisibleProse(a.How))
+	}
+	setVisible(w.note, pa.Note != "", a.Note != "")
+	if pa.Note != a.Note {
+		w.note.SetText(layout.VisibleProse(a.Note))
 	}
 	setVisible(w.detailScroll, pa.Detail != "", a.Detail != "")
 	if pa.Prose != a.Prose {

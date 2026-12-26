@@ -163,7 +163,8 @@ func toolRow(t *testing.T, name string, schema json.RawMessage) string {
 		must = append(must, k)
 	}
 	for k := range s.Properties {
-		if !strings.Contains(" "+strings.Join(must, " ")+" label consequential detail ", " "+k+" ") {
+		if !strings.Contains(" "+strings.Join(must, " ")+" label consequential detail ", " "+k+" ") &&
+			(name != "run_command" || k != "shell") { // Windows' own, told below the table
 			may = append(may, k)
 		}
 	}

@@ -540,6 +540,35 @@ func TestWindowsReapGroupEndsLeftovers(t *testing.T) {
 	}
 }
 
+// ReapAll does the same and names the program. What a Detached helper launched meanwhile stays.
+func TestWindowsReapAllNamesLeftoversAndSparesLaunchedPrograms(t *testing.T) {
+	dir := t.TempDir()
+	launched, left := filepath.Join(dir, "launched"), filepath.Join(dir, "left")
+	l := helperCmd(t, dir, "spawn-exit", launched)
+	l.Lifetime = Detached
+	c := helperCmd(t, dir, "spawn-exit", left)
+	c.Lifetime = ReapAll
+	cDone := runAsync(t, winCtx(t), c)
+	leftover := openDescendant(t, left)
+	lDone := runAsync(t, winCtx(t), l)
+	app := openDescendant(t, launched)
+	release(t, launched)
+	if o := await(t, lDone); o.err != nil {
+		t.Fatal(o.err)
+	}
+	release(t, left)
+	o := await(t, cDone)
+	if o.err != nil || len(o.res.Ended) != 1 || !strings.EqualFold(o.res.Ended[0], filepath.Base(c.Argv[0])) {
+		t.Errorf("result %+v err %v, want %s named", o.res, o.err, filepath.Base(c.Argv[0]))
+	}
+	if !exitedWithin(t, leftover, 5*time.Second) {
+		t.Error("the leftover outlived the command")
+	}
+	if exitedWithin(t, app, 500*time.Millisecond) {
+		t.Error("the launched program ended with the command")
+	}
+}
+
 // Without ReapGroup a leftover that holds the output open makes it incomplete, which is reported,
 // and the Contained job still ends it once the command is reaped: no orphan on Windows.
 func TestWindowsContainedJobLeavesNoOrphan(t *testing.T) {
@@ -624,7 +653,7 @@ func TestWindowsRunCommandRealRunner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !p.MandatoryApproval || !strings.HasPrefix(p.Step.Detail, line+"\n") {
+	if !p.MandatoryApproval || p.Step.Detail != line {
 		t.Fatalf("prepared %+v", p)
 	}
 	res, err := p.Run(winCtx(t))

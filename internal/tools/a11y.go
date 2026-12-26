@@ -384,7 +384,7 @@ func clickElementDef() *toolDef {
 			step := core.Step{
 				Tool:   "click_element",
 				Title:  actionTitle(action, display),
-				Detail: stepDetail(actual, args),
+				Detail: actual, Note: agentNote(args),
 				Target: copyPoint(target),
 			}
 			return Prepared{Step: step, Run: func(ctx context.Context) (mcp.CallResult, error) {
@@ -446,7 +446,7 @@ func setTextDef() *toolDef {
 			step := core.Step{
 				Tool:   "set_text",
 				Title:  "Setting text in " + quoted(display, 40),
-				Detail: stepDetail(actual, args),
+				Detail: actual, Note: agentNote(args),
 				Target: copyPoint(target),
 			}
 			return Prepared{Step: step, Run: func(ctx context.Context) (mcp.CallResult, error) {

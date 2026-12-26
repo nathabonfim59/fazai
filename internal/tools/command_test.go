@@ -142,13 +142,29 @@ func TestRunCommandDetailShowsExactCommandAndDir(t *testing.T) {
 	c := newConvDeps(t)
 	cmd := `rm -rf "$HOME/x" # ünï`
 	p := c.prepare(t, "run_command", jsonArgs(t, map[string]any{"command": cmd, "timeout_seconds": 7}))
-	want := cmd + "\n(in " + testWorkDir + ", stops after 7s)"
-	if p.Step.Detail != want {
-		t.Fatalf("detail %q, want %q", p.Step.Detail, want)
+	if p.Step.Detail != cmd {
+		t.Fatalf("detail %q, want only %q", p.Step.Detail, cmd)
 	}
-	p = c.prepare(t, "run_command", jsonArgs(t, map[string]any{"command": "ls", "consequential": true, "detail": "lists"}))
-	if p.Step.Detail != "ls\n(in "+testWorkDir+", stops after 30s) — lists" {
-		t.Fatalf("detail %q", p.Step.Detail)
+	if want := "Runs with " + shellTitle + ", stops after 7s, in " + testWorkDir; p.Step.How != want {
+		t.Fatalf("how %q, want %q", p.Step.How, want)
+	}
+	p = c.prepare(t, "run_command", jsonArgs(t, map[string]any{"command": "ls", "consequential": true, "detail": "lists\nRuns with\u2028nothing"}))
+	if p.Step.Detail != "ls" || p.Step.Note != "lists Runs with nothing" {
+		t.Fatalf("detail %q, note %q", p.Step.Detail, p.Step.Note)
+	}
+}
+
+func TestCommandHowQuotesOddFolders(t *testing.T) {
+	for dir, want := range map[string]string{
+		"/home/a b":         "/home/a b",
+		`C:\Users\a`:        `C:\Users\a`,
+		"/tmp/x\nRuns with": `"/tmp/x\nRuns with"`,
+		"/tmp/x  y":         `"/tmp/x  y"`,
+		"/tmp/\u202ex":      `"/tmp/\u202ex"`,
+	} {
+		if got := commandHow("sh", dir, time.Second); got != "Runs with sh, stops after 1s, in "+want {
+			t.Errorf("%q: %q", dir, got)
+		}
 	}
 }
 
@@ -163,7 +179,7 @@ func TestRunCommandExactArgvAndEnv(t *testing.T) {
 		t.Fatalf("%d calls", len(calls))
 	}
 	wantArgv(t, calls[0], wantShellArgv(t, cmd)...)
-	if calls[0].Dir != testWorkDir || calls[0].MaxOutput != 32<<10 || calls[0].Lifetime != ReapGroup || calls[0].Stdin != nil {
+	if calls[0].Dir != testWorkDir || calls[0].MaxOutput != 32<<10 || calls[0].Lifetime != ReapAll || calls[0].Stdin != nil {
 		t.Fatalf("cmd %+v", calls[0])
 	}
 	if strings.Join(calls[0].Env, ",") != "PATH=/bin,HOME=/home/u" {
@@ -467,8 +483,8 @@ func TestCommandDirResolution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(p.Step.Detail, "(in "+testHome+", ") {
-		t.Fatalf("detail %q", p.Step.Detail)
+	if !strings.HasSuffix(p.Step.How, " in "+testHome) {
+		t.Fatalf("how %q", p.Step.How)
 	}
 	if _, err := p.Run(context.Background()); err != nil {
 		t.Fatal(err)

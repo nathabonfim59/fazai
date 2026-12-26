@@ -540,7 +540,7 @@ func TestM2ConsequentialElementActionAsksAndDenyDoesNothing(t *testing.T) {
 	m.ask("star it")
 
 	req := c.untilKind(core.EvApprovalRequested)
-	if req.Approval == nil || !strings.Contains(req.Approval.Detail, "Stars the repo") || !strings.Contains(req.Approval.Detail, `action "click"`) {
+	if req.Approval == nil || req.Approval.Note != "Stars the repo" || !strings.Contains(req.Approval.Detail, `action "click"`) {
 		t.Fatalf("approval = %+v, want the action and the model's detail", req.Approval)
 	}
 	if len(m.a11y.Log) != 0 {
@@ -601,8 +601,8 @@ func TestM2RunCommandAlwaysAsksAndRunsOnlyAfterAllow(t *testing.T) {
 			if req.Approval == nil {
 				t.Fatal("approval requested without an approval")
 			}
-			if want := "echo hi\n(in " + testFakeHome + ", stops after 30s)"; req.Approval.Detail != want {
-				t.Errorf("approval detail = %q, want the exact command and directory %q", req.Approval.Detail, want)
+			if want := "stops after 30s, in " + testFakeHome; req.Approval.Detail != "echo hi" || !strings.HasSuffix(req.Approval.How, want) {
+				t.Errorf("approval = %+v, want the exact command, and apart from it %q", req.Approval, want)
 			}
 			if req.Approval.Title != "Run this command?" {
 				t.Errorf("approval title = %q", req.Approval.Title)
@@ -625,7 +625,7 @@ func TestM2RunCommandAlwaysAsksAndRunsOnlyAfterAllow(t *testing.T) {
 			if want := wantShellArgv(t, "echo hi"); !slices.Equal(cmd.Argv, want) {
 				t.Errorf("argv = %q, want %q", cmd.Argv, want)
 			}
-			if cmd.Dir != testFakeHome || cmd.Lifetime != tools.ReapGroup || cmd.MaxOutput <= 0 {
+			if cmd.Dir != testFakeHome || cmd.Lifetime != tools.ReapAll || cmd.MaxOutput <= 0 {
 				t.Errorf("cmd = %+v", cmd)
 			}
 			if !slices.Contains(cmd.Env, "HOME="+testFakeHome) {
@@ -1179,7 +1179,7 @@ func TestM2VerticalToolTourWithFakeClaude(t *testing.T) {
 
 	// The tour is one blocked call away from done: run_command waits for the user.
 	req := c.untilKind(core.EvApprovalRequested)
-	if req.Approval == nil || req.Approval.Detail != "echo vertical\n(in "+testFakeHome+", stops after 30s)" {
+	if req.Approval == nil || req.Approval.Detail != "echo vertical" {
 		t.Fatalf("approval = %+v", req.Approval)
 	}
 	if n := len(run.runs()); n != 0 {

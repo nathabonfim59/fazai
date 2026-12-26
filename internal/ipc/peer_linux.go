@@ -1,11 +1,16 @@
 package ipc
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"os"
 	"path/filepath"
 	"syscall"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/nathabonfim59/fazai/internal/ownproc"
 )
 
 const notRunningText = "fazai is not running (start it with `fazai` or `systemctl --user start fazai`)"
@@ -37,4 +42,32 @@ func samePeer(c *net.UnixConn) bool {
 		return false
 	}
 	return int(cred.Uid) == os.Getuid()
+}
+
+// soPeerPIDFD is SO_PEERPIDFD (Linux 6.5): a handle on the process that connected, which its
+// number, once used again, can't be mistaken for.
+const soPeerPIDFD = 77
+
+// callerOf names the process that connected. Call done when it was traced.
+func callerOf(c *net.UnixConn) (ownproc.Caller, func()) {
+	out := ownproc.Caller{Accepted: ownproc.Now()}
+	raw, err := c.SyscallConn()
+	if err != nil {
+		return out, func() {}
+	}
+	pidfd := -1
+	_ = raw.Control(func(fd uintptr) {
+		if cred, err := unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED); err == nil {
+			out.PID = int(cred.Pid)
+		}
+		if p, err := unix.GetsockoptInt(int(fd), unix.SOL_SOCKET, soPeerPIDFD); err == nil {
+			pidfd = p
+		}
+	})
+	if pidfd < 0 {
+		return out, func() {}
+	}
+	unix.CloseOnExec(pidfd)
+	out.Same = func() bool { return !errors.Is(unix.PidfdSendSignal(pidfd, 0, nil, 0), unix.ESRCH) }
+	return out, func() { _ = unix.Close(pidfd) }
 }

@@ -415,6 +415,9 @@ func (in *instance) apiRun(c *lua.Call) ([]lua.Value, error) {
 	}
 	out := lua.NewTable()
 	err = setAll(out, "code", int64(res.ExitCode), "stdout", string(res.Stdout), "stderr", string(res.Stderr))
+	if err == nil && len(res.Ended) > 0 {
+		err = setAll(out, "ended", strings.Join(res.Ended, ", "))
+	}
 	if err == nil && (res.StdoutDropped > 0 || res.StderrDropped > 0 || res.OutputIncomplete) {
 		err = out.Set("truncated", true)
 	}

@@ -58,7 +58,7 @@ func TestRunCommandApprovedLineRunsExactly(t *testing.T) {
 	c := newConvDeps(t)
 	line := `echo "a & b" | x ^& %PATH% $HOME 'q' ; y`
 	p := c.prepare(t, "run_command", jsonArgs(t, map[string]any{"command": line}))
-	if !p.MandatoryApproval || !strings.HasPrefix(p.Step.Detail, line+"\n(in "+testWorkDir+", ") {
+	if !p.MandatoryApproval || p.Step.Detail != line || !strings.HasSuffix(p.Step.How, " in "+testWorkDir) {
 		t.Fatalf("prepared %+v", p)
 	}
 	if n := len(c.cmds.Calls()); n != 0 {
@@ -72,7 +72,7 @@ func TestRunCommandApprovedLineRunsExactly(t *testing.T) {
 		t.Fatalf("%d calls", len(calls))
 	}
 	wantArgv(t, calls[0], wantShellArgv(t, line)...)
-	if calls[0].Dir != testWorkDir || calls[0].Lifetime != ReapGroup {
+	if calls[0].Dir != testWorkDir || calls[0].Lifetime != ReapAll {
 		t.Fatalf("cmd %+v", calls[0])
 	}
 }

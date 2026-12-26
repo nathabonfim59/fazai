@@ -36,6 +36,7 @@ race:
 
 build:
 	$(GO) build -ldflags "-s -w -X main.version=$$(git describe --tags --always --dirty 2>/dev/null || echo dev)" -o bin/fazai ./cmd/fazai
+	if [ "$$($(GO) env GOOS)" = linux ]; then CGO_ENABLED=0 $(GO) build -trimpath -ldflags "-s -w" -o bin/fazai-keeper ./cmd/fazai-keeper; fi
 
 run-demo: build
 	./bin/fazai --demo
