@@ -194,6 +194,7 @@ The macOS build was written on one Intel Mac with macOS 26 and a single screen. 
 - The voices in the settings window. That code was written without a Mac and has not been compiled or run on one yet.
 - The local voice, `fazai-voice`. Its code was only checked and linked on Linux, against stand-ins for Apple's libraries.
 - The plugins window and its file chooser. Their code was written without a Mac: it has not been compiled or run on one yet.
+- Scrolling, selecting and copying fazai's reply in the capsule. That code was written without a Mac too, and has not been compiled or run on one yet.
 - Plugin screens. Their code was written without a Mac: it has not been compiled or run on one yet.
 - Everything on Apple silicon. The app is built for it, and no one has run it there.
 - macOS 14, 15 and 27, and Macs with a camera housing.
