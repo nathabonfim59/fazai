@@ -62,12 +62,20 @@ fazai has no global shortcut for talking or typing. Use a tool of your choice to
 
 The capsule sits at the top of the primary monitor, or at the bottom if `hud_edge` says so. It shows the same states as on Linux and follows the monitor's scaling. Its text is in English. If an annotation or marker layer would be larger than 8192 pixels on a side or 64 MiB, fazai doesn't draw it.
 
-It never takes keyboard focus. Clicks pass through it to the window underneath, except on its buttons.
+It never takes keyboard focus. Clicks pass through it to the window underneath, except on its buttons and on fazai's reply.
 
 - **Stop** ends a running turn.
 - **Allow** and **Deny** answer an approval. **Previous** and **Next** turn its pages when it has more than one.
 - **Resume** and **Stop** appear while fazai is paused.
 - **Close** dismisses a finished answer.
+
+### Reading the reply
+
+The capsule shows three lines of the reply. **Expand** shows up to twelve, or as many as the screen has room for, and the rest scrolls with the mouse wheel or by dragging the bar at its right. The capsule stays open while the pointer is on the reply. If Windows is set not to scroll inactive windows, use the bar.
+
+Drag over the text to select it. **Copy** takes the selection, or the whole reply when nothing is selected. Ctrl+C doesn't work here, because the capsule never has the keyboard. Letting go of the mouse or leaving the text ends the selection, and fazai puts nothing on the clipboard until you press **Copy**.
+
+An approval always comes first. The reply gets only the room the question and its buttons leave.
 
 Move the mouse or press a key while fazai is thinking or acting and it pauses. Press Esc on your keyboard to cancel whatever fazai is doing. Both need takeover detection to be working, and it reacts only to input that Windows doesn't mark as injected. Input from a remote-control tool that injects it goes unnoticed.
 

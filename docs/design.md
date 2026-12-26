@@ -116,6 +116,11 @@ in place (timers, counts).
 - **Approval.** The question, then the exact text in a box, then why fazai asks, then Deny and
   Allow sharing the width equally. The model ignores an allow for the first 500 ms, and Allow is
   dimmed that long. The dimming is only a look. A denial always counts.
+- **Reply.** Three lines, then Expand up to 264 px of them (`hud/layout`). The rest scrolls. On
+  Windows and macOS (`winhud/reply.go`) the capsule never has the keyboard, so Copy beside Expand
+  takes the mouse's selection or the whole reply, and answers on its own label without changing
+  width. The scrollbar is 4 px in the right inset, so it moves no text. Under a question the reply
+  gets the room left, with its buttons at the left, clear of the columns of Deny and Allow.
 - **Entry.** "What should I do?", the field, and what Enter and Esc do in it.
 
 ## Icons

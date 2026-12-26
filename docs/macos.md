@@ -95,6 +95,8 @@ The [command line](./cli.md) page has the rest.
 
 The capsule shows the same states as on Linux. It stays clear of the menu bar and the camera housing, appears on every Space and never takes the keyboard from your app. fazai hides the capsule and its markers before each screenshot. If it can't confirm that they are gone, it takes no screenshot.
 
+The capsule shows three lines of fazai's reply. **Expand** shows up to twelve, or as many as the screen has room for. Scroll the rest, or drag the bar at its right. Drag over the text to select it, and press **Copy** to take the selection, or the whole reply when nothing is selected. Command-C doesn't work here, because the capsule never has the keyboard. An approval and its buttons always stay in sight, however long the reply is.
+
 Move the mouse or press a key while fazai is working and it pauses at once. Press Esc to cancel. fazai refuses to act while it can't watch for this, which includes the lock screen and any time an app hides the keyboard from others (Secure Input, as in password fields).
 
 ## Voices in the settings window
