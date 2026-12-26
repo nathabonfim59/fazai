@@ -53,7 +53,11 @@ const (
 	denied     = 2          // COREWEBVIEW2_PERMISSION_STATE_DENY
 	allSources = 0xFFFFFFFF // COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL
 	keyDown    = 0          // COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
-	vkEscape   = 0x1B
+
+	schemeLight = 1 // COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT
+	schemeDark  = 2 // COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK
+
+	vkEscape = 0x1B
 
 	eventObjectShow = 0x8002
 	gaRoot          = 2
@@ -652,9 +656,12 @@ func (v *View) ground() error {
 	if v.ctl == 0 {
 		return nil
 	}
-	c := style.Dark.Base
+	c, scheme := style.Dark.Base, uintptr(schemeDark)
 	if v.light {
-		c = style.Light.Base
+		c, scheme = style.Light.Base, schemeLight
+	}
+	if err := v.prefer(scheme); err != nil {
+		return err
 	}
 	ctl, err := v.ctl.as(&iidController2)
 	if err != nil {
@@ -663,6 +670,42 @@ func (v *View) ground() error {
 	defer ctl.release()
 	// ABI: COREWEBVIEW2_COLOR by value: the bytes A, R, G, B, in one register.
 	return ctl.do(wvController2PutDefaultBackgroundColor, 0xff|uintptr(c.R)<<8|uintptr(c.G)<<16|uintptr(c.B)<<24)
+}
+
+// prefer has a page that knows both looks take the view's, not the one Windows is set to: they
+// would differ on a full screen, which is always dark.
+func (v *View) prefer(scheme uintptr) error {
+	core, err := v.core.as(&iidV13)
+	if err != nil {
+		return err
+	}
+	defer core.release()
+	p, err := core.object(wvV13GetProfile)
+	if err != nil {
+		return err
+	}
+	defer p.release()
+	if err := p.do(wvProfilePutPreferredColorScheme, scheme); err != nil {
+		return err
+	}
+	// That is for the browser's own menus. Under Wine it doesn't reach the page, so the page is told
+	// by itself.
+	name := "dark"
+	if scheme == schemeLight {
+		name = "light"
+	}
+	method, _ := wide("Emulation.setEmulatedMedia")
+	media, _ := wide(`{"features":[{"name":"prefers-color-scheme","value":"` + name + `"}]}`)
+	h := newHandler(iidCallDevToolsProtocolMethodCompletedHandler, func(code, _ uintptr) {
+		if int32(uint32(code)) < 0 {
+			slog.Debug("webview: give a page its look", "err", hresult(uint32(code)))
+		}
+	})
+	defer h.release()
+	err = v.core.do(wvCoreCallDevToolsProtocolMethod, uintptr(unsafe.Pointer(method)), uintptr(unsafe.Pointer(media)), uintptr(h))
+	runtime.KeepAlive(method)
+	runtime.KeepAlive(media)
+	return err
 }
 
 func (v *View) log(err error) {
