@@ -204,6 +204,9 @@ func TestLivePluginsWindow(t *testing.T) {
 		if slices.ContainsFunc(dialogs, visible) {
 			t.Error("the chooser stays up for fazai's input")
 		}
+		if uintptr(windows.GetForegroundWindow()) == p.hwnd {
+			t.Error("the hidden window has the keyboard during fazai's input")
+		}
 		return nil
 	}); err != nil {
 		t.Fatal(err)

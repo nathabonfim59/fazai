@@ -247,6 +247,9 @@ func (c *fileChooser) setVisible(on bool) error {
 	if started && !c.cancel() {
 		return errors.New("winhud: the file chooser did not close")
 	}
+	// A dialog that ends gives the keyboard to its owner, also one the guard has hidden, and what
+	// fazai types next would be lost there.
+	leaveForeground(c.owner)
 	return nil
 }
 

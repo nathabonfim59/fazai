@@ -221,12 +221,23 @@ func rememberFocus(hwnd uintptr, last *uintptr) {
 	}
 }
 
+// leaveForeground hands the foreground to the desktop when the hidden window hwnd has it.
+func leaveForeground(hwnd uintptr) {
+	if uintptr(windows.GetForegroundWindow()) == hwnd && !windows.IsWindowVisible(windows.HWND(hwnd)) {
+		call(procSetForegroundWindow, uintptr(windows.GetShellWindow()))
+	}
+}
+
 // guardShow shows or hides a window of the settings thread. A hidden one must hold neither the
 // keyboard focus nor the foreground; lastFocus is where the focus was.
 func guardShow(hwnd uintptr, on bool, lastFocus *uintptr) bool {
 	if on {
 		// SW_SHOWNA keeps a minimized or maximized window as it was, without activating it.
 		call(procShowWindow, hwnd, swShowNA)
+		if uintptr(windows.GetForegroundWindow()) == hwnd && getFocus() == hwnd {
+			// It was given the keyboard while hidden: a control should have it.
+			sendMsg(hwnd, wmSetFocus, 0, 0)
+		}
 		return windows.IsWindowVisible(windows.HWND(hwnd))
 	}
 	// End any mouse capture and modal move, size or scroll loop first.
@@ -236,10 +247,7 @@ func guardShow(hwnd uintptr, on bool, lastFocus *uintptr) bool {
 	if ownsFocus(hwnd) {
 		setFocus(0)
 	}
-	if uintptr(windows.GetForegroundWindow()) == hwnd {
-		// Nothing else took over: hand the foreground to the desktop.
-		call(procSetForegroundWindow, uintptr(windows.GetShellWindow()))
-	}
+	leaveForeground(hwnd)
 	return !windows.IsWindowVisible(windows.HWND(hwnd)) && !ownsFocus(hwnd) &&
 		uintptr(windows.GetForegroundWindow()) != hwnd
 }

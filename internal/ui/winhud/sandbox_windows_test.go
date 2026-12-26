@@ -289,16 +289,14 @@ func (s sbSnap) allow() (sbButton, bool) {
 }
 
 // capsuleMark is a capsule pixel on no button: the middle of its left cap.
-// capsuleMark is a place on the capsule beside its buttons: near its left edge, at half height, where
-// a question has nothing to press.
 func (s sbSnap) capsuleMark() desktop.Point {
-	return desktop.Point{X: float64(s.ox + 12), Y: float64(s.oy + s.h/2)}
+	return desktop.Point{X: float64(s.ox + s.h/2), Y: float64(s.oy + s.h/2)}
 }
 
 func (s sbSnap) onButton(p desktop.Point) bool {
 	x, y := int(p.X)-s.ox, int(p.Y)-s.oy
 	for _, b := range s.buttons {
-		if x >= b.at.x0-2 && x < b.at.x1+2 && y >= b.at.y0-2 && y < b.at.y1+2 {
+		if b.t.Action != ActionBody && x >= b.at.x0-2 && x < b.at.x1+2 && y >= b.at.y0-2 && y < b.at.y1+2 {
 			return true
 		}
 	}
@@ -711,7 +709,7 @@ func TestSandboxHUD(t *testing.T) {
 	// Inside the target's client area, clear of its title bar.
 	annot := desktop.Rect{X: tp.client.X + 60, Y: tp.client.Y + 60, W: 200, H: 120}
 
-	must(t.Run("capsule pixels pass clicks through", func(t *testing.T) {
+	must(t.Run("the open capsule takes the user's click and passes fazai's", func(t *testing.T) {
 		s = sbTakeSnap(ctx, t, h)
 		p := s.capsuleMark()
 		if s.onButton(p) {
@@ -724,17 +722,26 @@ func TestSandboxHUD(t *testing.T) {
 		if err := sbWindowCovers(s.passive, p); err != nil {
 			t.Fatal(err)
 		}
+		still := func(who string) {
+			t.Helper()
+			if st := ctl.Status().State; st != core.StateWaiting {
+				t.Fatalf("state %v after %s click on the capsule, want waiting", st, who)
+			}
+			checkForeground(t, who+" click on the capsule")
+		}
 		tp.drain()
 		if err := in.Click(ctx, p, desktop.ButtonLeft, 1); err != nil {
+			t.Fatal(err)
+		}
+		tp.noDown(t, 300*time.Millisecond)
+		still("the user's")
+		if err := ov.PassThrough(ctx, func() error { return in.Click(ctx, p, desktop.ButtonLeft, 1) }); err != nil {
 			t.Fatal(err)
 		}
 		if err := tp.waitDown(p, 5*time.Second); err != nil {
 			t.Fatal(err)
 		}
-		if st := ctl.Status().State; st != core.StateWaiting {
-			t.Fatalf("state %v after a click through the capsule, want waiting", st)
-		}
-		checkForeground(t, "click through the capsule")
+		still("fazai's")
 	}))
 
 	must(t.Run("annotation pixels pass clicks through and clear during the turn", func(t *testing.T) {
