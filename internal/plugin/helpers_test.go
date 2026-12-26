@@ -123,7 +123,23 @@ func (r *rig) start() *rig {
 	if err := r.Start(context.Background()); err != nil {
 		r.t.Fatal(err)
 	}
+	// Start leaves the slow ones loading, and on a busy machine any plugin is one.
+	for end := time.Now().Add(30 * time.Second); !r.settled() && time.Now().Before(end); {
+		time.Sleep(5 * time.Millisecond)
+	}
 	return r
+}
+
+// settled reports whether each plugin that is on runs, or has said why it doesn't.
+func (r *rig) settled() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, p := range r.records {
+		if p.enabled && p.in == nil && p.err == "" {
+			return false
+		}
+	}
+	return true
 }
 
 func manifestJSON(id, permissions string) string {

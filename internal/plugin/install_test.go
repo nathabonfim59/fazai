@@ -452,7 +452,9 @@ func TestSlowPluginDoesntHoldUpStart(t *testing.T) {
 	}
 	r := newRig(t, func(o *Options) { o.BuiltIn = bi })
 	start := time.Now()
-	r.start()
+	if err := r.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	if d := time.Since(start); d > 2500*time.Millisecond {
 		t.Errorf("Start took %s", d)
 	}
