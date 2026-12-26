@@ -26,7 +26,7 @@ type countedPlugins struct {
 	*fake.Plugins
 	sets    atomic.Int32
 	refuses atomic.Bool // to remove a plugin
-	long    atomic.Bool // there is a plugin that asks for forty folders
+	long    atomic.Bool // there is a plugin that asks for ninety folders, some four views of the page
 	longOn  atomic.Bool
 }
 
@@ -36,7 +36,7 @@ func (p *countedPlugins) List() []core.PluginInfo {
 		return list
 	}
 	var places []permtext.Place
-	for i := range 40 {
+	for i := range 90 {
 		places = append(places, permtext.Place{Path: fmt.Sprintf("~/Work/clients/client number %02d", i), Settings: i%13 == 1})
 	}
 	may := []string{permtext.List("Read files in ", "Read files in", "", places), "Show its own screens"}
