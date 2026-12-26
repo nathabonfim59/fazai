@@ -30,12 +30,12 @@
 #   shell          ./internal/ui/window        ^TestLiveShell$ (the window shell with fake
 #                  pages; at least 4 PNGs)
 #   conversations  ./internal/ui/conversations ^TestLiveConversations$
-#   settings       ./internal/ui/settings      ^TestLiveSettings$, ^TestLiveSettingsPicker$
-#                  and ^TestLiveSettingsVoice$ (silent: the demo's voices)
+#   settings       ./internal/ui/settings      ^TestLiveSettings$, ^TestLiveSettingsPicker$,
+#                  ^TestLiveSettingsVoice$ (silent: the demo's voices) and ^TestLiveSettingsStartup$
 #   setup          ./internal/ui/setup         ^TestLiveSetup$
 #   pages          conversations, settings and setup: all three binaries are
 #                  built before the first compositor starts, then each runs in
-#                  a fresh session (settings runs its three tests in separate
+#                  a fresh session (settings runs its four tests in separate
 #                  processes)
 #   stage          ./internal/ui               ^TestLiveStage$ (plugin views and the Plugins
 #                  page, on one 1600x900 output)
@@ -429,6 +429,7 @@ case "$mode" in
 			if [[ $page == settings ]]; then
 				run_test settings ./internal/ui/settings TestLiveSettingsPicker 1
 				run_test settings ./internal/ui/settings TestLiveSettingsVoice 1
+				run_test settings ./internal/ui/settings TestLiveSettingsStartup 1
 			fi
 		done
 		;;
