@@ -1,5 +1,5 @@
-#ifndef FZ_UI_CLIPBOARD_H
-#define FZ_UI_CLIPBOARD_H
+#ifndef FZ_UI_COPYTEXT_H
+#define FZ_UI_COPYTEXT_H
 #include <stddef.h>
 
 // Puts n bytes of UTF-8 on the general pasteboard as plain text. Main thread only; returns as

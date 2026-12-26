@@ -1,5 +1,5 @@
 #import "native.h"
-#include "clipboard.h"
+#include "copytext.h"
 
 char *fz_ui_copy(const char *utf8, size_t n) {
 	FZ_UI_TRY

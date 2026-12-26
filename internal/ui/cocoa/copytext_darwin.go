@@ -5,7 +5,7 @@ package cocoa
 /*
 #include <stdlib.h>
 #include "native.h"
-#include "clipboard.h"
+#include "copytext.h"
 */
 import "C"
 
