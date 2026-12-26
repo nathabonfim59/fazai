@@ -45,16 +45,24 @@ func NewOpenPanel(files bool, message, button string, done func(paths []string))
 	return p, nil
 }
 
-var errPanelClosed = errors.New("cocoa: the file chooser is closed")
+var errOpenClosed = errors.New("cocoa: the file chooser is closed")
 
 // Show opens it, the first time, and reports what AppKit then has.
 func (p *OpenPanel) Show() (visible bool, number int, err error) {
 	if p.ref == nil {
-		return false, 0, errPanelClosed
+		return false, 0, errOpenClosed
 	}
 	var v, n C.int
 	err = failure("show a file chooser", C.fz_ui_open_show(p.ref, &v, &n))
 	return v != 0, int(n), err
+}
+
+// SetTheme changes how it looks, at once.
+func (p *OpenPanel) SetTheme(t Theme) error {
+	if p.ref == nil {
+		return errPanelClosed
+	}
+	return failure("colour a file chooser", C.fz_ui_open_theme(p.ref, C.int(t)))
 }
 
 // Hide cancels it and reports whether it still is there or still has the keyboard.

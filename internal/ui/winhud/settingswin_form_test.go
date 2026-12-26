@@ -94,7 +94,7 @@ func TestSettingsStatesFollowTheDraft(t *testing.T) {
 	if !st[ctlSave].disabled || !st[ctlDiscard].disabled || !st[ctlApplied].hidden || !st[ctlYoloWarning].hidden {
 		t.Fatalf("clean page: %+v %+v", st[ctlSave], st[ctlYoloWarning])
 	}
-	if !st[ctlAgent0].checked || !st[ctlEffort0].checked || !st[ctlApprove0].checked || !st[ctlEdge0].checked {
+	if !st[ctlAgent0].checked || !st[ctlEffort0].checked || !st[ctlApprove0].checked || !st[ctlEdge0].checked || !st[ctlTheme0].checked {
 		t.Fatal("the defaults are not checked")
 	}
 	if st[ctlFollowUp].text != "3m0s" {

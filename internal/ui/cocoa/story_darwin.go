@@ -22,6 +22,9 @@ func (f *Form) WriteStory(id, at, n int, text string, runs []StoryRun) error {
 	c := make([]C.fz_ui_run, len(runs)+1) // never empty
 	for i, r := range runs {
 		c[i] = C.fz_ui_run{at: C.int(r.At), len: C.int(r.Len), ink: C.int(r.Ink), above: C.double(r.Above), in: C.double(r.In)}
+		if ink, own := r.Ink.colour(); own {
+			c[i].own, c[i].colour = 1, C.fz_ui_pair{light: C.uint32_t(ink.Light), dark: C.uint32_t(ink.Dark)}
+		}
 	}
 	return failure("write a text", C.fz_ui_story_write(f.ref, C.int(id), C.int(at), C.int(n), s, &c[0], C.int(len(runs))))
 }

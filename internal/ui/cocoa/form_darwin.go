@@ -51,17 +51,14 @@ func (f *Form) Add(c Control) error {
 	if c.ID == 0 {
 		return errors.New("cocoa: a control needs an id")
 	}
-	tone := 0
-	switch {
-	case c.Tone != TonePlain:
-		tone = int(c.Tone) + 1
-	case c.Muted:
-		tone = 1
+	var ink *C.fz_ui_pair
+	if i, own := inkOf(c); own {
+		ink = &C.fz_ui_pair{light: C.uint32_t(i.Light), dark: C.uint32_t(i.Dark)}
 	}
 	text, name := C.CString(c.Text), C.CString(c.Name)
 	defer C.free(unsafe.Pointer(text))
 	defer C.free(unsafe.Pointer(name))
-	return failure("add a control", C.fz_ui_form_add(f.ref, C.int(c.ID), C.int(c.Kind), flag(c.Body), C.int(tone), C.int(c.Group), text, name))
+	return failure("add a control", C.fz_ui_form_add(f.ref, C.int(c.ID), C.int(c.Kind), flag(c.Body), ink, C.int(c.Group), text, name))
 }
 
 // Set changes what a control shows, without an event.
@@ -239,6 +236,14 @@ func (f *Form) Hide() (visible, key bool, err error) {
 	var v, k C.int
 	err = failure("hide a window", C.fz_ui_form_hide(f.ref, &v, &k))
 	return v != 0, k != 0, err
+}
+
+// SetTheme changes how the window looks, at once.
+func (f *Form) SetTheme(t Theme) error {
+	if f.ref == nil {
+		return errFormClosed
+	}
+	return failure("colour a window", C.fz_ui_form_theme(f.ref, C.int(t)))
 }
 
 // Key reports whether it has the keyboard.

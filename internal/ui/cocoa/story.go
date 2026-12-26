@@ -45,6 +45,21 @@ const (
 	StoryLink
 )
 
+// colour is a run's own colour, none for the system's plain one.
+func (i StoryInk) colour() (ink Ink, own bool) {
+	switch i {
+	case StoryMuted:
+		return inkMuted, true
+	case StoryBad:
+		return inkBad, true
+	case StoryWarn:
+		return inkWarn, true
+	case StoryLink:
+		return inkLink, true
+	}
+	return Ink{}, false
+}
+
 // StoryRun is a stretch of a story's text. Its paragraph is Above points under the one before and
 // In points in from the left.
 type StoryRun struct {

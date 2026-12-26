@@ -21,27 +21,20 @@ import (
 // pluginsWindow.
 
 const (
-	lbsOwnerDraw     = 0x0010
-	lbDeleteString   = 0x0182
-	lbInsertString   = 0x0181
-	lbSetTopIndex    = 0x0197
-	lbGetTopIndex    = 0x018E
-	lbItemFromPoint  = 0x01A9
-	wmNotify         = 0x004E
-	wmChangeUIState  = 0x0127
-	uisClear         = 2
-	uisfHideFocus    = 1
-	vkDelete         = 0x2E
-	colorWindow      = 5
-	colorWindowText  = 8
-	colorHighlight   = 13
-	colorHighlightTx = 14
-	colorGrayText    = 17
-	dtRight          = 0x0002
-	dtEndEllipsis    = 0x8000
+	lbsOwnerDraw    = 0x0010
+	lbDeleteString  = 0x0182
+	lbInsertString  = 0x0181
+	lbGetTopIndex   = 0x018E
+	lbItemFromPoint = 0x01A9
+	wmChangeUIState = 0x0127
+	uisClear        = 2
+	uisfHideFocus   = 1
+	vkDelete        = 0x2E
+	dtRight         = 0x0002
+	dtEndEllipsis   = 0x8000
 )
 
-var procWindowRect = user32.NewProc("GetWindowRect")
+var procGetSysColorBrush = user32.NewProc("GetSysColorBrush")
 
 // convsHost is what the window asks of the HUD, from the settings thread.
 type convsHost struct {
@@ -261,7 +254,7 @@ func (w *convsWindow) filter(m *msg) bool {
 			// To what is under the pointer, wherever the keyboard is.
 			at := point{int32(int16(uint16(m.lParam))), int32(int16(uint16(m.lParam >> 16)))}
 			for _, c := range []convPart{conversations.PartList, conversations.PartTranscript} {
-				if r := onScreen(w.ctls[c]); !w.form.page.Parts[c].Hidden && at.x >= r.left && at.x < r.right && at.y >= r.top && at.y < r.bottom {
+				if r := screenRect(w.ctls[c]); !w.form.page.Parts[c].Hidden && at.x >= r.left && at.x < r.right && at.y >= r.top && at.y < r.bottom {
 					m.hwnd = w.ctls[c]
 				}
 			}
@@ -489,13 +482,6 @@ func (w *convsWindow) metrics() convMetrics {
 
 func (w *convsWindow) size() (int, int) { c := clientSize(w.hwnd); return c.w, c.h }
 
-// onScreen is a window's rectangle on the desktop.
-func onScreen(hwnd uintptr) (r rect) {
-	call(procWindowRect, hwnd, uintptr(unsafe.Pointer(&r)))
-	runtime.KeepAlive(&r)
-	return r
-}
-
 func (w *convsWindow) quietly(fn func()) {
 	was := w.syncing
 	w.syncing = true
@@ -626,9 +612,9 @@ func (w *convsWindow) colour(dc, hwnd uintptr) uintptr {
 	if !ok || convSpecs[c].tone == convPlain || contrast() {
 		return 0
 	}
-	ink := uintptr(colourMuted)
+	ink := colorRef(lightRoles.muted)
 	if convSpecs[c].tone == convBad {
-		ink = colourBad
+		ink = colorRef(lightRoles.bad)
 	}
 	call(procSetTextColor, dc, ink)
 	call(procSetBkColor, dc, sysColour(colorButtonFace))
@@ -642,16 +628,16 @@ func (w *convsWindow) draw(d *drawItem) {
 		return
 	}
 	e := w.entries[d.itemID]
-	back, ink, muted := uintptr(colorWindow), sysColour(colorWindowText), uintptr(colourMuted)
+	back, ink, muted := uintptr(colorWindow), sysColour(colorWindowText), colorRef(lightRoles.muted)
 	if contrast() {
 		muted = ink
 	}
 	switch {
 	case d.state&odsSelected != 0 && getFocus() == d.hwnd:
-		back, ink = colorHighlight, sysColour(colorHighlightTx)
+		back, ink = colorHighlight, sysColour(colorHighlightTxt)
 		muted = ink
 	case d.state&odsSelected != 0 && contrast():
-		back, ink = colorHighlight, sysColour(colorHighlightTx)
+		back, ink = colorHighlight, sysColour(colorHighlightTxt)
 		muted = ink
 	case d.state&odsSelected != 0:
 		back = colorButtonFace

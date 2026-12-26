@@ -1,9 +1,10 @@
 #!/bin/bash
-# Builds Fazai.app for Intel and Apple silicon, and a zip of it. It needs Go and the Command Line Tools,
-# not Xcode. It never opens the app, installs it or notarizes it.
+# Builds Fazai.app for Intel and Apple silicon, and a zip of it. It needs Go, Rust and the Command Line
+# Tools, not Xcode. It never opens the app, installs it or notarizes it.
 #
 #   scripts/macos/build.sh                  # dist/macos/Fazai.app and fazai-<version>-macos.zip
 #   scripts/macos/build.sh --out <folder>   # relative to your current folder
+#   scripts/macos/build.sh --no-voice       # without the local voice, which is what needs Rust
 #
 # The app gets an ad-hoc signature, which needs no certificate. To sign with one of yours, name it:
 #
@@ -22,6 +23,7 @@ fail() {
 min_macos=14.0
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
 out="$root/dist/macos"
+voice=1
 while [ $# -gt 0 ]; do
   case $1 in
     --out)
@@ -29,8 +31,12 @@ while [ $# -gt 0 ]; do
       out=$2
       shift 2
       ;;
+    --no-voice)
+      voice=
+      shift
+      ;;
     -h | --help)
-      sed -n '2,14s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+      sed -n '2,15s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
       exit 0
       ;;
     *) fail "unknown argument: $1" ;;
@@ -38,6 +44,11 @@ while [ $# -gt 0 ]; do
 done
 [ "$(uname -s)" = Darwin ] || fail "the macOS app can only be built on macOS"
 identity=${FAZAI_SIGN_IDENTITY:--}
+cargo_home=${CARGO_HOME:-$HOME/.cargo}
+if [ -n "$voice" ]; then
+  command -v cargo >/dev/null || fail "fazai-voice, the program behind the local voice, needs Rust: install it from https://rustup.rs, or pass --no-voice to build the app without the local voice"
+  case "$root$cargo_home" in *\'*) fail "cargo can't be given a path with an apostrophe: $root, $cargo_home" ;; esac
+fi
 
 mkdir -p -- "$out"
 out=$(cd -- "$out" && pwd -P)
@@ -59,6 +70,28 @@ app="$work/Fazai.app"
 bin="$app/Contents/MacOS/fazai"
 resources="$app/Contents/Resources"
 mkdir -p "$app/Contents/MacOS" "$resources/extension"
+
+# fazai-voice speaks with the local model. fazai looks for it beside its own program.
+if [ -n "$voice" ]; then
+  helper="$app/Contents/MacOS/fazai-voice"
+  # Cargo would take these flags in place of those in voice/.cargo/config.toml.
+  unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS
+  for target in x86_64-apple-darwin aarch64-apple-darwin; do
+    # In its own folder, for that file. The remapped paths are the Makefile's.
+    (cd voice && MACOSX_DEPLOYMENT_TARGET=$min_macos cargo build --release --locked --target "$target" --target-dir target \
+      --config "target.'cfg(all())'.rustflags=['--remap-path-prefix=$cargo_home=cargo', '--remap-path-prefix=$root=fazai']") ||
+      fail "fazai-voice couldn't be built for $target. If Rust lacks that target: rustup target add $target"
+  done
+  lipo -create voice/target/{x86_64,aarch64}-apple-darwin/release/fazai-voice -output "$helper"
+  lipo "$helper" -verify_arch x86_64 arm64 || fail "fazai-voice doesn't have both architectures"
+  go run ./internal/voicecheck "$helper" || fail "fazai-voice didn't pass its check"
+  for path in "$root" "$cargo_home" "$HOME/"; do
+    if grep -aqF -- "$path" "$helper"; then
+      fail "fazai-voice still contains a local path: $path"
+    fi
+  done
+  cp voice/THIRD-PARTY-NOTICES.txt "$resources/THIRD-PARTY-NOTICES-fazai-voice.txt"
+fi
 
 # Apple's linker writes the minimum macOS into the binary; Go's own would write its own minimum.
 export CGO_ENABLED=1 CGO_CFLAGS="-O2 -g -mmacosx-version-min=$min_macos"
@@ -103,6 +136,10 @@ cp LICENSE "$resources/LICENSE"
 # screen. fazai needs no exception from it, so there is no entitlements file. No timestamp: only
 # notarized apps need one, and it would send a request to Apple.
 xattr -cr "$app"
+# Code inside the app is signed before the app, whose signature covers it.
+if [ -n "$voice" ]; then
+  codesign --force --options runtime --timestamp=none --identifier io.github.nathabonfim59.fazai.voice --sign "$identity" "$helper"
+fi
 codesign --force --options runtime --timestamp=none --sign "$identity" "$app"
 codesign --verify --strict --deep "$app"
 
@@ -114,3 +151,6 @@ mv "$app" "$out/Fazai.app"
 mv -f "$work/app.zip" "$zip"
 echo "built $out/Fazai.app (version $version)"
 echo "built $zip"
+if [ -z "$voice" ]; then
+  echo "build.sh: built without fazai-voice: the local voice won't work" >&2
+fi

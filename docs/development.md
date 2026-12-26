@@ -47,7 +47,7 @@ make voice            # bin/fazai-voice, beside bin/fazai, where fazai looks fir
 make voice-check      # formatting, lints, tests, licences, and no network code
 ```
 
-It needs Rust and, on Linux, alsa-lib. fazai looks for the program beside its own, then in `../lib/fazai`, then in `PATH`. The two talk in JSON lines, described at the top of `voice/src/main.rs`.
+It needs Rust and, on Linux, alsa-lib. The Windows and macOS build scripts build it themselves and put it beside fazai. `internal/voicecheck` reads what the finished program imports, on all three: it fails when that includes sockets, a library the system lacks, or a function newer than macOS 14.0. fazai looks for the program beside its own, then in `../lib/fazai`, then in `PATH`. The two talk in JSON lines, described at the top of `voice/src/main.rs`.
 
 The model library is pinned to an exact version, as is the model in `internal/speech/local/model.go`: change either on purpose, and listen to the result. After a change of `voice/Cargo.lock`, run `python3 scripts/voice-notices.py` to update the licence list.
 
@@ -68,7 +68,7 @@ FAZAI_LIVE_SPEECH=1 FAZAI_VOICE_HELPER=$PWD/bin/fazai-voice FAZAI_VOICE_DIR=$HOM
 
 ## Releases
 
-Pushing a `v*` tag runs `make check`, builds the Arch package and a tarball with `scripts/package-arch.sh`, and publishes a GitHub release. Versions before 1.0 are marked as pre-releases.
+Pushing a `v*` tag runs `make check`, builds the Arch package and a tarball with `scripts/package-arch.sh` and a zip for Windows with `scripts/windows/build.ps1`, and publishes a GitHub release. Versions before 1.0 are marked as pre-releases.
 
 ## Design
 

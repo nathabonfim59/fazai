@@ -34,6 +34,7 @@ type formOps interface {
 	Hide() (visible, key bool, err error)
 	Key() bool
 	Close()
+	themedWindow
 }
 
 // formScale lays the window out in points; the window server does the rest.
@@ -169,6 +170,7 @@ func (m *macSettings) make() (err error) {
 		return err
 	}
 	m.f = f
+	m.h.wear(f)
 	return nil
 }
 
@@ -182,7 +184,7 @@ var macKinds = map[ctlKind]cocoa.ControlKind{
 func mutedText(id ctlID) bool {
 	switch id {
 	case ctlApplied, ctlAgentHint, ctlEffortHint, ctlApprovalsHint, ctlTakeoverHint, ctlLanguageHint, ctlFollowUpHint,
-		ctlSpeakStepsHint, ctlSpeakRepliesHint, ctlSpeakLocalHint, ctlSpeakEngineHint, ctlVoiceENHint, ctlVoicePTHint, ctlVoicesHidden, ctlOverlayHint, ctlEdgeHint, ctlHTMLHint, ctlSetupIntro, ctlPermissionHint:
+		ctlSpeakStepsHint, ctlSpeakRepliesHint, ctlSpeakLocalHint, ctlSpeakEngineHint, ctlVoiceENHint, ctlVoicePTHint, ctlVoicesHidden, ctlOverlayHint, ctlEdgeHint, ctlThemeHint, ctlHTMLHint, ctlSetupIntro, ctlPermissionHint:
 		return true
 	}
 	return false
@@ -478,6 +480,7 @@ func (m *macSettings) free() {
 	if err := m.ref.unregister(); err != nil {
 		slog.Debug("winhud: unregister the settings window", "err", err)
 	}
+	m.h.unwear(m.f)
 	m.f.Close()
 	m.f = nil
 }

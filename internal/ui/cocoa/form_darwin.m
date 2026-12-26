@@ -89,22 +89,6 @@ NSFont *fz_ui_form_font(BOOL heading) {
 
 static BOOL fz_ui_bold(int kind) { return kind == fz_ui_ctl_heading || kind == fz_ui_ctl_row; }
 
-// A colour for text, dark on a light window and light on a dark one.
-NSColor *fz_ui_tone(int tone) {
-	if (tone == 1) return NSColor.secondaryLabelColor;
-	if (tone != 2 && tone != 3) return NSColor.labelColor;
-	return [NSColor colorWithName:nil
-		      dynamicProvider:^NSColor *(NSAppearance *a) {
-			      NSAppearanceName n = [a bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]];
-			      BOOL dark = [n isEqualToString:NSAppearanceNameDarkAqua];
-			      if (tone == 2)
-				      return dark ? [NSColor colorWithSRGBRed:1 green:0.76 blue:0.4 alpha:1]
-						  : [NSColor colorWithSRGBRed:0.54 green:0.31 blue:0 alpha:1];
-			      return dark ? [NSColor colorWithSRGBRed:1 green:0.54 blue:0.5 alpha:1]
-					  : [NSColor colorWithSRGBRed:0.77 green:0.17 blue:0.11 alpha:1];
-		      }];
-}
-
 static NSString *fz_ui_string(const char *s) { return (s ? [NSString stringWithUTF8String:s] : nil) ?: @""; }
 
 // The view a control is changed through: the document of one that scrolls itself.
@@ -312,7 +296,7 @@ static void fz_ui_let_go(NSView *in) {
 	}
 }
 
-char *fz_ui_form_add(void *form, int ctl, int kind, int body, int tone, int group, const char *text, const char *name) {
+char *fz_ui_form_add(void *form, int ctl, int kind, int body, const fz_ui_pair *ink, int group, const char *text, const char *name) {
 	FZ_UI_TRY
 		FZ_UI_MAIN
 		FZUIForm *f = (__bridge FZUIForm *)form;
@@ -326,7 +310,7 @@ char *fz_ui_form_add(void *form, int ctl, int kind, int body, int tone, int grou
 			NSTextField *l = [NSTextField wrappingLabelWithString:title];
 			l.selectable = NO;
 			l.font = fz_ui_form_font(kind == fz_ui_ctl_heading);
-			if (tone) l.textColor = fz_ui_tone(tone);
+			if (ink) l.textColor = fz_ui_ink(ink->light, ink->dark);
 			v = l;
 			break;
 		}
@@ -361,7 +345,7 @@ char *fz_ui_form_add(void *form, int ctl, int kind, int body, int tone, int grou
 			b.bordered = NO;
 			b.font = fz_ui_form_font(kind == fz_ui_ctl_row);
 			b.alignment = kind == fz_ui_ctl_row ? NSTextAlignmentLeft : NSTextAlignmentCenter;
-			if (kind == fz_ui_ctl_flat) b.contentTintColor = NSColor.linkColor;
+			if (ink) b.contentTintColor = fz_ui_ink(ink->light, ink->dark);
 			b.tag = ctl;
 			v = b;
 			break;
@@ -433,11 +417,11 @@ char *fz_ui_form_add(void *form, int ctl, int kind, int body, int tone, int grou
 			break;
 		}
 		case fz_ui_ctl_items:
-			v = fz_ui_items_new(ctl, f);
+			v = fz_ui_items_new(ctl, ink, f);
 			break;
 		case fz_ui_ctl_story:
 		case fz_ui_ctl_note:
-			v = fz_ui_story_new(kind, ctl, tone, title);
+			v = fz_ui_story_new(kind, ctl, ink, title);
 			break;
 		default:
 			return fz_ui_error(@"no such control");
@@ -712,6 +696,13 @@ char *fz_ui_form_hide(void *form, int *visible, int *key) {
 	FZ_UI_CATCH
 }
 
+char *fz_ui_form_theme(void *form, int theme) {
+	FZ_UI_TRY
+		FZ_UI_MAIN
+		fz_ui_dress((__bridge FZUIForm *)form, theme);
+	FZ_UI_CATCH
+}
+
 int fz_ui_form_is_key(void *form) { return ((__bridge FZUIForm *)form).keyWindow; }
 
 void fz_ui_form_free(void *form) {
@@ -754,7 +745,7 @@ char *fz_ui_form_draw(void *form, double w, double h, int dark, uint8_t *bgra, i
 	FZ_UI_TRY
 		FZ_UI_MAIN
 		FZUIForm *f = (__bridge FZUIForm *)form;
-		f.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+		fz_ui_dress(f, dark ? 2 : 1);
 		[f setContentSize:NSMakeSize(w, h)];
 		[f.page layoutSubtreeIfNeeded];
 		return fz_ui_view_draw(f.page, bgra, pw, ph);

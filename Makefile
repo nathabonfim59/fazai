@@ -61,4 +61,4 @@ voice-check: voice
 	cd voice && $(CARGO) test $(VOICE_FLAGS)
 	python3 -I scripts/voice-notices.py --check
 	@if grep -aqF -- "$(HOME)/" bin/fazai-voice; then echo "bin/fazai-voice contains a local path"; exit 1; fi
-	@if [ "$$(uname -s)" = Linux ] && nm -D --undefined-only bin/fazai-voice | grep -wE '(connect|bind|getaddrinfo)(@.*)?'; then echo "bin/fazai-voice can open connections"; exit 1; fi
+	go run ./internal/voicecheck bin/fazai-voice

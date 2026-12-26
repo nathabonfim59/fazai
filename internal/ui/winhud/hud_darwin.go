@@ -43,7 +43,9 @@ type HUD struct {
 	voices voice.Host // for prefs; nil without voices
 	hotKey hotKeyOps  // the shortcut that opens the prompt, nil when it is off or taken
 	views  *stageHost
-	busy   bool // a pass runs: one that comes inside it waits for the next
+	theme  core.Theme     // the saved one, as the windows have it; see wear
+	themed []themedWindow // what follows it
+	busy   bool           // a pass runs: one that comes inside it waits for the next
 }
 
 // Options are the HUD's choices that core.Settings has no field for.
@@ -221,6 +223,7 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 	l := newHUDLoop(h.plat, overlayLink{h.ov}, ctl, time.Now, fail)
 	h.loop = l
 	h.prompt = newMacPrompt(h, ctl)
+	h.theme = ctl.Settings().Theme
 	defer func() {
 		if h.hotKey != nil {
 			if e := h.hotKey.Close(); e != nil {
@@ -340,6 +343,9 @@ func (h *HUD) startMenu(ctl core.Controller, st core.Status) {
 // apply takes one controller event. Main thread.
 func (h *HUD) apply(ev core.Event) {
 	h.loop.apply(ev)
+	if ev.Kind == core.EvSettings {
+		h.retheme(h.prefs.ctl.Settings().Theme)
+	}
 	h.prompt.follow(ev)
 	h.prefs.follow(ev)
 	h.convs.follow(ev)

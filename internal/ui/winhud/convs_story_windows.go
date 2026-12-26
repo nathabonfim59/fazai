@@ -26,7 +26,6 @@ const (
 	richEditClass   = "RICHEDIT50W"
 	esNoOLEDragDrop = 0x0008
 
-	emLineScroll      = 0x00B6
 	emPosFromChar     = 0x00D6
 	emCharFromPos     = 0x00D7
 	emExGetSel        = 0x0434
@@ -291,9 +290,9 @@ func storyInks() (inks [conversations.InkCount]uintptr) {
 	if contrast() {
 		return inks // the user's own colours, for everything
 	}
-	inks[conversations.InkMeta] = colourMuted
-	inks[conversations.InkBad] = colourBad
-	inks[conversations.InkWarn] = colourWarn
+	inks[conversations.InkMeta] = colorRef(lightRoles.muted)
+	inks[conversations.InkBad] = colorRef(lightRoles.bad)
+	inks[conversations.InkWarn] = colorRef(lightRoles.warn)
 	return inks
 }
 

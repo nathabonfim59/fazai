@@ -65,16 +65,21 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: Build fazai.exe
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      # A folder and not the bare program: fazai looks for fazai-voice.exe beside itself.
+      - name: Build fazai.exe and fazai-voice.exe
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          ./scripts/windows/build.ps1 -Check -Out "dist/fazai-$($env:TAG.TrimStart('v'))-windows-amd64.exe"
+          $name = "fazai-$($env:TAG.TrimStart('v'))-windows-amd64"
+          ./scripts/windows/build.ps1 -Check -Out "dist/$name/fazai.exe"
+          Copy-Item LICENSE "dist/$name/LICENSE.txt"
+          Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
       - uses: actions/upload-artifact@v7
         with:
           name: dist-windows
-          path: dist/*.exe
+          path: dist/*.zip
           if-no-files-found: error
 
   publish:

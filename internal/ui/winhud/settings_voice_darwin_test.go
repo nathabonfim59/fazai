@@ -88,7 +88,7 @@ func TestMacOnlyTheUserDownloads(t *testing.T) {
 		t.Error("a test without a click played during a turn")
 	}
 	r.main(func() {
-		if s := f.states[int(ctlSpeakLocalHint)]; !strings.Contains(s.Text, "doesn't include") {
+		if s := f.states[int(ctlSpeakLocalHint)]; !strings.Contains(s.Text, "downloaded once") {
 			t.Errorf("the local model is explained as %q", s.Text)
 		}
 	})

@@ -66,7 +66,7 @@ fazai voice test "text" --wav a.wav  write it to a sound file instead
 
 The local model is [Phonon 31M](https://huggingface.co/gradium/phonon-31m-en): 65 MB, English only, Apache 2.0 licence. It comes from huggingface.co, and only when you ask for it. fazai checks every file against a checksum it carries. After that nothing you hear leaves your computer: the program that speaks, `fazai-voice`, has no network code.
 
-The model is kept in `~/.local/share/fazai/voices` (macOS: `~/Library/Application Support/fazai/voices`, Windows: `%LOCALAPPDATA%\fazai\voices`). On Intel and AMD it needs a processor with AVX2, which nearly all since 2015 have. The Linux package includes `fazai-voice`; on macOS and Windows use the system's voices, or [build it](./development.md#voice).
+The model is kept in `~/.local/share/fazai/voices` (macOS: `~/Library/Application Support/fazai/voices`, Windows: `%LOCALAPPDATA%\fazai\voices`). On Intel and AMD it needs a processor with AVX2, which nearly all since 2015 have. The Linux package, the Windows zip and the macOS app include `fazai-voice`. If you build fazai another way, [build it too](./development.md#voice).
 
 ## Yolo
 

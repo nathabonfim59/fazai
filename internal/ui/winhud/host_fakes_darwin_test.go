@@ -327,6 +327,11 @@ func (h *fakeHotKey) Close() error {
 	return nil
 }
 
+// fakeTheme is a window's look.
+type fakeTheme struct{ theme cocoa.Theme }
+
+func (f *fakeTheme) SetTheme(t cocoa.Theme) error { f.theme = t; return nil }
+
 // fakePrompt is the prompt's panel, with the text typed into it. keeps is one that would not
 // give the keyboard up.
 type fakePrompt struct {
@@ -338,6 +343,7 @@ type fakePrompt struct {
 	text                 string
 	at                   cocoa.Rect
 	shows                int
+	fakeTheme
 }
 
 func (m *fakeMac) newPrompt(l cocoa.PromptLook, ev cocoa.PromptEvents) (promptOps, error) {
@@ -406,6 +412,7 @@ type fakeForm struct {
 	names                map[int]string
 	shows, keyed         int
 	w, h                 float64
+	fakeTheme
 }
 
 func (m *fakeMac) newForm(title string, w, h, minW, minH float64, ev cocoa.FormEvents) (formOps, error) {
@@ -793,6 +800,7 @@ type fakeOpen struct {
 	message         string
 	visible, closed bool
 	done            func([]string)
+	fakeTheme
 }
 
 func (m *fakeMac) newOpenPanel(files bool, message, _ string, done func([]string)) (openOps, error) {

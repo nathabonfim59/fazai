@@ -29,6 +29,10 @@ var (
 	filters = map[uint64]func(Input) bool{}
 )
 
+func promptInk(i Ink) C.fz_ui_prompt_ink {
+	return C.fz_ui_prompt_ink{light: C.uint32_t(i.Light), dark: C.uint32_t(i.Dark)}
+}
+
 // NewPrompt makes a hidden prompt.
 func NewPrompt(l PromptLook, ev PromptEvents) (*Prompt, error) {
 	if ev.Allow == nil || ev.Send == nil || ev.Leave == nil {
@@ -38,7 +42,7 @@ func NewPrompt(l PromptLook, ev PromptEvents) (*Prompt, error) {
 	defer C.free(unsafe.Pointer(placeholder))
 	defer C.free(unsafe.Pointer(name))
 	look := C.fz_ui_prompt_look{
-		plate: C.uint32_t(l.Plate), border: C.uint32_t(l.Border), text: C.uint32_t(l.Text), muted: C.uint32_t(l.Muted),
+		plate: promptInk(l.Plate), border: promptInk(l.Border), text: promptInk(l.Text), muted: promptInk(l.Muted),
 		radius: C.double(l.Radius), inset: C.double(l.Inset), size: C.double(l.Size),
 	}
 	p := &Prompt{id: lastID.Add(1)}
@@ -69,6 +73,14 @@ func (p *Prompt) Hide() (visible, key bool, err error) {
 	var v, k C.int
 	err = failure("hide the prompt", C.fz_ui_prompt_hide(p.ref, &v, &k))
 	return v != 0, k != 0, err
+}
+
+// SetTheme changes how it looks, at once.
+func (p *Prompt) SetTheme(t Theme) error {
+	if p.ref == nil {
+		return errPromptClosed
+	}
+	return failure("colour the prompt", C.fz_ui_prompt_theme(p.ref, C.int(t)))
 }
 
 // Key reports whether it has the keyboard.

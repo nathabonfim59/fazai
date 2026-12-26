@@ -265,6 +265,9 @@ func (n *nativeView) lightNow() bool {
 	if !n.framed() { // dark like the HUD above it: images read best on a dark ground
 		return false
 	}
+	if n.st.look.contrast {
+		return n.st.look.light
+	}
 	switch n.st.theme {
 	case core.ThemeLight:
 		return true

@@ -19,8 +19,7 @@ import (
 )
 
 // The settings window: standard controls, so keyboard use and UI Automation names work as in
-// any Windows dialog, in the light system colours. Windows has no documented dark mode for
-// these controls.
+// any Windows dialog. Their colours are the skin's.
 
 var (
 	procSendMessageW           = user32.NewProc("SendMessageW")
@@ -138,6 +137,7 @@ type scrollInfo struct {
 // settingsView is the window and its controls: settings-thread state.
 type settingsView struct {
 	hwnd, body uintptr
+	skin       *skin
 	ctls       map[ctlID]uintptr
 	ids        map[uintptr]ctlID
 	kinds      map[ctlID]ctlKind
@@ -217,7 +217,7 @@ func createControl(ex uintptr, class, title string, style uintptr, parent, id ui
 	}
 	// ABI: CreateWindowExW; see newHUDWindow. A NULL instance finds system classes.
 	var inst uintptr
-	if parent == 0 || class == settingsViewClass {
+	if parent == 0 || class == settingsViewClass || class == barClassName {
 		var h windows.Handle
 		if err := windows.GetModuleHandleEx(0, nil, &h); err != nil {
 			return 0, fmt.Errorf("winhud: find the module: %w", err)
@@ -248,7 +248,7 @@ func (w *settingsWindow) create() (err error) {
 		return err
 	}
 	w.view = settingsView{hwnd: hwnd, ctls: map[ctlID]uintptr{}, ids: map[uintptr]ctlID{},
-		kinds: map[ctlID]ctlKind{}}
+		kinds: map[ctlID]ctlKind{}, skin: newSkin(hwnd, w.ctl.Settings().Theme, nil)}
 	settingsByHandleMu.Lock()
 	settingsByHandle[hwnd] = w
 	settingsByHandleMu.Unlock()
@@ -264,6 +264,7 @@ func (w *settingsWindow) create() (err error) {
 	settingsByHandleMu.Lock()
 	settingsByHandle[w.view.body] = w
 	settingsByHandleMu.Unlock()
+	w.view.skin.scrolls(w.view.body, w.scrollBody)
 
 	specs := creationOrder(settingsControls())
 	firstRadio := map[ctlID]bool{}
@@ -316,9 +317,10 @@ func (w *settingsWindow) create() (err error) {
 			return err
 		}
 		w.view.ctls[s.id], w.view.ids[c], w.view.kinds[s.id] = c, s.id, s.kind
+		w.view.skin.dress(c)
 	}
-	cue(w.view.ctls[ctlSearch], copybook.Text(copybook.SettingsModelSearch))
-	cue(w.view.ctls[ctlLanguage], copybook.Text(copybook.SettingsLanguagePlaceholder))
+	w.view.skin.cue(w.view.ctls[ctlSearch], copybook.Text(copybook.SettingsModelSearch))
+	w.view.skin.cue(w.view.ctls[ctlLanguage], copybook.Text(copybook.SettingsLanguagePlaceholder))
 	return w.place()
 }
 
@@ -584,6 +586,7 @@ func (w *settingsWindow) refresh() {
 	voices := speechStates(v.states, w.speech)
 	v.states[ctlPlugins] = ctlState{hidden: w.plugs == nil}
 	v.states[ctlConvs] = ctlState{hidden: w.convs == nil}
+	v.states[ctlSetup] = ctlState{hidden: w.setup == nil}
 	for id, st := range v.states {
 		c := v.ctls[id]
 		if st.setText {
@@ -881,6 +884,10 @@ func (w *settingsWindow) click(id ctlID, checked bool) {
 		w.convs.present()
 		return
 	}
+	if id == ctlSetup && w.setup != nil {
+		w.setup.present()
+		return
+	}
 	if acts, grants := voiceAct(id); acts && !w.access().may(w.byUser(), grants) {
 		return
 	}
@@ -945,6 +952,11 @@ func (w *settingsWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintpt
 		delete(settingsByHandle, hwnd)
 		settingsByHandleMu.Unlock()
 		return 0, false
+	}
+	if v.skin != nil {
+		if r, ok := v.skin.message(hwnd, m, wp, lp); ok {
+			return r, true
+		}
 	}
 	if m == wmCommand {
 		if lp != 0 {
@@ -1059,6 +1071,7 @@ func (w *settingsWindow) destroy() error {
 	delete(settingsByHandle, v.hwnd)
 	delete(settingsByHandle, v.body)
 	settingsByHandleMu.Unlock()
+	v.skin.free()
 	for _, f := range []uintptr{v.font, v.titleFont} {
 		if f != 0 {
 			call(procDeleteObject, f)

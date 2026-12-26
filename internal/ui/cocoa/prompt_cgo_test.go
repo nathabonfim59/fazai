@@ -9,7 +9,7 @@ import (
 
 func testLook() PromptLook {
 	return PromptLook{
-		Plate: 0x101010, Border: 0x303030, Text: 0xf0f0f0, Muted: 0x909090,
+		Plate: Ink{0xfafafa, 0x101010}, Border: Ink{0xd0d0d0, 0x303030}, Text: Ink{0x101010, 0xf0f0f0}, Muted: Ink{0x606060, 0x909090},
 		Radius: 12, Inset: 16, Size: 15, Placeholder: "Type a request…", Name: "fazai",
 	}
 }
@@ -37,6 +37,9 @@ func TestPromptHidden(t *testing.T) {
 		p.enter("envie a declaração 👍", false)
 		p.enter("draft", true)
 		if err := p.Clear(); err != nil {
+			t.Error(err)
+		}
+		if err := p.SetTheme(ThemeDark); err != nil {
 			t.Error(err)
 		}
 		pix, w, h, failed = p.draw(300, 48, 2)

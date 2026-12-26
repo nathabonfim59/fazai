@@ -26,7 +26,7 @@ install:
     note: Needs Go 1.27, GTK 4 and gtk4-layer-shell.
     link: { text: Full steps, link: /get-started }
   - name: Windows
-    download: { text: Download the .exe from Releases, link: https://github.com/nathabonfim59/fazai/releases }
+    download: { text: Download the .zip from Releases, link: https://github.com/nathabonfim59/fazai/releases }
     note: Early preview. You bind the talk key yourself.
     link: { text: Windows guide, link: /windows }
   - name: macOS

@@ -134,6 +134,12 @@ Open it with `fazai ctl show window`, or on its Conversations page with
   or ":dark" means dark, and anything else means light. Each setting is read and watched only
   where this GTK provides it. Both stylesheets are parsed when the window is built, so a change
   while it is open swaps them without an unstyled frame.
+- **Appearance on Windows and macOS.** The same setting colours every native window. On Windows
+  the colours are by role in `winhud/looks.go`, and each window asks its `skin` for them. In the
+  dark look fazai draws the buttons, checks, sliders, edges and scroll bars, because Windows has
+  no documented dark mode for them. High contrast always wins, in the system's own colours; a plugin's window only turns light or dark with it. On
+  macOS the window's `NSAppearance` does it, and `cocoa/theme.go` has the few text colours that
+  the system's own don't make readable. Text has at least 4.5:1 in both looks; tests check it.
 - **Showing.** The window is built on the first show and reused. A page is built the first time
   it is shown. Conversations comes first, and later shows return to the page last shown. Opening
   from hidden puts keyboard focus on the current page's sidebar button.
@@ -189,8 +195,9 @@ Open it with `fazai ctl show window`, or on its Conversations page with
   it, focus moves to the first model row.
 - **Custom HTML screens.** A switch under Screen, off by default, lets plugins and the agent show
   pages of their own. When WebKitGTK 6 or its sandbox can't be used, the row says why; the check
-  runs off the main thread each time the page opens. Only Linux has the switch, and the other
-  systems keep the saved value. Turning it off closes open pages.
+  runs off the main thread each time the page opens. The Windows and macOS settings windows have the
+  switch too, and ask what is missing when they open or get the focus. The switch can be used
+  whatever the row says. Turning it off closes open pages.
 - **Voice.** Two switches, both off by default: "Say what fazai is doing" and "Read the start of the
   answer". The first one's description is the privacy promise, so it is always in sight: names of
   buttons and windows are said, typed text and commands never are, and all of it stays on this
@@ -206,8 +213,8 @@ Open it with `fazai ctl show window`, or on its Conversations page with
   once; the rest waits for Save. The engine is asked off the main thread, and never while both
   switches are off. The Windows and macOS settings
   windows have all of this in native controls: progress is text, "Test the English voice" names what
-  it tests, and Download reads Retry after a failure. There the system voice is the suggested one,
-  and the local model says up front that it needs `fazai-voice`, which those builds don't include.
+  it tests, and Download reads Retry after a failure. There the system voice is the suggested one.
+  When `fazai-voice` is missing, as in a build without Rust, the window says so and offers no download.
 - **Approvals.** The choices are "Important steps", "Every change", "Commands only" and "Yolo".
   Commands only still asks before shell commands. Yolo asks for nothing and warns that even
   shell commands run without asking. "Require takeover detection" means fazai acts only while

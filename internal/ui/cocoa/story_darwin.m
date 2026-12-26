@@ -111,7 +111,7 @@ static void fz_ui_story_go(NSTextView *t, CGFloat y) {
 }
 @end
 
-NSView *fz_ui_story_new(int kind, int ctl, int tone, NSString *text) {
+NSView *fz_ui_story_new(int kind, int ctl, const fz_ui_pair *ink, NSString *text) {
 	NSRect r = NSMakeRect(0, 0, 100, 20);
 	// Its own layout manager, so that heights are exact however long the text is.
 	NSTextStorage *store = [NSTextStorage new];
@@ -130,7 +130,9 @@ NSView *fz_ui_story_new(int kind, int ctl, int tone, NSString *text) {
 	t.maxSize = NSMakeSize(CGFLOAT_MAX, CGFLOAT_MAX);
 	t.autoresizingMask = NSViewWidthSizable;
 	t.font = fz_ui_form_font(NO);
-	t.textColor = fz_ui_tone(tone);
+	t.textColor = ink ? fz_ui_ink(ink->light, ink->dark) : NSColor.labelColor;
+	// The rest of a link's look is in its run: the system's link colour is too pale on white.
+	t.linkTextAttributes = @{NSUnderlineStyleAttributeName : @(NSUnderlineStyleSingle), NSCursorAttributeName : NSCursor.pointingHandCursor};
 	BOOL story = kind == fz_ui_ctl_story;
 	t.drawsBackground = story;
 	t.backgroundColor = NSColor.textBackgroundColor;
@@ -160,27 +162,17 @@ static NSDictionary *fz_ui_story_look(const fz_ui_run *r) {
 	p.firstLineHeadIndent = r->in;
 	p.headIndent = r->in;
 	NSFont *font = fz_ui_form_font(NO);
-	int tone = 0;
 	switch (r->ink) {
-	case 1:
-		tone = 1;
-		break;
 	case 2:
 		font = [NSFont boldSystemFontOfSize:NSFont.systemFontSize];
 		break;
 	case 3:
 		font = [NSFont monospacedSystemFontOfSize:NSFont.smallSystemFontSize weight:NSFontWeightRegular];
 		break;
-	case 4:
-		tone = 3;
-		break;
-	case 5:
-		tone = 2;
-		break;
 	}
 	NSMutableDictionary *d = [@{
 		NSFontAttributeName : font,
-		NSForegroundColorAttributeName : fz_ui_tone(tone),
+		NSForegroundColorAttributeName : r->own ? fz_ui_ink(r->colour.light, r->colour.dark) : NSColor.labelColor,
 		NSParagraphStyleAttributeName : p,
 	} mutableCopy];
 	if (r->ink == 6) d[NSLinkAttributeName] = @"fazai:step"; // clickedOnLink: takes it
@@ -261,6 +253,7 @@ void fz_ui_story_select(void *form, int ctl, int from, int to, double y) {
 
 // A list whose rows are pressed, not only selected.
 @interface FZUIItems : NSTableView
+@property(nonatomic, strong) NSColor *ink;
 @end
 @implementation FZUIItems
 - (void)tell:(int)on {
@@ -298,8 +291,21 @@ void fz_ui_story_select(void *form, int ctl, int from, int to, double y) {
 
 @interface FZUIItem : NSTableCellView
 @property(nonatomic, strong) NSTextField *when, *meta;
+@property(nonatomic, strong) NSColor *ink;
+@property(nonatomic) BOOL dim;
 @end
 @implementation FZUIItem
+// AppKit turns only its own colours over on the highlight of a selected row.
+- (void)recolour {
+	BOOL lit = self.backgroundStyle == NSBackgroundStyleEmphasized;
+	NSColor *on = NSColor.alternateSelectedControlTextColor;
+	self.when.textColor = self.meta.textColor = lit ? on : self.ink;
+	self.textField.textColor = lit ? on : self.dim ? NSColor.tertiaryLabelColor : NSColor.labelColor;
+}
+- (void)setBackgroundStyle:(NSBackgroundStyle)style {
+	[super setBackgroundStyle:style];
+	[self recolour];
+}
 @end
 
 static NSTextField *fz_ui_item_label(NSView *in) {
@@ -312,8 +318,9 @@ static NSTextField *fz_ui_item_label(NSView *in) {
 	return l;
 }
 
-NSView *fz_ui_items_new(int ctl, id<NSTableViewDataSource, NSTableViewDelegate> owner) {
+NSView *fz_ui_items_new(int ctl, const fz_ui_pair *ink, id<NSTableViewDataSource, NSTableViewDelegate> owner) {
 	FZUIItems *t = [FZUIItems new];
+	t.ink = ink ? fz_ui_ink(ink->light, ink->dark) : NSColor.labelColor;
 	NSTableColumn *c = [[NSTableColumn alloc] initWithIdentifier:@"row"];
 	c.resizingMask = NSTableColumnAutoresizingMask;
 	[t addTableColumn:c];
@@ -352,7 +359,7 @@ NSView *fz_ui_items_cell(NSTableView *t, NSString *row) {
 		cell.textField = title;
 		cell.when = fz_ui_item_label(cell);
 		cell.meta = fz_ui_item_label(cell);
-		cell.when.textColor = cell.meta.textColor = NSColor.secondaryLabelColor;
+		cell.ink = ((FZUIItems *)t).ink;
 		[cell.when setContentCompressionResistancePriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
 		[cell.when setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
 		[title setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
@@ -374,6 +381,7 @@ NSView *fz_ui_items_cell(NSTableView *t, NSString *row) {
 	cell.when.stringValue = f[1];
 	cell.meta.stringValue = f[2];
 	cell.accessibilityLabel = f[3];
-	cell.textField.textColor = f[4].length ? NSColor.tertiaryLabelColor : NSColor.labelColor;
+	cell.dim = f[4].length > 0;
+	[cell recolour];
 	return cell;
 }
