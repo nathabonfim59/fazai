@@ -276,6 +276,7 @@ end
 - Leave to read is never leave to write: that is a question of its own. Both are asked in yolo mode too, once for each folder, and count until the user takes them back in the settings or with `fazai plugin folder <id> remove <folder>`.
 - For a folder of `permissions` that the user switched off, it asks too, and a yes switches it back on.
 - A program in a folder the plugin may write to can't be run with `fazai.run`.
+- `fazai.run` looks for programs only in folders of `PATH` that no other user of the computer can write to, apart from administrators. On Windows this goes by the permissions of the folder and of the program, and what can't be read isn't used. Program Files, your own folders, Store programs, scoop and winget pass. A folder made directly in `C:\` often doesn't: Windows lets every user change what is in it.
 
 ### Tools for fazai.call
 

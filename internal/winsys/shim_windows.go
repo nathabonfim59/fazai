@@ -124,10 +124,14 @@ func regularFile(path string) error {
 	if err != nil {
 		return err
 	}
-	if !st.Mode().IsRegular() {
-		return fmt.Errorf("%s is not a regular file", path)
+	if st.Mode().IsRegular() {
+		return nil
 	}
-	return nil
+	// A Store program is started through its alias, which is no regular file to Go.
+	if alias, err := AppAlias(path); err == nil && alias != "" && strings.EqualFold(filepath.Ext(path), ".exe") {
+		return nil
+	}
+	return fmt.Errorf("%s is not a regular file", path)
 }
 
 // resolveShim reads an npm cmd-shim and returns the program it would run.

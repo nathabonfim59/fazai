@@ -71,6 +71,7 @@ func (h *HUD) tick(_ gtk.Widgetter, clock gdk.FrameClocker) bool {
 	if h.unplaced > 0 {
 		h.unplaced--
 	}
+	h.readFrame()
 	if h.syncs > 0 {
 		h.syncs--
 		h.syncRegion()
@@ -82,7 +83,7 @@ func (h *HUD) tick(_ gtk.Widgetter, clock gdk.FrameClocker) bool {
 		h.tickID = 0
 		return false
 	}
-	if h.pose.Settled() && h.field.Settled() && h.tint.Done() && h.syncs == 0 {
+	if h.pose.Settled() && h.field.Settled() && h.tint.Done() && h.syncs == 0 && !h.read.busy {
 		h.tickID = 0
 		return false
 	}

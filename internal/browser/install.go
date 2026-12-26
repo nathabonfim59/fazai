@@ -19,7 +19,7 @@ type installBrowser struct {
 }
 
 // Install writes fazai's per-user native messaging host wrapper and manifest for browser
-// ("chrome", "chromium", "helium", "brave" or "all") below configDir, the
+// ("chrome", "chromium", "edge", "helium", "brave" or "all") below configDir, the
 // folder browsers keep their profiles in. An empty configDir uses the platform's own: the XDG config
 // root on Linux, ~/Library/Application Support on macOS.
 // executable must be an absolute path to an executable regular file; symlinks are resolved so
@@ -121,7 +121,7 @@ func selectInstallBrowsers(browser string) ([]installBrowser, error) {
 			return []installBrowser{b}, nil
 		}
 	}
-	return nil, fmt.Errorf("browser install: browser %q is not one of chrome, chromium, helium, brave, all", browser)
+	return nil, fmt.Errorf("browser install: browser %q is not one of %s, all", browser, strings.Join(InstallBrowsers(), ", "))
 }
 
 func installWrapperScript(executable string) []byte {

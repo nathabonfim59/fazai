@@ -36,7 +36,7 @@ niri -c test.kdl &                     # a nested niri on your desktop, its own 
 WAYLAND_DISPLAY=wayland-2 NIRI_SOCKET=... FAZAI_SOCKET=/tmp/fz.sock ./bin/fazai daemon
 ```
 
-The UI's live scripts live in `internal/ui/testdata/` (`live-capture.sh`, `live-focus.sh`, `live-outputs.sh`, `live-niri.sh`).
+The UI's live scripts live in `internal/ui/testdata/` (`live-capture.sh`, `live-focus.sh`, `live-outputs.sh`, `live-niri.sh`). `live-outputs.sh windows` tests the window and element tools with real windows in sway.
 
 ## Voice
 

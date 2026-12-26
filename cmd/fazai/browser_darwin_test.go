@@ -5,7 +5,8 @@ package main
 const (
 	chromeDir   = "Google/Chrome"
 	chromiumDir = "Chromium"
+	edgeDir     = "Microsoft Edge"
 	braveDir    = chromeDir
 )
 
-var allBrowserDirs = []string{chromeDir, chromiumDir, "net.imput.helium"}
+var allBrowserDirs = []string{chromeDir, chromiumDir, edgeDir, "net.imput.helium"}

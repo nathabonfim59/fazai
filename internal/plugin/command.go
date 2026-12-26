@@ -128,11 +128,14 @@ func (r *runner) resolve(name string) (path string, env []string, err error) {
 		for _, n := range names {
 			p := filepath.Join(d, n)
 			info, err := os.Stat(p)
-			if err != nil || !executable(info) {
+			if err != nil || !executable(p, info) {
 				continue
 			}
 			if err := r.checkProgram(name, p); err != nil {
 				return "", nil, err
+			}
+			if err := trustedProgram(p, env); err != nil {
+				return "", nil, fmt.Errorf("%w: %s, or the folder it is in, can be changed by other users of this computer, or fazai can't tell", errDenied, name)
 			}
 			return p, env, nil
 		}
@@ -145,6 +148,9 @@ func (r *runner) resolve(name string) (path string, env []string, err error) {
 func (r *runner) checkProgram(name, p string) error {
 	real, err := filepath.EvalSymlinks(p)
 	if err != nil {
+		return fmt.Errorf("can't resolve %s: %w", name, err)
+	}
+	if real, err = behindAlias(real); err != nil {
 		return fmt.Errorf("can't resolve %s: %w", name, err)
 	}
 	if why := forbiddenProgram(real); why != "" && !multiCall[strings.TrimSuffix(filepath.Base(real), ".exe")] {
@@ -214,7 +220,7 @@ func (r *runner) environment() (env, dirs []string) {
 		if !filepath.IsAbs(d) || slices.Contains(dirs, filepath.Clean(d)) {
 			continue
 		}
-		if info, err := os.Stat(d); err == nil && trustedDir(info) {
+		if info, err := os.Stat(d); err == nil && trustedDir(d, info) {
 			dirs = append(dirs, filepath.Clean(d))
 		}
 	}
@@ -225,7 +231,7 @@ func (r *runner) environment() (env, dirs []string) {
 var envNames = func() map[string]bool {
 	m := map[string]bool{}
 	for _, n := range strings.Fields(`HOME USER LOGNAME SHELL LANG LANGUAGE TZ TMPDIR
-		WAYLAND_DISPLAY DISPLAY NIRI_SOCKET DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR XDG_SESSION_TYPE
+		WAYLAND_DISPLAY DISPLAY NIRI_SOCKET SWAYSOCK DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR XDG_SESSION_TYPE
 		XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_DATA_DIRS XDG_CONFIG_DIRS XDG_DATA_HOME
 		XDG_CONFIG_HOME XDG_CACHE_HOME XDG_STATE_HOME`) {
 		m[n] = true

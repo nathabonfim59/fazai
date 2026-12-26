@@ -12,6 +12,7 @@ import (
 var installBrowserDirs = []installBrowser{
 	{"chrome", filepath.Join("Google", "Chrome")},
 	{"chromium", "Chromium"},
+	{"edge", "Microsoft Edge"},
 	{"helium", "net.imput.helium"},
 	{"brave", filepath.Join("Google", "Chrome")},
 }

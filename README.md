@@ -7,7 +7,7 @@ Say what you want; fazai does it on your Linux desktop. Hold a key, speak (trans
 subscription, looks at the screen and clicks, types and scrolls for you, showing each step
 in a small capsule at the top of the screen. Touch your mouse or keyboard and it stops.
 
-Wayland first, [niri](https://github.com/YaLTeR/niri) first (also sway, Hyprland, river).
+Wayland first, [niri](https://github.com/YaLTeR/niri) first (also sway, Hyprland, river; the window list needs niri or sway).
 
 **Docs:** https://nathabonfim59.github.io/fazai/
 

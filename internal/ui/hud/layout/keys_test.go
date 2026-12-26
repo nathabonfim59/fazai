@@ -158,3 +158,14 @@ func TestEntryEnterSubmitsVerbatimAndEscapeDismisses(t *testing.T) {
 		t.Fatalf("after escape = shape %d keyboard %d", s.Shape, s.Keyboard)
 	}
 }
+
+func TestScrollOf(t *testing.T) {
+	for keyval, want := range map[uint]layout.Scroll{
+		0xff52: layout.ScrollLineUp, 0xff99: layout.ScrollLineDown, 0xff55: layout.ScrollPageUp, 0xff9b: layout.ScrollPageDown,
+		0xff57: layout.ScrollNone /* End */, kSpace: layout.ScrollNone, kReturn: layout.ScrollNone,
+	} {
+		if got := layout.ScrollOf(keyval); got != want {
+			t.Errorf("ScrollOf(%#x) = %d, want %d", keyval, got, want)
+		}
+	}
+}

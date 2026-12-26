@@ -139,7 +139,7 @@ func tryEnviron(environ []string, home string) []string {
 		k, _, _ := strings.Cut(kv, "=")
 		k = strings.ToUpper(k)
 		if strings.HasPrefix(k, "XDG_") || strings.HasPrefix(k, "HOME") || slices.Contains([]string{"USERPROFILE", "APPDATA",
-			"LOCALAPPDATA", "WAYLAND_DISPLAY", "DISPLAY", "NIRI_SOCKET", "DBUS_SESSION_BUS_ADDRESS"}, k) {
+			"LOCALAPPDATA", "WAYLAND_DISPLAY", "DISPLAY", "NIRI_SOCKET", "SWAYSOCK", "DBUS_SESSION_BUS_ADDRESS"}, k) {
 			continue
 		}
 		out = append(out, kv)
