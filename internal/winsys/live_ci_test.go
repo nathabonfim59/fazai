@@ -28,7 +28,7 @@ func TestTheLiveJobNamesEveryLiveTest(t *testing.T) {
 		"TestLiveInputNeedsOptIn":   "runs everywhere",
 	}
 	test := regexp.MustCompile(`(?m)^func (Test\w+)\(`)
-	gate := regexp.MustCompile(`\b(RequireLiveInput|LiveInputAllowed|requireLiveWin32|startLiveStage)\(|"FAZAI_LIVE_(WIN32|WEBVIEW)"`)
+	gate := regexp.MustCompile(`\b(RequireLiveInput|LiveInputAllowed|requireLiveWin32|startLiveStage|startLivePages)\(|"FAZAI_LIVE_(WIN32|WEBVIEW)"`)
 	found := 0
 	err = filepath.WalkDir(filepath.Join(root, "internal"), func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(p, "_windows_test.go") {
