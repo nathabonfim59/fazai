@@ -172,6 +172,18 @@ func TestConvsLinksArePressed(t *testing.T) {
 	const more, less, beside = "Show more", "Show less", "Ran a command"
 	for _, th := range []core.Theme{core.ThemeLight, core.ThemeDark} {
 		g.on(t, func() { g.w.retheme(th) })
+		g.on(t, func() {
+			cursor := func(what string) uintptr {
+				call(procSetCursor, 0)
+				mouse(wmMouseMove, g.place(what)+2)
+				c, _ := call(user32.NewProc("GetCursor"))
+				return c
+			}
+			hand, _ := call(procLoadCursorW, 0, idcHand)
+			if cursor(more) != hand || cursor(beside) == hand {
+				t.Errorf("%s: the hand isn't over the link, or not only there", th)
+			}
+		})
 		if press(beside, more, false); open {
 			t.Fatalf("%s: a press that began elsewhere opened the step", th)
 		}

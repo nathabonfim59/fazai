@@ -33,7 +33,10 @@ const (
 	vkDelete        = 0x2E
 	dtRight         = 0x0002
 	dtEndEllipsis   = 0x8000
+	idcHand         = 32649
 )
+
+var procSetCursor = user32.NewProc("SetCursor")
 
 // convsHost is what the window asks of the HUD, from the settings thread.
 type convsHost struct {
@@ -287,6 +290,11 @@ func (w *convsWindow) filter(m *msg) bool {
 		if row>>16&0xFFFF == 0 && int(row&0xFFFF) == w.form.page.Selected {
 			w.form.open(true)
 		}
+	}
+	if onText && m.message == wmMouseMove && w.hwnd != 0 && w.pane.IsLink(w.at(m.lParam)) {
+		// After the control has put its own there, which knows no link in most looks.
+		hand, _ := call(procLoadCursorW, 0, idcHand)
+		call(procSetCursor, hand)
 	}
 	if onText && m.message == wmLButtonUp && w.hwnd != 0 {
 		w.release(w.at(m.lParam))

@@ -141,6 +141,9 @@ func (t *Transcript) link(at int, now time.Time) bool {
 			at -= size
 			continue
 		}
+		if !hasMore(t.shown[i]) {
+			return false
+		}
 		for _, p := range t.paras(i, now) {
 			for _, r := range p.Runs {
 				n := Para{Runs: []Run{r}}.units() - 1
