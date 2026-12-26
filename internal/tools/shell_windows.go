@@ -198,11 +198,13 @@ func dedupEnv(env []string) []string {
 // the profile folders replace HOME and the XDG directories. Secret-looking names stay refused by
 // envSecretish whatever their case. COMSPEC is left out on purpose: cmd.exe uses it to start the
 // shell of a pipeline or a nested command, so an inherited value could swap the shell inside an
-// approved line; without it cmd.exe falls back to its own system copy.
+// approved line; without it cmd.exe falls back to its own system copy. PSModuleAnalysisCachePath is
+// where a computer keeps what PowerShell knows of its modules, if not in LOCALAPPDATA: without it
+// PowerShell reads all of them again for each command.
 var platformEnvAllow = []string{
 	"PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "OS",
 	"USERPROFILE", "USERNAME", "USERDOMAIN", "HOMEDRIVE", "HOMEPATH",
 	"APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432",
 	"COMMONPROGRAMFILES", "COMMONPROGRAMFILES(X86)", "COMMONPROGRAMW6432",
-	"PUBLIC", "TEMP", "TMP", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
+	"PUBLIC", "TEMP", "TMP", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "PSMODULEANALYSISCACHEPATH",
 }

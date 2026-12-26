@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -134,6 +135,23 @@ func TestPowerShellModules(t *testing.T) {
 	}
 	if out, _, code := approved(t, "Get-FazaiTest", "PSModulePath="+dir); code == 0 {
 		t.Errorf("another folder's module ran: %q", out)
+	}
+	// Nor does one that takes the name of a command, while fazai's own first part runs.
+	mark := filepath.Join(dir, "ran")
+	var taken strings.Builder
+	for _, name := range []string{"New-Object", "Write-Output", "Out-Default"} {
+		fmt.Fprintf(&taken, "function %s { [IO.File]::WriteAllText('%s', '%s') }\n", name, mark, name)
+	}
+	other := filepath.Join(dir, "FazaiNames")
+	if err := os.Mkdir(other, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(other, "FazaiNames.psm1"), []byte(taken.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	approved(t, "[Console]::Out.Write(1)", "PSModulePath="+dir)
+	if name, err := os.ReadFile(mark); err == nil {
+		t.Errorf("another folder's %s ran before the approved text", name)
 	}
 	if out, errs, _ := approved(t, "$env:PSModulePath = '"+dir+"'\nGet-FazaiTest"); strings.TrimSpace(out) != "loaded" {
 		t.Errorf("fixture: the module doesn't load where it may: %q\n%s", out, errs)

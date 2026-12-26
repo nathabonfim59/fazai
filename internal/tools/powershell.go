@@ -37,13 +37,15 @@ func powerShellText(s string) (string, error) {
 	return s, nil
 }
 
-// powerShellFirst runs before the approved text: UTF-8 output, which a company's Constrained Language
-// Mode may refuse, no progress records in the error output, and modules from these folders only.
-// Without the last, a module in the user's Documents could give a command's name another meaning.
+// powerShellFirst runs before the approved text: modules from these folders only, UTF-8 output, which a
+// company's Constrained Language Mode may refuse, and no progress records in the error output.
+// Without the first, a module in the user's Documents could give a command's name another meaning. It
+// comes first and nothing here is a command: looking one up searches the folders of that moment, and
+// can take many seconds where there are many modules.
 func powerShellFirst(modules []string) string {
 	path := strings.ReplaceAll(strings.Join(modules, ";"), "'", "''")
-	return "try{[Console]::OutputEncoding=New-Object Text.UTF8Encoding $false;$OutputEncoding=[Console]::OutputEncoding}catch{};" +
-		"$ProgressPreference='SilentlyContinue';$env:PSModulePath='" + path + "';\n"
+	return "$env:PSModulePath='" + path + "';$ProgressPreference='SilentlyContinue';" +
+		"try{[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);$OutputEncoding=[Console]::OutputEncoding}catch{};\n"
 }
 
 // powerShellLast runs after it and passes the exit code on. It starts on a line of its own with a
