@@ -88,6 +88,8 @@ The browser extension check is optional. If it warns, browser work still continu
 
 **The capsule doesn't appear.** Check the daemon is running (`systemctl --user status fazai`) and that your key binding runs `fazai ctl talk`. Try it in a terminal: an error there names the problem.
 
+**fazai can't list or focus windows.** That works on niri and sway only, through the compositor's own socket. As a service on sway, fazai needs `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR` of the session; it finds the socket from those, also without `SWAYSOCK`.
+
 **Clicks land in the wrong place.** Take a fresh screenshot by asking again; windows that moved since the last look throw clicks off. If it happens on every click under a scaled or rotated output, open an issue with your output setup (`niri msg outputs` or `swaymsg -t get_outputs`).
 
 **The capsule doesn't take keyboard focus.** On niri, a capsule that was already open may need a click before it takes the keyboard. Esc and the buttons still work with the mouse.

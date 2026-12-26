@@ -3,7 +3,7 @@
 # Run it through the container so host flags stay behind the opt-in boundary:
 #
 #   scripts/ci.sh env FAZAI_LIVE_UI=1 internal/ui/testdata/live-outputs.sh \
-#       [smoke|canvas|overlay|conversations|settings|setup|pages|window|reading|shell|pointer|stage|html|both]
+#       [smoke|canvas|overlay|conversations|settings|setup|pages|window|reading|shell|pointer|stage|html|windows|both]
 #
 # Every session boots its own private headless sway (software renderer, no input
 # devices, three outputs) in a fresh /tmp/fazai-live.*/xdg runtime, so nothing
@@ -43,6 +43,8 @@
 #                  page, on one 1600x900 output)
 #   html           ./internal/ui               ^TestLivePages$ (plugins' own HTML pages, on the
 #                  same output; needs WebKitGTK 6, bubblewrap and xdg-dbus-proxy)
+#   windows        ./cmd/fazai                 ^TestLiveWindows$ (sway's windows and their
+#                  elements, with real GTK windows; needs Xwayland and at-spi2-core)
 #   both     canvas then overlay, each in a fresh runtime with all outputs clean.
 # A run where the named test does not pass (including "no tests to run" and
 # skips) fails; the page and window modes also fail when they export no PNG, and the
@@ -84,9 +86,9 @@ if [[ -z ${FAZAI_OUTPUTS_BOUND:-} ]]; then
 	exec timeout --signal=TERM --kill-after=10s 1500s "$dir/live-outputs.sh" "$@"
 fi
 mode=${1:-both}
-usage="usage: live-outputs.sh [smoke|canvas|overlay|conversations|settings|setup|pages|window|interaction|ime|reading|shell|pointer|stage|html|both]"
+usage="usage: live-outputs.sh [smoke|canvas|overlay|conversations|settings|setup|pages|window|interaction|ime|reading|shell|pointer|stage|html|windows|both]"
 case "$mode" in
-	smoke|canvas|overlay|conversations|settings|setup|pages|window|interaction|ime|reading|shell|pointer|stage|html|both) ;;
+	smoke|canvas|overlay|conversations|settings|setup|pages|window|interaction|ime|reading|shell|pointer|stage|html|windows|both) ;;
 	*) die "$usage" ;;
 esac
 (($# <= 1)) || die "$usage"
@@ -100,6 +102,17 @@ unset SWAYSOCK I3SOCK DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET NIRI_SOCKET \
 for tool in sway swaymsg grim python3 base64 timeout mktemp install; do
 	command -v "$tool" >/dev/null || die "$tool isn't installed"
 done
+
+# Mode windows wants title bars, X11 windows and a private bus for the accessibility tree.
+config="$dir/sway-headless.conf"
+wrap=()
+if [[ $mode == windows ]]; then
+	for tool in Xwayland dbus-run-session; do
+		command -v "$tool" >/dev/null || die "$tool isn't installed"
+	done
+	config="$dir/sway-windows.conf"
+	wrap=(dbus-run-session --)
+fi
 
 # --- layout ---------------------------------------------------------------------
 OUTPUTS=(HEADLESS-1 HEADLESS-2 HEADLESS-3)
@@ -292,7 +305,7 @@ start_session() {
 	# a private copy drops the file capability (no extra privileges are added).
 	install -m 0700 "$(command -v sway)" "$sess/sway"
 	WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 WLR_HEADLESS_OUTPUTS=${#OUTPUTS[@]} \
-		"$sess/sway" --config "$dir/sway-headless.conf" &
+		"$sess/sway" --config "$config" &
 	kids+=("$!")
 
 	# sway picks wayland-N itself; discover it inside the private runtime.
@@ -358,7 +371,7 @@ run_test() {
 		FAZAI_LIVE_UI=1 FAZAI_LIVE_PRIVATE=1 FAZAI_LIVE_DIR="$caps" FAZAI_TEST_CAPTURE_DIR="$caps" \
 			FAZAI_LIVE_LAYOUT="$layout" FAZAI_LIVE_OUTPUT="$FOCUS" GSK_RENDERER=cairo \
 			exec timeout --signal=TERM --kill-after=10s 270s \
-			"$build/$name.test" -test.v -test.count=1 -test.timeout=240s \
+			"${wrap[@]}" "$build/$name.test" -test.v -test.count=1 -test.timeout=240s \
 			-test.run "^$test\$" -test.coverprofile="$prof"
 	) >"$log" 2>&1 &
 	local pid=$!
@@ -471,6 +484,10 @@ case "$mode" in
 	html)
 		build_test html ./internal/ui ./internal/ui,./internal/ui/stage,./internal/ui/webview
 		run_test html ./internal/ui TestLivePages 5
+		;;
+	windows)
+		build_test windows ./cmd/fazai ./internal/desktop/sway,./internal/desktop/compositor
+		run_test windows ./cmd/fazai TestLiveWindows 9
 		;;
 	both)
 		build_test canvas ./internal/ui/canvas ./internal/ui,./internal/ui/canvas
