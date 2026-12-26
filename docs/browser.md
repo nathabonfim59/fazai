@@ -88,6 +88,10 @@ The extension reconnects by itself:
 
 Commands are not retried across a lost connection: a cancelled or disconnected action is never sent twice. Once a changing action has been delivered, cancellation, a deadline or a lost connection can leave its effect unknown. If it cannot be confirmed, the tools report the distinct failure “Browser action outcome unknown”; check the current browser or page state before retrying.
 
+### A browser that a command starts
+
+The extension connects in a browser that you start, and in one that fazai starts with `launch_app` or `open_url`. In a browser that a `run_command` or a plugin's command starts, it can't connect: fazai refuses it, because a command could pose as the browser. That browser also closes when the command ends. When your browser is already open, a command such as `firefox https://example.org` only hands it the address, and the extension there stays connected. The same goes for `open` on macOS, which has the system start the browser.
+
 ## Permissions and limits
 
 The extension requests:

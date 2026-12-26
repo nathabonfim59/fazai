@@ -9,6 +9,7 @@ package core
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/nathabonfim59/fazai/internal/desktop"
@@ -95,12 +96,26 @@ type Step struct {
 	Tool   string     // tool name, e.g. "click"
 	Title  string     // plain words: "Clicking “Send”", "Looking at the screen"
 	Detail string     // optional extra line (the exact command, the text being typed, …)
+	How    string     // fazai's own words on how Detail runs (shell, time limit, folder)
+	Note   string     // the agent's own explanation, always shown as the agent's
 	Status StepStatus // running until finished
 	Error  string
 	Start  time.Time
 	End    time.Time
 	// Target, when set, is where on the desktop the step acts (for the overlay and HUD).
 	Target *desktop.Point
+}
+
+// Text is everything the step says about what it does, for a transcript.
+func (s *Step) Text() string {
+	t := s.Detail
+	if s.How != "" {
+		t += "\n(" + s.How + ")"
+	}
+	if s.Note != "" {
+		t = strings.TrimPrefix(t+" — "+s.Note, " — ")
+	}
+	return t
 }
 
 // Approval is a question to the user about one consequential step.
@@ -110,6 +125,8 @@ type Approval struct {
 	Title   string // "Run a command?", "Send this message?"
 	Detail  string // exactly what will happen (command line, recipient + text, …)
 	Prose   bool   // Detail is fazai's own sentences, which wrap; else it is exact text, which never does
+	How     string // Step.How: never inside Detail, which could imitate it
+	Note    string // Step.Note, on one line; the UI says it is the agent's
 	Risk    string // short reason it needs approval
 	Expires time.Time
 	Outcome ApprovalOutcome

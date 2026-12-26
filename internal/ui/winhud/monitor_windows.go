@@ -81,3 +81,50 @@ func monitorInfoOf(hm uintptr) (monitor, error) {
 func pxRectOf(r rect) pxRect {
 	return pxRect{int(r.left), int(r.top), int(r.right), int(r.bottom)}
 }
+
+// inUse is the monitor of the window the user works in, or the pointer's, -1 when neither
+// is on a monitor of ss.
+func (*winPlatform) inUse(ss []screen) int {
+	fg := windows.GetForegroundWindow()
+	at := func(m monitor, err error) int {
+		if err == nil {
+			for i, s := range ss {
+				if s.d.Dev == m.area {
+					return i
+				}
+			}
+		}
+		return -1
+	}
+	if isWork(fg) {
+		if i := at(monitorOf(fg)); i >= 0 {
+			return i
+		}
+	}
+	var p point
+	// ABI: GetCursorPos(POINT*) returns BOOL; p is Go memory kept alive for the call.
+	r, _ := call(procGetCursorPos, uintptr(unsafe.Pointer(&p)))
+	runtime.KeepAlive(&p)
+	if r != 0 {
+		if i := at(monitorNear(pxRect{int(p.x), int(p.y), int(p.x) + 1, int(p.y) + 1})); i >= 0 {
+			return i
+		}
+	}
+	return -1
+}
+
+func (p *winPlatform) reducedMotion() bool { return animationsOff() }
+
+// isWork reports whether the foreground window says where the user works. The desktop and the
+// taskbar don't, nor does a hidden window: fazai's tray menu leaves one in the foreground.
+func isWork(fg windows.HWND) bool {
+	if fg == 0 || fg == windows.GetShellWindow() || fg == windows.GetDesktopWindow() || !windows.IsWindowVisible(fg) {
+		return false
+	}
+	var name [64]uint16
+	n, err := windows.GetClassName(fg, &name[0], int32(len(name)))
+	if err != nil {
+		return true
+	}
+	return !isShellClass(windows.UTF16ToString(name[:n]))
+}

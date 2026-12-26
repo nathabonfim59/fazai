@@ -131,9 +131,8 @@ func TestShapesClip(t *testing.T) {
 	}
 	for _, r := range rects {
 		for name, draw := range map[string]func(c *canvas){
-			"fill":    func(c *canvas) { c.fillRoundRect(r, 6, p) },
-			"stroke":  func(c *canvas) { c.strokeInside(r, 6, 1.5, p) },
-			"ellipse": func(c *canvas) { c.fillEllipse(r, p) },
+			"fill":   func(c *canvas) { c.fillRoundRect(r, 6, p) },
+			"stroke": func(c *canvas) { c.strokeInside(r, 6, 1.5, p) },
 			"mask": func(c *canvas) {
 				if r.w() > 0 && r.w() < 1000 && r.h() > 0 && r.h() < 1000 {
 					m := mask{cov: make([]byte, r.w()*r.h()), w: r.w(), h: r.h()}

@@ -72,7 +72,7 @@ func launchAppDef() *toolDef {
 			if label == "" {
 				label = app
 			}
-			step := core.Step{Tool: "launch_app", Title: fmt.Sprintf("Launching “%s”", label), Detail: stepDetail("launch application "+app, args)}
+			step := core.Step{Tool: "launch_app", Title: fmt.Sprintf("Launching “%s”", label), Detail: "launch application " + app, Note: agentNote(args)}
 			return r.openPrepared(step, helper{tool: "launch_app", argv: []string{openCommand, option, app},
 				hint: "; check that " + app + " is installed"}, fmt.Sprintf("Launched %s.", app)), nil
 		},
@@ -92,7 +92,7 @@ func openURLDef() *toolDef {
 			if err != nil {
 				return Prepared{}, err
 			}
-			step := core.Step{Tool: "open_url", Title: fmt.Sprintf("Opening %s", u.Hostname()), Detail: stepDetail("open "+s, args)}
+			step := core.Step{Tool: "open_url", Title: fmt.Sprintf("Opening %s", u.Hostname()), Detail: "open " + s, Note: agentNote(args)}
 			// s starts with "http", so open cannot read it as an option.
 			return r.openPrepared(step, helper{tool: "open_url", argv: []string{openCommand, s},
 				hint: "; check that a default browser is configured"}, fmt.Sprintf("Opened %s in the default browser.", s)), nil

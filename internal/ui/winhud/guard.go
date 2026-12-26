@@ -31,6 +31,11 @@ const (
 	maxFlushRounds = 3
 	// restoreRetry is how soon tick asks to run again while a restoration is still owed.
 	restoreRetry = 250 * time.Millisecond
+	// pointerLinger is how long fazai's windows stay out of the pointer's way after its own input
+	// was sent. Sent isn't delivered: Windows picks the window a press or a release goes to when
+	// that window's thread takes the message, and macOS posts events to a queue. Without it the
+	// capsule was back in time to swallow the release of a click made under it.
+	pointerLinger = 150 * time.Millisecond
 )
 
 var (
@@ -153,6 +158,10 @@ func (o *overlay) guard(ctx context.Context, k guardKind, fn func() error) (retE
 	if retErr == nil && fn != nil {
 		retErr = fn()
 		performed = retErr == nil
+		if k == guardPointer {
+			// After a failure too: part of the input may be on its way.
+			o.linger(ctx)
+		}
 	}
 	if retErr == nil && k == guardCapture {
 		// As the Linux coordinator: a capture taken while the caller was cancelled or fazai
@@ -160,6 +169,18 @@ func (o *overlay) guard(ctx context.Context, k guardKind, fn func() error) (retE
 		retErr = o.stillRunning(ctx)
 	}
 	return retErr
+}
+
+// linger waits until input just sent has reached the window it was for, unless fazai stops.
+func (o *overlay) linger(ctx context.Context) {
+	t := time.NewTimer(o.d.Linger)
+	defer t.Stop()
+	select {
+	case <-t.C:
+	case <-ctx.Done():
+	case <-o.d.Done:
+	case <-o.closing:
+	}
 }
 
 // stillRunning reports why a guard must not go on: cancellation, the loop stopping or close.

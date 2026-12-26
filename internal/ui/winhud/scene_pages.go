@@ -13,7 +13,8 @@ import (
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
-// A decision is shown whole, however long: its title, risk and exact command are one stream of
+// A decision is shown whole, however long: its title, risk, how it runs, the agent's
+// note and the exact command are one stream of
 // lines, cut into pages the height of the work area. Only the page on screen is laid out; the
 // pager remembers where each visited page starts, never its text. Allow is offered once every
 // page was on screen.
@@ -33,6 +34,8 @@ type segment uint8
 const (
 	segTitle segment = iota
 	segRisk
+	segHow  // fazai's words on how the command runs, outside its box
+	segNote // the agent's, said to be the agent's
 	segDetail
 	segDone
 )
@@ -41,7 +44,7 @@ func (s segment) font() Font {
 	switch s {
 	case segTitle:
 		return FontLabel
-	case segRisk:
+	case segRisk, segHow, segNote:
 		return FontMeta
 	}
 	return FontMono
@@ -49,9 +52,12 @@ func (s segment) font() Font {
 
 func (s segment) block() block {
 	b := block{font: s.font(), color: style.HUDLabel, boxed: s == segDetail}
-	if s == segRisk {
+	switch s {
+	case segRisk:
 		waiting, _ := style.Accent(core.StateWaiting)
 		b.color = waiting.Text
+	case segHow, segNote:
+		b.color = style.HUDMuted
 	}
 	return b
 }
@@ -78,9 +84,9 @@ type textCursor struct {
 
 // question is everything that makes a decision the same decision. Any change starts over.
 type question struct {
-	conv                          string
-	turn                          int
-	id, step, title, risk, detail string
+	conv                                     string
+	turn                                     int
+	id, step, title, risk, how, note, detail string
 }
 
 func (q *question) text(s segment) string {
@@ -89,6 +95,10 @@ func (q *question) text(s segment) string {
 		return q.title
 	case segRisk:
 		return q.risk
+	case segHow:
+		return q.how
+	case segNote:
+		return q.note
 	case segDetail:
 		return q.detail
 	}
@@ -133,7 +143,7 @@ func (p *pager) bind(v hudmodel.View, on bool) {
 		return
 	}
 	a := &v.Approval
-	q := question{conv: v.Conversation, turn: v.Turn, id: a.ID, step: a.StepID, title: a.Title, risk: a.Risk, detail: a.Detail}
+	q := question{conv: v.Conversation, turn: v.Turn, id: a.ID, step: a.StepID, title: a.Title, risk: a.Risk, how: a.How, note: copybook.AgentNote(a.Note), detail: a.Detail}
 	if p.live && p.q == q {
 		return
 	}
@@ -501,16 +511,17 @@ func (c *pageControls) place(x, right, y int) {
 
 // composePage lays out one page of a decision. The capsule takes the whole height limit; acts
 // are the buttons of a decision that is not live.
-func composePage(f *Frame, s layout.Scene, pg *pager, dec []block, ctl pageControls, acts []Button, top, limit int, m Measurer) {
+func composePage(f *Frame, s layout.Scene, pg *pager, dec []block, ctl pageControls, acts []Button, top, limit int, m Measurer, rd *replyReader) {
 	inner, right := f.W-2*padX, f.W-padX
 	f.H, f.Page = limit, pg.at+1
-	before, after := rows(s, inner, pg.room+pg.kept-blocksHeight(dec), m)
+	before, room := rows(s, inner, pg.room+pg.kept-blocksHeight(dec), m)
 	y := top
-	for _, bs := range [][]block{before, dec, after} {
+	for _, bs := range [][]block{before, dec} {
 		for i := range bs {
 			y = bs[i].place(f, padX, y, inner) + gap
 		}
 	}
+	rd.place(f, s, y, room, 0, true, m)
 	bottom := limit - padX - layout.Border
 	if !s.Answerable(s.Approval.ID) {
 		placeRight(acts, right, bottom-buttonH)

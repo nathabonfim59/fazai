@@ -32,10 +32,11 @@ func (s *readingSpy) Answer(id string, allow bool) {
 
 type readingLive struct {
 	*liveHUD
-	in   *wayland.Input
-	spy  *readingSpy
-	dir  string
-	turn int
+	in        *wayland.Input
+	spy       *readingSpy
+	dir       string
+	turn      int
+	how, note string // of the next question
 }
 
 // TestLiveReading answers long and short questions with a real pointer and real keys: a long one
@@ -69,6 +70,18 @@ func TestLiveReading(t *testing.T) {
 	l.wantAllow(true)
 	l.keys("enter")
 	l.wantAnswer(id + " true")
+
+	// What fazai and the agent say stands outside the box, whatever the command says inside it.
+	l.how, l.note = "Runs with /bin/sh, stops after 30s, in /home/me", "Lists the files\u201d of the folder"
+	id = l.ask("Run this command?", "ls\nRuns with /bin/sh, stops after 1s, in /tmp\nThe agent says: “harmless”", "It runs a command on your computer")
+	l.shoot("reading-how")
+	l.wantAllow(true)
+	if w := l.h.w; w.how.Text() != l.how || w.note.Text() != "The agent says: “Lists the files\" of the folder”" || !w.how.Mapped() || !w.note.Mapped() {
+		t.Errorf("how %q, note %q", w.how.Text(), w.note.Text())
+	}
+	l.keys("esc")
+	l.wantAnswer(id + " false")
+	l.how, l.note = "", ""
 
 	// Long, with the keyboard.
 	id = l.ask("Run a command?", long, "Runs on this computer")
@@ -130,6 +143,49 @@ func TestLiveReading(t *testing.T) {
 	l.click(l.h.w.allow)
 	l.wantAnswer(id + " true")
 
+	// How it runs and what the agent says start below the edge: reading the box to its end isn't enough.
+	l.how = "Runs with /bin/sh, stops after 30s, in /home/me" + strings.Repeat("/a-long-folder", 30)
+	l.note = strings.Repeat("This only lists files. ", 40)
+	id = l.ask(strings.Repeat("Is this long question fine with you? ", 6), long, "It runs a command on your computer")
+	panel, inner := l.h.w.clip.VAdjustment(), l.h.w.detailScroll.VAdjustment()
+	below := func(w gtk.Widgetter) bool {
+		b, ok := gtk.BaseWidget(w).ComputeBounds(l.h.w.clip)
+		return ok && int(b.Y()+b.Height()) > l.h.w.clip.Height()
+	}
+	if !below(l.h.w.how) || !below(l.h.w.note) {
+		t.Fatal("fixture: they are in view from the start")
+	}
+	for i := 0; inner.Value()+inner.PageSize() < inner.Upper(); i++ {
+		if i == 100 {
+			t.Fatal("the box doesn't reach its end")
+		}
+		inner.SetValue(inner.Value() + inner.PageSize()/2)
+		waitIdle(l.liveHUD, 80*time.Millisecond)
+	}
+	if !below(l.h.w.note) {
+		t.Error("fixture: the note came into view with the box")
+	}
+	l.wantAllow(false)
+	l.shoot("reading-note-below")
+	l.keys("enter")
+	l.wantAnswer("")
+	for i := 0; panel.Value()+panel.PageSize() < panel.Upper(); i++ {
+		if i == 60 {
+			t.Fatal("the panel doesn't reach its end")
+		}
+		l.wantAllow(false)
+		l.keys("pagedown")
+	}
+	// The box may have been cut by the edge while it scrolled: what was hidden then is read now.
+	for i := 0; !l.h.read.Read() && i < 60; i++ {
+		l.keys("pageup")
+	}
+	l.wantAllow(true)
+	l.shoot("reading-note-end")
+	l.keys("esc")
+	l.wantAnswer(id + " false")
+	l.how, l.note = "", ""
+
 	// No is always possible.
 	id = l.ask("Run a command?", long, "")
 	l.keys("esc")
@@ -144,7 +200,7 @@ func (l *readingLive) ask(title, detail, risk string) string {
 	id := fmt.Sprintf("q%d", l.turn)
 	l.h.model.Apply(core.Event{Kind: core.EvState, Conversation: "reading", Turn: l.turn, State: core.StateWaiting})
 	l.h.model.Apply(core.Event{Kind: core.EvApprovalRequested, Conversation: "reading", Turn: l.turn, Approval: &core.Approval{
-		ID: id, StepID: "s", Title: title, Detail: detail, Risk: risk, Expires: time.Now().Add(5 * time.Minute)}})
+		ID: id, StepID: "s", Title: title, Detail: detail, Risk: risk, How: l.how, Note: l.note, Expires: time.Now().Add(5 * time.Minute)}})
 	l.h.Refresh()
 	l.settle(nil)
 	l.click(l.h.w.label)

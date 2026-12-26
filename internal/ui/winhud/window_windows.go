@@ -162,6 +162,7 @@ type hudWindow struct {
 	in       pointerSink
 	changed  func() // monitors, DPI or the work area changed
 	surf     layered
+	names    *accNames // the HUD's, nil without
 	through  bool
 	tracking bool
 }
@@ -292,12 +293,27 @@ func (w *hudWindow) present(c *canvas, x, y int) error {
 	return w.surf.present(w.hwnd, c, x, y)
 }
 
+// presentPart shows a change inside part of what the window already shows.
+func (w *hudWindow) presentPart(c *canvas, x, y int, part pxRect) error {
+	if w.hwnd == 0 {
+		return errors.New("winhud: HUD window is destroyed")
+	}
+	return w.surf.presentPart(w.hwnd, c, x, y, part)
+}
+
+// trim frees the window's copy of its content, which Windows keeps showing.
+func (w *hudWindow) trim() error { return w.surf.trim() }
+
 // destroy destroys the window and frees its bitmap. It is idempotent.
 func (w *hudWindow) destroy() error {
 	var errs []error
 	if w.hwnd != 0 {
 		h := w.hwnd
 		w.hwnd, w.in, w.changed = 0, nil, nil
+		if w.names != nil {
+			w.names.forget(uintptr(h))
+			w.names = nil
+		}
 		// ABI: DestroyWindow(HWND) returns BOOL; it sends WM_NCDESTROY, which forgets h.
 		if r, lastErr := call(procDestroyWindow, uintptr(h)); r == 0 {
 			errs = append(errs, failed("destroy a HUD window", lastErr))

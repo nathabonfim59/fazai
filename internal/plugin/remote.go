@@ -80,9 +80,10 @@ type params struct {
 	Setting                           any `json:",omitempty"` // for SetSetting; Value is text
 }
 
-// Register adds the plugin.* methods to the daemon's socket.
+// Register adds the plugin.* methods to the daemon's socket. What a command of fazai's own asks
+// for through them is guarded.
 func (m *Manager) Register(srv *ipc.Server) {
-	l := local{m}
+	l := guarded{local{m}}
 	handle := func(method string, fn func(context.Context, params) (any, error)) {
 		srv.Handle("plugin."+method, func(ctx context.Context, raw json.RawMessage) (any, error) {
 			var p params

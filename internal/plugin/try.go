@@ -448,7 +448,7 @@ func (t *try) doTool(rest string) {
 		return
 	}
 	t.say("title", p.Step.Title)
-	if (p.MandatoryApproval || p.Consequential) && !t.question(p.Step.Detail) {
+	if (p.MandatoryApproval || p.Consequential) && !t.question(p.Step.Text()) {
 		return
 	}
 	res, err := p.Run(tools.WithInvoker(t.ctx, t.invoke))
@@ -502,7 +502,7 @@ func (t *try) invoke(ctx context.Context, name string, args json.RawMessage) (mc
 		if err != nil || !ok {
 			return mcp.CallResult{}, errors.Join(err, errors.New("fazai.allow can't be tried"))
 		}
-		if before || !t.question(p.Step.Detail) {
+		if before || !t.question(p.Step.Text()) {
 			return refuse()
 		}
 		return p.Run(ctx)

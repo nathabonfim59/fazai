@@ -3,6 +3,7 @@
 package cocoa
 
 /*
+#include <stdlib.h>
 #include "panel.h"
 */
 import "C"
@@ -85,6 +86,24 @@ func (p *Panel) Hit() (bool, error) {
 	return hit != 0, err
 }
 
+// Describe names the panel to assistive technology, as a button or as text. VoiceOver is offered
+// no way to press it: only a click counts.
+func (p *Panel) Describe(button bool, text string) error {
+	if p.ref == nil {
+		return errPanelClosed
+	}
+	s := C.CString(text)
+	defer C.free(unsafe.Pointer(s))
+	return failure("describe a panel", C.fz_ui_panel_describe(p.ref, flag(button), s, C.size_t(len(text))))
+}
+
+// Announce has VoiceOver speak text now. The focus stays where it is.
+func Announce(text string) error {
+	s := C.CString(text)
+	defer C.free(unsafe.Pointer(s))
+	return failure("announce", C.fz_ui_announce(s, C.size_t(len(text))))
+}
+
 // Close takes the panel off screen and frees it. Later calls do nothing.
 func (p *Panel) Close() {
 	if p.ref != nil {
@@ -99,6 +118,7 @@ type panelState struct {
 	visible, key, main, ignores, everywhere, fullscreen, opaque, hides bool
 	level                                                              int
 	frame                                                              Rect // AppKit's, y up
+	element, button                                                    bool // to assistive technology
 }
 
 func (p *Panel) state() panelState {
@@ -108,6 +128,7 @@ func (p *Panel) state() panelState {
 		visible: s.visible != 0, key: s.key != 0, main: s.main != 0, ignores: s.ignores != 0,
 		everywhere: s.everywhere != 0, fullscreen: s.fullscreen != 0, opaque: s.opaque != 0, hides: s.hides != 0,
 		level: int(s.level), frame: Rect{float64(s.x), float64(s.y), float64(s.w), float64(s.h)},
+		element: s.element != 0, button: s.button != 0,
 	}
 }
 

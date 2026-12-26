@@ -35,6 +35,7 @@ const (
 	emSetBkgndColor   = 0x0443
 	emSetCharFormat   = 0x0444
 	emGetParaFormat   = 0x043D
+	emSetEventMask    = 0x0445
 	emSetParaFormat   = 0x0447
 	emSetUndoLimit    = 0x0452
 	emGetTextLengthEx = 0x045F
@@ -43,6 +44,8 @@ const (
 	emGetScrollPos    = 0x04DD
 	emSetScrollPos    = 0x04DE
 
+	enmSelChange = 0x00080000
+	enSelChange  = 0x0702
 	stSelection  = 2
 	gtlNumChars  = 2 | 8 // precise
 	cpUnicode    = 1200
@@ -60,6 +63,7 @@ type winStory struct {
 	skin   *skin
 	line   int
 	writes uint64 // moves with the text
+	busy   bool   // the selection is being moved for a change, and goes back
 }
 
 type charRange struct{ from, to int32 }
@@ -75,6 +79,7 @@ func newWinStory(parent, id uintptr, on *skin) (*winStory, error) {
 	}
 	sendMsg(hwnd, emSetUndoLimit, 0, 0)
 	sendMsg(hwnd, emExLimitText, 0, 0x7FFFFFFE)
+	sendMsg(hwnd, emSetEventMask, 0, enmSelChange)
 	s := &winStory{hwnd: hwnd, skin: on}
 	s.behind()
 	on.scrolls(hwnd, func(pos int) {
@@ -150,11 +155,14 @@ func (s *winStory) top() int {
 // still runs edit, which reports that it put grew more units in place of the n at at, and leaves the
 // view and the selection on the text they were on.
 func (s *winStory) still(edit func() (at, n, grew int)) {
+	was := s.busy
+	s.busy = true
+	defer func() { s.busy = was }()
 	shown := styleOf(s.hwnd)&wsVisible != 0
 	if shown {
 		sendMsg(s.hwnd, wmSetRedraw, 0, 0) // turning it on again would show a hidden control
 	}
-	was := s.selection()
+	sel := s.selection()
 	top := s.top()
 	y := s.spot(top)
 	var pos point
@@ -166,16 +174,16 @@ func (s *winStory) still(edit func() (at, n, grew int)) {
 		case c >= at+n:
 			return c + grew
 		case c > at:
-			return min(c, at+max(0, n+grew))
+			return min(c, at+max(0, n+grew-1)) // still in it, not in what follows
 		}
 		return c
 	}
 	// The end of a selection doesn't move with what comes right after it.
-	to := int(was.to)
+	to := int(sel.to)
 	if to > at || n > 0 {
 		to = moved(to)
 	}
-	from := int(was.from)
+	from := int(sel.from)
 	if from > at || n > 0 {
 		from = moved(from)
 	}
@@ -291,8 +299,7 @@ func (s *winStory) ToTop() {
 	sendMsg(s.hwnd, wmVScroll, sbTop, 0)
 }
 
-// caret is where the keyboard is in the text.
-func (s *winStory) caret() int { return int(s.selection().from) }
+func (s *winStory) Caret() int { return int(s.selection().from) }
 
 // at is the character under a place in the control, or -1 beside the text.
 func (s *winStory) at(lp uintptr) int {

@@ -52,6 +52,8 @@ type Doc interface {
 	AtEnd() bool
 	ToEnd()
 	ToTop()
+	// Caret is where the user is in the text: the start of the selection.
+	Caret() int
 }
 
 const (
@@ -113,22 +115,30 @@ func (t *Transcript) flip(i int) {
 	t.redo[i] = true
 }
 
-// toggle opens or closes the step at a place of the doc.
-func (t *Transcript) toggle(at int) bool {
+// stepAt is the step at a place of the doc that has more to show, by message, or -1.
+func (t *Transcript) stepAt(at int) int {
 	if at < 0 {
-		return false
+		return -1
 	}
 	for i, n := range t.sizes {
 		if at < n {
 			if !hasMore(t.shown[i]) {
-				return false
+				return -1
 			}
-			t.flip(i)
-			return true
+			return i
 		}
 		at -= n
 	}
-	return false
+	return -1
+}
+
+// toggle opens or closes the step at a place of the doc.
+func (t *Transcript) toggle(at int) bool {
+	i := t.stepAt(at)
+	if i >= 0 {
+		t.flip(i)
+	}
+	return i >= 0
 }
 
 // link reports whether a place of the doc is on a run that does something when pressed.

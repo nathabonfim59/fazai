@@ -83,14 +83,14 @@ const (
 )
 
 // shownText is what an answer is for, to the letter.
-type shownText struct{ id, title, detail, risk string }
+type shownText struct{ id, title, detail, how, note, risk string }
 
 func textOf(f *Frame) shownText {
 	if f.Empty() || !f.Scene.HasApproval {
 		return shownText{}
 	}
 	a := f.Scene.Approval
-	return shownText{a.ID, a.Title, a.Detail, a.Risk}
+	return shownText{a.ID, a.Title, a.Detail, a.How, a.Note, a.Risk}
 }
 
 // answerPress is a press waiting for settle, bound to what was on screen when it came.
@@ -117,13 +117,14 @@ type answerInput struct {
 	press answerPress
 	stuck bool // a failed release was logged
 
+	sys     shortcut.System
 	names   [answerKeys]string // the shortcuts as the buttons spell them
 	refused [answerKeys]bool   // for this question
 }
 
 // watch has hand tell the user's presses of the shortcuts, which sys spells its own way.
 func (a *answerInput) watch(sys shortcut.System, hand handWatch) {
-	a.hand = hand
+	a.hand, a.sys = hand, sys
 	for k, b := range answerBindings {
 		a.names[k] = b.chord.Short(sys)
 	}

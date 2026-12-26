@@ -176,6 +176,7 @@ func (r *fakeConvs) Replace(at, n int, paras []conversations.Para) int {
 	r.writes++
 	return len(in)
 }
+func (r *fakeConvs) Caret() int  { return 0 }
 func (r *fakeConvs) AtEnd() bool { return r.end }
 func (r *fakeConvs) ToEnd()      {}
 func (r *fakeConvs) ToTop()      {}

@@ -18,6 +18,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/hud/layout"
 	"github.com/nathabonfim59/fazai/internal/ui/hudmodel"
+	"github.com/nathabonfim59/fazai/internal/ui/icon"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
@@ -82,6 +83,13 @@ const (
 	// ActionPrevious and ActionNext turn a long decision's pages (painter.turnPage).
 	ActionPrevious
 	ActionNext
+	// ActionReply is the reply's text, which is scrolled and selected and is no button.
+	ActionReply
+	// ActionBody is the rest of an open capsule: the pointer on it holds the answer there.
+	ActionBody
+	// ActionExpand shows more lines of the reply, or fewer again. ActionCopy copies it.
+	ActionExpand
+	ActionCopy
 )
 
 // Target is a button's meaning. ApprovalID is the question an Allow or Deny answers or whose
@@ -136,13 +144,22 @@ type Frame struct {
 	Plate    style.RGB
 	Hairline style.RGB
 
-	// Dot is the status mark; empty when there is none.
-	Dot      layout.Rect
+	// Lead is where the header's mark goes, empty when there is none: the moving dots, or the
+	// icon Mark names. The loop draws it (painter.drawMark), in DotColor once it settles.
+	Lead     layout.Rect
+	Mark     icon.Icon
 	DotColor style.RGB
+	// Bolt is the icon before the Yolo marker; empty when there is no room for it.
+	Bolt layout.Rect
 
 	Fills   []Fill
 	Texts   []Text
 	Buttons []Button
+	// Reply is where the reply takes the mouse; empty without one.
+	Reply layout.Rect
+	// Body is the open capsule, all of it, which takes the mouse where nothing else does. The
+	// idle marker has none: it can be up all day, and clicks go through it.
+	Body layout.Rect
 	// Complete is false when a decision is on screen that cannot be shown exactly: a character
 	// is replaced or undrawable (as far as its pages were read), or there is no room for it at
 	// all. Such a frame offers no Allow.
@@ -172,6 +189,12 @@ func (f *Frame) Hit(x, y int) (Target, bool) {
 			return Target{}, false
 		}
 		return b.Target, true
+	}
+	if r := f.Reply; x >= r.X && y >= r.Y && x < r.X+r.W && y < r.Y+r.H {
+		return Target{Action: ActionReply}, true
+	}
+	if r := f.Body; x >= r.X && y >= r.Y && x < r.X+r.W && y < r.Y+r.H {
+		return Target{Action: ActionBody}, true
 	}
 	return Target{}, false
 }
@@ -203,8 +226,9 @@ type Composer struct {
 	bounds Bounds
 	frame  *Frame
 	pages  pager
+	reply  replyReader
 	hints  answerHints
-	stale  bool // the pager or the hints moved on from frame
+	stale  bool // the pager, the reply's reader or the hints moved on from frame
 }
 
 // errNoMeasurer refuses a missing measurer: frames without one would silently hide the Yolo
@@ -235,7 +259,7 @@ func (c *Composer) Update(v hudmodel.View, b Bounds) (*Frame, bool) {
 	}
 	s := layout.Present(v)
 	c.pages.bind(v, s.HasApproval)
-	f := composeScene(s, v.State, c.m, b, &c.pages, c.hints)
+	f := composeScene(s, v, c.m, b, &c.pages, &c.reply, c.hints)
 	c.key, c.bounds, c.frame, c.stale = k, b, &f, false
 	return c.frame, true
 }
@@ -286,14 +310,15 @@ const (
 	boxPadX    = style.Space12
 	boxPadY    = style.Space8
 	// minLead is the room the label or words keep before the capsule widens for them.
-	minLead = style.Space48
+	minLead = 2 * style.Space48
 )
 
-// composeScene lays a scene out. st is the state it was presented from: Scene carries the
-// glow accent, while the native capsule uses the readable dot and text roles. pg is the
-// reading state of s's decision, bound to it; hints are the shortcuts its buttons name.
-func composeScene(s layout.Scene, st core.State, m Measurer, b Bounds, pg *pager, hints answerHints) Frame {
-	f := Frame{Scene: s, Complete: true}
+// composeScene lays out s, which v was presented as: Scene carries the glow accent, while the
+// native capsule uses the readable dot and text roles of the state. pg is the reading state of
+// s's decision, bound to it, and rd that of its reply; hints are the shortcuts its
+// buttons name.
+func composeScene(s layout.Scene, v hudmodel.View, m Measurer, b Bounds, pg *pager, rd *replyReader, hints answerHints) Frame {
+	f, st := Frame{Scene: s, Complete: true}, v.State
 	if s.Shape == layout.Hidden {
 		return f
 	}
@@ -313,18 +338,22 @@ func composeScene(s layout.Scene, st core.State, m Measurer, b Bounds, pg *pager
 		hints = answerHints{} // the buttons themselves matter more
 	}
 	acts := actionButtons(s, m, hints)
-	w := max(layout.Width(s.Shape, b.W), h.width(true), buttonsWidth(acts)+2*padX)
+	w := max(layout.FitWidth(s.Shape, h.width(true)-2*layout.Border, b.W), h.width(true), buttonsWidth(acts)+2*padX)
 	if b.W > 0 {
 		w = min(w, b.W)
 	}
 	w = max(w, h.yoloW) // only a monitor narrower than the marker itself is exceeded
 	f.W = w
+	rd.bind(v, s.Reply, w-2*padX)
 	hh := layout.HeaderHeight(s.Shape)
 	h.place(&f, w, hh, textColor, m)
 	if s.Shape != layout.Panel {
 		f.H = layout.Height(s.Shape, 0, b.H)
-		return f
+	} else {
+		composePanel(&f, s, acts, layout.Border+hh, b.H, m, pg, rd, hints)
 	}
-	composePanel(&f, s, acts, layout.Border+hh, b.H, m, pg, hints)
+	if v.Visible {
+		f.Body = layout.Rect{W: f.W, H: f.H}
+	}
 	return f
 }

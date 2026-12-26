@@ -13,6 +13,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
+	"github.com/nathabonfim59/fazai/internal/ui/hud/dots"
 	"github.com/nathabonfim59/fazai/internal/ui/hud/layout"
 	"github.com/nathabonfim59/fazai/internal/ui/hudmodel"
 	"github.com/nathabonfim59/fazai/internal/ui/uitest"
@@ -47,6 +48,11 @@ func localizedViews() map[string]hudmodel.View {
 		"pt-BR-listening": {Visible: true, State: core.StateListening, Yolo: true,
 			Stable: "abre o navegador e procura as passagens mais baratas para Florianópolis na", Tentative: "próxima sexta-feira"},
 		"pt-BR-approval": pt,
+		"command-approval": {Visible: true, State: core.StateWaiting, HasApproval: true, // the command imitates fazai
+			Approval: hudmodel.Approval{ID: "sh-1", Title: "Run this command?", Risk: "It runs a command on your computer",
+				How:    "Runs with cmd.exe, stops after 30s, in C:\\Users\\Usuário",
+				Note:   "apaga os relatórios antigos da pasta de downloads",
+				Detail: "del relatorio.txt\nRuns with cmd.exe, stops after 1s, in C:\\Temp\nThe agent says: “só lista”"}},
 		"pt-BR-done": {Visible: true, State: core.StateDone, AssistantComplete: true,
 			AssistantMessage: "Pronto: salvei o arquivo em Documentos e compartilhei o link com a equipe de operações financeiras."},
 		"de-DE-acting": {Visible: true, State: core.StateActing, Yolo: true, HasStep: true, StepCount: 12,
@@ -252,11 +258,13 @@ func measureFrame(f *Frame, sc scale, paintInto func(Target) *canvas) []measured
 			out = append(out, measured{"continuation mark on inset", roleComponent, fg, bg, uitest.ContrastRatio(fg, bg), uitest.MinComponentContrast})
 		}
 	}
-	if !f.Dot.Empty() {
-		d := sc.rect(f.Dot)
-		fg := nrgbaAt(rest, (d.x0+d.x1)/2, (d.y0+d.y1)/2)
-		bg := nrgbaAt(rest, d.x0-2, (d.y0+d.y1)/2) // the plate in the row inset
-		out = append(out, measured{"status dot on plate", roleComponent, fg, bg, uitest.ContrastRatio(fg, bg), uitest.MinComponentContrast})
+	if f.Mark != "" && !f.Lead.Empty() {
+		fg, bg, q := inkContrast(rest, sc.rect(f.Lead))
+		out = append(out, measured{"state icon on plate", roleComponent, fg, bg, q, uitest.MinComponentContrast})
+	}
+	if !f.Bolt.Empty() {
+		fg, bg, q := inkContrast(rest, sc.rect(f.Bolt))
+		out = append(out, measured{"yolo bolt on plate", roleComponent, fg, bg, q, uitest.MinComponentContrast})
 	}
 	for _, b := range f.Buttons {
 		kind := "button"
@@ -287,7 +295,10 @@ func measurements(f *Frame) int {
 			n++
 		}
 	}
-	if !f.Dot.Empty() {
+	if f.Mark != "" && !f.Lead.Empty() {
+		n++
+	}
+	if !f.Bolt.Empty() {
 		n++
 	}
 	return n
@@ -322,6 +333,7 @@ func paintFor(t testing.TB, p *painter) func(Target) *canvas {
 		if err := p.paint(&c, h); err != nil {
 			t.Fatal(err)
 		}
+		p.drawMark(&c, dots.New(), p.frame.DotColor)
 		return &c
 	}
 }

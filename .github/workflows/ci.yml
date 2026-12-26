@@ -295,6 +295,11 @@ jobs:
           $plan = [ordered]@{
             'internal/winsys/wintest'  = 'TestSandboxWindow', 'TestOpenRejectsBadText'
             'internal/winsys'          = , 'TestSandboxClipboardRoundTrip'
+            # The real PowerShell and the control socket: no input, but here a skip counts as a failure.
+            'internal/tools'           = 'TestPowerShellRunsTheTextAsApproved', 'TestPowerShellExitCodes', 'TestPowerShellEndingsChangeNothing',
+              'TestPowerShellLookAlikes', 'TestPowerShellModules', 'TestPowerShellKeepsThePolicy', 'TestPowerShellErrorsAreText',
+              'TestPowerShellConstrained', 'TestPowerShellEndsWithItsJob', 'TestPowerShellOnlyAsApproved', 'TestCommandIsTraced'
+            'internal/plugin'          = 'TestCommandAsksThroughTheSocket', 'TestCommandMayDoHarmlessThings', 'TestQuestionStopsTheClock'
             'internal/desktop/win32'   = 'TestLiveCapture', 'TestSandboxInput'
             'internal/desktop/uia'     = 'TestSandboxActions', 'TestSandboxPasswordNotRead'
             'internal/takeover'        = 'TestLiveHooks', 'TestLiveHookLoopObservesQuitWithoutWMQuit', 'TestLiveHooksComeBack'
@@ -302,7 +307,8 @@ jobs:
             'internal/ui/winhud'       = 'TestRunShowsAQuestionWithoutActivationAndCleansUp', 'TestSandboxHUD', 'TestLivePaging',
               'TestLiveSettingsWindow', 'TestLiveTrayOpensTheSettingsWindow', 'TestLiveTrayMenuLeavesTheScreenForGuards',
               'TestLivePluginsWindow', 'TestLiveConvsWindow', 'TestLivePrompt', 'TestLiveStage', 'TestLiveStageWindow', 'TestLiveStagePanel', 'TestLiveStagePage',
-              'TestLiveStageKeys', 'TestLiveStageClipboard', 'TestLiveStageUserCopy', 'TestLiveStageFrames', 'TestLiveStagePassThrough'
+              'TestLiveStageKeys', 'TestLiveStageClipboard', 'TestLiveStageUserCopy', 'TestLiveStageFrames', 'TestLiveStagePassThrough',
+              'TestLiveCPU' # only prints its figures
           }
           $out = Join-Path $env:RUNNER_TEMP 'live'
           $signals = $env:FAZAI_LIVE_SHOTS

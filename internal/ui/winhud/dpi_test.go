@@ -68,7 +68,7 @@ func TestFractionalButtonEdgesHit(t *testing.T) {
 				d   int
 				hit bool
 			}{{r.x0, true}, {r.x1 - 1, true}, {r.x0 - 1, false}, {r.x1, false}} {
-				got, ok := f.Hit(sc.logical(tc.d), cy)
+				got, ok := hitButton(&f, sc.logical(tc.d), cy)
 				if ok != tc.hit || (ok && got != b.Target) {
 					t.Errorf("dpi %d %v: device x %d (button %d..%d) hit %v %v, want %v",
 						dpi, b.Target.Action, tc.d, r.x0, r.x1, got, ok, tc.hit)

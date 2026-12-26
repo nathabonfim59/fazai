@@ -870,6 +870,9 @@ func TestSandboxHUD(t *testing.T) {
 			{what: "the annotation's left stroke", p: desktop.Point{X: annot.X, Y: annot.Y + annot.H/2}, hwnd: annotHwnd},
 		}
 		for _, b := range s.buttons {
+			if b.t.Action == ActionBody || b.t.Action == ActionReply {
+				continue // nothing of their own to see
+			}
 			marks = append(marks, sbMark{what: fmt.Sprintf("button %v", b.t.Action), p: s.center(b), hwnd: b.hwnd})
 		}
 		// Each mark is on its own visible window, or it would prove nothing.

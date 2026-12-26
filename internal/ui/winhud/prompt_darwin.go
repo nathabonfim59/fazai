@@ -69,13 +69,13 @@ func (m *macPrompt) show() error {
 	return m.win.bringUp(m.ref)
 }
 
-// place is where the prompt goes on the display the capsule hangs on.
+// place is where the prompt goes, on the display in use, where the capsule will open.
 func (m *macPrompt) place() (cocoa.Rect, error) {
 	ss, layout, err := layoutScreens(m.h.plat.last)
 	if err != nil {
 		return cocoa.Rect{}, err
 	}
-	s, err := hudScreen(ss)
+	s, err := screenInUse(ss, m.h.plat.inUse(ss))
 	if err != nil {
 		return cocoa.Rect{}, err
 	}

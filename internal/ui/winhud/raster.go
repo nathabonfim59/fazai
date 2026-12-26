@@ -87,6 +87,17 @@ func (c *canvas) copyRect(src *canvas, r pxRect) error {
 	return nil
 }
 
+// touch makes c take the mouse without being seen: a window's clear pixels let clicks through
+// on Windows, and black at 1/255 is the least that doesn't.
+func (c *canvas) touch() {
+	for i := range c.pix {
+		c.pix[i] = 0
+		if i%4 == 3 {
+			c.pix[i] = 1
+		}
+	}
+}
+
 // put copies src whole into c with its top-left at (x, y), clipped to c.
 func (c *canvas) put(src *canvas, x, y int) {
 	r := pxRect{x, y, x + src.w, y + src.h}.intersect(c.bounds())
@@ -181,25 +192,6 @@ func (c *canvas) strokeInside(r pxRect, rad, lw float64, p premul) {
 			if out > in {
 				c.over(i, p, out-in)
 			}
-		}
-	}
-}
-
-// fillEllipse fills the ellipse inscribed in r.
-func (c *canvas) fillEllipse(r pxRect, p premul) {
-	if r.empty() {
-		return
-	}
-	rx, ry := float64(r.w())/2, float64(r.h())/2
-	cx, cy := float64(r.x0)+rx, float64(r.y0)+ry
-	clip := r.intersect(c.bounds())
-	for y := clip.y0; y < clip.y1; y++ {
-		i := (y*c.w + clip.x0) * 4
-		for x := clip.x0; x < clip.x1; x, i = x+1, i+4 {
-			dx, dy := (float64(x)+0.5-cx)/rx, (float64(y)+0.5-cy)/ry
-			// Distance to the edge in pixels, scaled by the shorter radius.
-			d := (math.Hypot(dx, dy) - 1) * min(rx, ry)
-			c.over(i, p, coverage(0.5-d))
 		}
 	}
 }

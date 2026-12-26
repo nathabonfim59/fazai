@@ -24,23 +24,25 @@ type fakeMac struct {
 	sig    chan struct{}
 	inject chan func()
 	born   time.Time
+	copied []string // onto the clipboard
 
 	// Main-thread state.
-	h        cocoa.Handler
-	timer    *time.Timer
-	stopped  bool
-	finished bool
-	ss       []cocoa.Screen
-	panels   []*fakePanel
-	status   *fakeStatus
-	prompts  []*fakePrompt
-	forms    []*fakeForm
-	choosers []*fakeOpen
-	views    []*fakeView
-	inUse    int  // the display with the keyboard focus
-	light    bool // the system's appearance
-	contrast bool // more of it, in Accessibility
-	keys     map[cocoa.Key]*fakeHotKey
+	h         cocoa.Handler
+	timer     *time.Timer
+	stopped   bool
+	finished  bool
+	ss        []cocoa.Screen
+	panels    []*fakePanel
+	status    *fakeStatus
+	prompts   []*fakePrompt
+	forms     []*fakeForm
+	choosers  []*fakeOpen
+	views     []*fakeView
+	inUse     int  // the display with the keyboard focus
+	light     bool // the system's appearance
+	contrast  bool // more of it, in Accessibility
+	keys      map[cocoa.Key]*fakeHotKey
+	announced []string
 
 	mu      sync.Mutex
 	server  map[int]cocoa.Window // on screen, as the window server has it
@@ -182,6 +184,13 @@ type fakePanel struct {
 	w, h             int
 	pix              []byte
 	at               cocoa.Rect
+	button           bool
+	text             string
+}
+
+func (p *fakePanel) Describe(button bool, text string) error {
+	p.button, p.text = button, text
+	return nil
 }
 
 func (p *fakePanel) level() int {
@@ -407,6 +416,7 @@ type fakeForm struct {
 	voices               map[ctlID]modelList
 	focus                int
 	story                []uint16
+	caret                int
 	runs                 []cocoa.StoryRun // of the last text written
 	order                []int
 	scrolled, content    float64
@@ -513,6 +523,7 @@ func (f *fakeForm) WriteStory(_, at, n int, text string, runs []cocoa.StoryRun) 
 	f.story, f.runs = slices.Concat(f.story[:at], in, f.story[at+n:]), runs
 	return nil
 }
+func (f *fakeForm) StoryCaret(int) int    { return f.caret }
 func (f *fakeForm) StoryAtEnd(int) bool   { return false }
 func (f *fakeForm) ScrollStory(int, bool) {}
 
@@ -883,6 +894,8 @@ func (m *fakeMac) measure(_ cocoa.ControlKind, text string, width float64) (w, h
 
 func (m *fakeMac) looks() (dark, reduced, contrast bool) { return !m.light, false, m.contrast }
 func (m *fakeMac) mainScreen() int                       { return m.inUse }
+func (m *fakeMac) announce(s string) error               { m.announced = append(m.announced, s); return nil }
+func (m *fakeMac) copyText(s string) error               { m.copied = append(m.copied, s); return nil }
 
 func (m *fakeMac) newView(k cocoa.ViewKind, ev cocoa.ViewEvents) (viewOps, error) {
 	v := &fakeView{m: m, kind: k, ev: ev, number: m.number()}

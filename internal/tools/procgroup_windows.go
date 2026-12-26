@@ -8,17 +8,21 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/windows"
 
+	"github.com/nathabonfim59/fazai/internal/ownproc"
+	"github.com/nathabonfim59/fazai/internal/proctree"
 	"github.com/nathabonfim59/fazai/internal/winsys"
 )
 
-// errShellProgram refuses cmd.exe started any other way than through an approved shell line.
-var errShellProgram = errors.New("cmd.exe runs only approved shell lines")
+// errShellProgram refuses a shell started any other way than with an approved command.
+var errShellProgram = errors.New("cmd.exe and PowerShell run only approved commands")
 
 // jobDrain waits for a command's job to hold no running process (winsys.Job.Drain).
 type jobDrain func(*winsys.Process) (drained bool, err error)
@@ -56,7 +60,8 @@ func runProcessWithDrain(ctx context.Context, c Cmd, drain jobDrain) (CmdResult,
 	// would try the daemon's PATHEXT on it.
 	cmd := &exec.Cmd{Path: path, Args: args, Dir: c.Dir}
 	// A nil Env would inherit the daemon's environment: always pass a non-nil one.
-	cmd.Env = append([]string{}, c.Env...)
+	own := ownproc.From(ctx)
+	cmd.Env = own.Env(append([]string{}, c.Env...))
 	// No console window of its own: the daemon has none to share, and a flashing window would
 	// steal focus from what the agent is working on.
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW, CmdLine: cmdLine}
@@ -85,6 +90,7 @@ func runProcessWithDrain(ctx context.Context, c Cmd, drain jobDrain) (CmdResult,
 	if err != nil {
 		return CmdResult{}, fmt.Errorf("start %s: %w", c.Argv[0], err)
 	}
+	own.Started(proc.Pid(), proc.Job().Has)
 
 	var (
 		mu       sync.Mutex // orders job termination against the reap
@@ -112,14 +118,19 @@ func runProcessWithDrain(ctx context.Context, c Cmd, drain jobDrain) (CmdResult,
 	}()
 
 	werr := proc.WaitExit()
+	var ended []string
+	if werr == nil && c.Lifetime == ReapAll {
+		ended = leftovers(proc.Job())
+	}
 	mu.Lock()
-	if werr == nil && c.Lifetime == ReapGroup {
+	if werr == nil && (c.Lifetime == ReapGroup || c.Lifetime == ReapAll) {
 		// Stragglers ("start /b ...") must not outlive the command or hold the output open.
 		if err := terminateJob(cmd, proc); err != nil {
 			killErrs = append(killErrs, err)
 		}
 	}
 	reaping = true
+	own.Exited()
 	killed := ctxKill
 	mu.Unlock()
 	if werr != nil {
@@ -162,6 +173,9 @@ func runProcessWithDrain(ctx context.Context, c Cmd, drain jobDrain) (CmdResult,
 		Stdout: stdout.buf.Bytes(), Stderr: stderr.buf.Bytes(),
 		StdoutDropped: stdout.dropped, StderrDropped: stderr.dropped,
 	}
+	if !killed {
+		res.Ended = ended
+	}
 	if killed {
 		res.ExitCode = -1
 		// errors.Join keeps errors.Is(err, ctx.Err()) true and still reports a failed termination.
@@ -188,6 +202,24 @@ func runProcessWithDrain(ctx context.Context, c Cmd, drain jobDrain) (CmdResult,
 	return res, relErr
 }
 
+// leftovers names what still runs in a command's job after the command itself has exited and what
+// is just finishing had a moment to. There is no polite end on Windows: a job can only be
+// terminated, and a program without a window can't be asked by another console.
+func leftovers(j *winsys.Job) []string {
+	for end := time.Now().Add(proctree.Defaults.Settle); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		if n, err := j.ActiveProcesses(); err != nil || n == 0 {
+			return nil
+		}
+	}
+	var procs []proctree.Proc
+	for _, n := range j.Programs() {
+		if !strings.EqualFold(n, "conhost.exe") { // the system's own, one per console
+			procs = append(procs, proctree.Proc{Name: n})
+		}
+	}
+	return proctree.Names(procs)
+}
+
 // terminateJob ends every process in the command's job. If that fails, the leader we hold is
 // killed directly so a stuck command cannot outlast its deadline, and the failure is still
 // reported: its descendants may be running.
@@ -206,7 +238,7 @@ func terminateJob(cmd *exec.Cmd, p *winsys.Process) error {
 // the raw command line cmd.exe gets. Everything else is resolved like an agent CLI: an absolute
 // .exe, or a bare name looked up in the PATH of env (matched case-insensitively, never the
 // current directory), where an npm .cmd shim becomes node.exe plus its script. A .cmd or .bat is
-// never run, and cmd.exe never gets an argv it would parse as shell syntax.
+// never run, and no shell ever gets an argv it would parse as shell syntax.
 func resolveProgram(argv, env []string) (path string, args []string, cmdLine string, err error) {
 	if exe, line, ok := shellLine(argv); ok {
 		// RunProcess callers get the same refusal run_command gives before approval.
@@ -216,11 +248,15 @@ func resolveProgram(argv, env []string) (path string, args []string, cmdLine str
 		}
 		return exe, append([]string(nil), argv...), raw, nil
 	}
+	if exe, modules, err := trustedPowerShell(); err == nil && isPowerShellArgv(argv, exe, modules) {
+		return exe, slices.Clone(argv), "", nil
+	}
 	ac, err := winsys.ResolveAgent(argv[0], env)
 	if err != nil {
 		return "", nil, "", err
 	}
-	if strings.EqualFold(filepath.Base(ac.Path), "cmd.exe") {
+	switch strings.ToLower(filepath.Base(ac.Path)) {
+	case "cmd.exe", "powershell.exe", "pwsh.exe":
 		return "", nil, "", errShellProgram
 	}
 	return ac.Path, ac.Argv(argv[1:]...), "", nil

@@ -263,7 +263,7 @@ func TestCallKinds(t *testing.T) {
 		}
 		src += string(b)
 	}
-	for _, s := range append(refusedTexts, stoppedTexts...) {
+	for _, s := range append(append(refusedTexts, stoppedTexts...), tools.NoAnswerText) {
 		if !strings.Contains(src, `"`+s+`"`) {
 			t.Errorf("the controller no longer says %q", s)
 		}

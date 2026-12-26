@@ -17,12 +17,17 @@ char *fz_ui_panel_show(void *panel, int on, int *visible, int *number);
 char *fz_ui_panel_ignore(void *panel, int on, int *ignores);
 // Whether a click at the panel's centre would land on it, as the window server has it now.
 char *fz_ui_panel_hit(void *panel, int *hit);
+// Gives assistive technology n bytes of UTF-8 as the panel's name, and its role: a button or text.
+char *fz_ui_panel_describe(void *panel, int button, const char *utf8, size_t n);
+// Has VoiceOver speak n bytes of UTF-8 now, over what it is saying.
+char *fz_ui_announce(const char *utf8, size_t n);
 void fz_ui_panel_free(void *panel);
 
 typedef struct {
 	int visible, key, main, ignores, everywhere, fullscreen, opaque, hides;
 	long level;
-	double x, y, w, h; // AppKit points
+	double x, y, w, h;   // AppKit points
+	int element, button; // to assistive technology
 } fz_ui_panel_state;
 void fz_ui_panel_read(void *panel, fz_ui_panel_state *out);
 

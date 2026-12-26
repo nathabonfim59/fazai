@@ -23,7 +23,7 @@ The capsule sits at the top center of the screen you're working on (or the botto
 | <span class="fz-dot-inline fz-state-acting"></span> violet | acting | A step is happening: “Clicking “Send””, “Typing the reply”. |
 | <span class="fz-dot-inline fz-state-waiting"></span> amber | waiting | Claude wants to do something that needs your OK. See [Approvals](#approvals). |
 | <span class="fz-dot-inline fz-state-paused"></span> gray | paused | You touched the mouse or keyboard. Resume or stop. |
-| <span class="fz-dot-inline fz-state-done"></span> green | done | Finished. Claude's answer shows in a card under the capsule. |
+| <span class="fz-dot-inline fz-state-done"></span> green | done | Finished. Claude's answer shows in a card under the capsule. **Expand** shows more of a long one. |
 
 <div class="fz-strip">
 
@@ -41,7 +41,7 @@ A moment before every click, a ring grows on screen where the click will land, s
 
 ## Approvals
 
-Some steps wait for you. The capsule shows an amber hand, takes keyboard focus and shows exactly what will happen: the message to send, the file to delete, the command to run with its folder and time limit. Press Enter or **Allow** to let it happen, Esc or **Deny** to refuse. A text too long for the capsule can only be allowed after you have seen all of it: until then the button says **Scroll to the end**. Scroll with the mouse, the arrow keys or Page Down. On Windows and macOS it comes in pages. From a terminal: `fazai ctl approve` or `fazai ctl deny`.
+Some steps wait for you. The capsule shows an amber hand, takes keyboard focus and shows exactly what will happen: the message to send, the file to delete, the command to run with its folder and time limit. Press Enter or **Allow** to let it happen, Esc or **Deny** to refuse. What runs or is sent stands in a box of its own. What fazai says about it, such as the shell and the folder, and what the agent says, marked “The agent says”, stand outside the box: anything inside it is part of the command. A text too long for the capsule can only be allowed after you have seen all of it: until then the button says **Scroll to the end**. Scroll with the mouse, the arrow keys or Page Down. On Windows and macOS it comes in pages. From a terminal: `fazai ctl approve` or `fazai ctl deny`.
 
 ![An approval: Star this repository, the exact step, and the buttons Deny and Allow](./images/approval.webp "An approval in the demo, which runs with takeover detection off.")
 

@@ -28,6 +28,8 @@ system and goldens (MIT); part B owns this file and may refine it.
   and main window ignore pointer input. The overlay canvas already does. The surfaces stay
   visible. Any already-mapped GTK popups are dismissed once at the start, and the action waits
   for their unmap. Normal hit testing returns after the last simultaneous pass ends.
+  On Windows and macOS each pass lasts 150 ms longer, since input that was sent may not have
+  arrived yet.
 - **Screenshot hiding**. Every fazai surface unmaps before a screenshot is taken.
 
 ## Color
@@ -99,14 +101,21 @@ in place (timers, counts).
 - Radii: xs 2, sm 4, md 6 (buttons, fields), lg 8 (cards, panels), xl 10 (modals).
   Capsule 14 with concentric insides (chip 10, row 8, button 6).
 - Capsule grammar: island 40 high and as wide as its header, banner 44, expanded panel ~360–420
-  wide, header 36, rows 44, close box 28, answer buttons and the entry 32, status dot 8.
+  wide, header 36, rows 44, close box 28, answer buttons and the entry 32.
 
 ## Capsule
 
 - **Mark.** The dot field shows while fazai listens or works. States that hold still show a line
   icon in the state's color: a hand while waiting, bars in a circle when paused, a circled check
   when done and a circled exclamation after an error. The entry has a pencil and a lone notice an
-  "i". The idle Yolo marker is a bolt and its words, with nothing else.
+  "i". The idle Yolo marker is a bolt and its words, with nothing else. All systems draw the same
+  field and icons. Windows and macOS show about 32 pictures a second (`winhud/loop_motion.go`),
+  and no timer runs once the mark holds still, or while fazai captures the screen or clicks.
+- **Screen readers.** `layout.Spoken` is the capsule's whole text. On Windows and macOS each of its
+  windows has a name and a role (`winhud/speak.go`), and a question is announced once, when it is on
+  screen and can be answered. The announcement ends with the shortcuts that answer it, and only the
+  ones that work. A question of several pages says so first, with the shortcut for the next page.
+  Each page then says its number, how to go on and how to answer, not its text again. A reply is named only once it is complete. No press action is offered.
 - **Words.** The state's name, the step and the settled words use the label color. Words that may
   still change are muted, in the same upright type.
 - **Corner button.** One cross at the right end. At rest it is Close, which dismisses and never
@@ -122,6 +131,11 @@ in place (timers, counts).
   too. Until the end was reached, without skipping a part, Allow is a plain outlined button that
   reads "Scroll to the end", and Enter does nothing. The arrow and page keys scroll. On Windows and
   macOS the text comes in pages instead.
+- **Reply.** Three lines, then Expand up to 264 px of them (`hud/layout`). The rest scrolls. On
+  Windows and macOS (`winhud/reply.go`) the capsule never has the keyboard, so Copy beside Expand
+  takes the mouse's selection or the whole reply, and answers on its own label without changing
+  width. The scrollbar is 4 px in the right inset, so it moves no text. Under a question the reply
+  gets the room left, with its buttons at the left, clear of the columns of Deny and Allow.
 - **Entry.** "What should I do?", the field, and what Enter and Esc do in it.
 
 ## Icons
@@ -174,7 +188,7 @@ Open it with `fazai ctl show window`, or on its Conversations page with
   that worked needs no word, and its outcome and time are in the tooltip. Delete asks for one
   confirmation. Windows and macOS have the page as a window of native controls, with the same
   rules, words and widths. There the transcript is one text to select from: the outcome and time
-  are written after a step, a long step ends in a "Show more" link, and one checkbox opens them
+  are written after a step, a long step ends in a "Show more" link (with a button for the step at the caret), and one checkbox opens them
   all for the keyboard. It follows new messages only while its end is in view, and nothing that
   arrives moves the text, the selection or the focus.
 - **Settings.** Controls edit a draft. The draft is saved only by Save or by Enter in the
@@ -364,8 +378,13 @@ fazai action.
 ## Motion
 
 - Morphs (size, scale): spring, 0.30 s, bounce 0.15. Opacity: same duration, no bounce.
+- Windows and macOS draw the capsule on its way themselves, with the same `layout.Pose`. The plate
+  grows around content that already stands in its final place. A button takes clicks once the plate
+  covers it and is opaque. A guard ends every animation where it was heading, so no capture and no
+  click of fazai's waits for one.
 - With reduced motion, fades take 0.16 s. It follows the desktop's animation setting live, for
-  the HUD and the overlay together, and applies from the first frame.
+  the HUD and the overlay together, and applies from the first frame. Windows and macOS read it
+  when the capsule opens, once a second while it moves, and for each click pulse.
   - The HUD jumps to its target size without a spring. The dot field’s braid stops and the
     working glint holds still. The exit fade and the state tint take 0.16 s.
   - A click pulse started in reduced mode stays at full radius, holds full opacity and fades

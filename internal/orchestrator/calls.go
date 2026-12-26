@@ -341,7 +341,7 @@ func (c *Controller) execCall(cl *call, name string, args json.RawMessage) mcp.C
 	c.emitLocked(core.Event{Kind: core.EvStepStarted, Step: copyStep(&step)})
 	c.mu.Unlock()
 
-	res, err := prep.Run(tools.WithInvoker(cl.ctx, c.invoker(cl)))
+	res, err := prep.Run(tools.EndBehind(tools.WithInvoker(cl.ctx, c.invoker(cl)), c.endBehind))
 	c.closeInvoker(cl)
 
 	c.mu.Lock()
@@ -396,6 +396,23 @@ func (c *Controller) execCall(cl *call, name string, args json.RawMessage) mcp.C
 		c.setStateLocked(rest, "")
 	}
 	return out
+}
+
+// endBehind watches a stopped command's programs end. The turn doesn't wait for them, and neither
+// does the next one: they hold no input of fazai's, and every command ends only its own. Close
+// does wait, for its usual time: a call runs on a tracked worker, so adding one here is safe even
+// while Close waits, when spawnLocked would refuse.
+func (c *Controller) endBehind(over <-chan error) {
+	c.wg.Add(1)
+	go func() {
+		defer c.wg.Done()
+		var ke *tools.GroupKillError
+		if errors.As(<-over, &ke) {
+			c.mu.Lock()
+			c.problemLocked(strayCmdNotice)
+			c.mu.Unlock()
+		}
+	}()
 }
 
 // maxFailureSummary bounds a failed step's text, in characters.
@@ -495,6 +512,8 @@ func (c *Controller) requestApprovalLocked(cl *call, step core.Step, p tools.Pre
 		StepID:  step.ID,
 		Detail:  step.Detail,
 		Prose:   p.Prose,
+		How:     step.How,
+		Note:    step.Note,
 		Expires: c.now().Add(c.t.ApprovalTimeout),
 	}
 	if a.Detail == "" {

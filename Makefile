@@ -5,7 +5,7 @@ export GOFLAGS += -trimpath
 # The oldest macOS fazai supports, as in scripts/macos/build.sh. Other systems ignore it.
 export MACOSX_DEPLOYMENT_TARGET ?= 14.0
 PKGS := ./...
-RACE_PKGS := ./internal/core/... ./internal/ipc/... ./internal/takeover/... ./internal/orchestrator/... ./internal/agent/... ./internal/hexapi/... ./internal/tools/... ./internal/mcp/... ./internal/desktop/atspi/... ./internal/desktop/ax/... ./internal/desktop/macos/... ./internal/health/... ./internal/desktop/wayland/... ./internal/browser/... ./internal/lua/... ./internal/plugin/... ./plugins/... ./internal/speech/... ./internal/ui/stage/kit/... ./internal/ui/winhud/...
+RACE_PKGS := ./internal/core/... ./internal/ipc/... ./internal/ownproc/... ./internal/proctree/... ./internal/config/... ./internal/takeover/... ./internal/orchestrator/... ./internal/agent/... ./internal/hexapi/... ./internal/tools/... ./internal/mcp/... ./internal/desktop/atspi/... ./internal/desktop/ax/... ./internal/desktop/macos/... ./internal/health/... ./internal/desktop/wayland/... ./internal/browser/... ./internal/lua/... ./internal/plugin/... ./plugins/... ./internal/speech/... ./internal/ui/stage/kit/... ./internal/ui/winhud/...
 
 .PHONY: check fmt vet cross test race build run-demo js voice voice-check
 
@@ -36,6 +36,7 @@ race:
 
 build:
 	$(GO) build -ldflags "-s -w -X main.version=$$(git describe --tags --always --dirty 2>/dev/null || echo dev)" -o bin/fazai ./cmd/fazai
+	if [ "$$($(GO) env GOOS)" = linux ]; then CGO_ENABLED=0 $(GO) build -trimpath -ldflags "-s -w" -o bin/fazai-keeper ./cmd/fazai-keeper; fi
 
 run-demo: build
 	./bin/fazai --demo

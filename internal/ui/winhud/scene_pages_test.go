@@ -422,6 +422,28 @@ func TestOldPressNeverFitsAnotherPage(t *testing.T) {
 	check("page 1 again")
 }
 
+// A command can write whatever fazai or the agent would say, but only inside its box.
+func TestCommandCantImitateWhatStandsOutside(t *testing.T) {
+	const how, note = "Runs with sh, stops after 30s, in /tmp", "it only lists"
+	v := decisionView("Run", "Runs a command", "rm -r x\n"+how+"\nThe agent says: “"+note+"”")
+	v.Approval.How, v.Approval.Note = how, note
+	f := read(t, v, &mono{}, pageBounds[0]).f
+	var out string
+	for _, x := range f.Texts {
+		if x.Font != FontMono {
+			out += x.S + " "
+		}
+	}
+	for _, want := range []string{how, "The agent says: “" + note + "”"} {
+		if strings.Count(strings.Join(strings.Fields(out), " "), want) != 1 {
+			t.Errorf("%q isn't outside the box once: %q", want, out)
+		}
+	}
+	if !strings.Contains(commandText([]*Frame{f}), how) {
+		t.Error("the command isn't whole")
+	}
+}
+
 func TestReadingStartsOverWhenAnythingChanges(t *testing.T) {
 	base := decisionView("Run", "Runs a command", strings.Repeat("echo hi\n", 200))
 	b := Bounds{W: 400, H: 264}
@@ -430,6 +452,8 @@ func TestReadingStartsOverWhenAnythingChanges(t *testing.T) {
 		"step":         func(r *reading) { r.v.Approval.StepID = "s2" },
 		"title":        func(r *reading) { r.v.Approval.Title = "Run it" },
 		"risk":         func(r *reading) { r.v.Approval.Risk = "Deletes files" },
+		"how":          func(r *reading) { r.v.Approval.How = "Runs with sh" },
+		"note":         func(r *reading) { r.v.Approval.Note = "harmless" },
 		"detail":       func(r *reading) { r.v.Approval.Detail += "rm" },
 		"turn":         func(r *reading) { r.v.Turn++ },
 		"conversation": func(r *reading) { r.v.Conversation = "c2" },
@@ -735,3 +759,38 @@ func TestPainterPagesOnlyItsOwnFrame(t *testing.T) {
 		t.Fatalf("after Next: changed %v, %v, page %d", changed, err, p.current().Page)
 	}
 }
+
+// checkCommandFont: in a command l, I and 1 are as wide as each other, and two spaces as two letters.
+func checkCommandFont(t *testing.T, m Measurer) {
+	t.Helper()
+	want := m.Advance(strings.Repeat("0", 40), FontMono)
+	for _, s := range []string{"l", "I", "1", "i", "M", " ", "|"} {
+		// A space at the end of a line may count for nothing, so none is there.
+		if got := m.Advance(strings.Repeat(s, 39)+"0", FontMono); got != want || got == 0 {
+			t.Errorf("40 characters of %q are %d wide in a command, want %d", s, got, want)
+		}
+	}
+}
+
+// checkCommandPages reads a long command of wide and narrow letters with a real font.
+func checkCommandPages(t *testing.T, m Measurer) {
+	t.Helper()
+	detail := strings.Repeat("lI1  MW|il ", 600) + "Z"
+	r := read(t, decisionView("Run a command", "Runs a command", detail), m, pageBounds[0])
+	fs := r.all()
+	if got := commandText(fs); got != detail {
+		t.Errorf("%d pages read %d bytes, want %d", len(fs), len(got), len(detail))
+	}
+	if last := monoLines(*fs[len(fs)-1]); len(fs) < 2 || len(last) == 0 || !strings.HasSuffix(last[len(last)-1].S, "Z") {
+		t.Errorf("the last of %d pages doesn't end with the command's last character", len(fs))
+	}
+	for i, f := range fs {
+		for _, tx := range monoLines(*f) {
+			if w := m.Advance(tx.S, FontMono); w > tx.Box.W {
+				t.Errorf("page %d: %q is %d wide in a box of %d", i+1, tx.S, w, tx.Box.W)
+			}
+		}
+	}
+}
+
+func TestCommandPagesHoldTheLastCharacter(t *testing.T) { checkCommandPages(t, &mono{}) }

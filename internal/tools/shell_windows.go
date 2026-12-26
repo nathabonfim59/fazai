@@ -3,6 +3,7 @@ package tools
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,9 +20,75 @@ const maxCmdExeLine = 8191
 // shellName is how run_command's description names the shell.
 const shellName = "cmd.exe /d /s /c"
 
+// shellTitle is how an approval names it.
+const shellTitle = "cmd.exe"
+
 // commandScope is how run_command's description says what a timeout ends.
-const commandScope = "it runs in the user's home directory and is killed, with every process it started, after timeout_seconds " +
-	"(default 30, at most 300); processes it started in the background do not outlive it."
+const commandScope = "it runs in the user's home directory and is stopped, with every process it started, after timeout_seconds " +
+	"(default 30, at most 300)."
+
+// powerShellOn lets run_command use PowerShell. It stays false until the TestPowerShell… tests have
+// passed once on a real Windows: Wine has no PowerShell, so what powershell.go assumes about it is
+// from its documentation and source. Turning it on also changes runCommandShellHint
+// (internal/agent/prompt_windows.go) and the notes in docs/tools.md, docs/windows.md and
+// docs/plugins-api.md.
+var powerShellOn = false
+
+var errPowerShellOff = errors.New(`shell "powershell" is turned off in this version: its tests haven't passed on a real Windows yet. Leave shell out to use cmd.exe`)
+
+var shellArgs = []argSpec{{name: "shell", typ: "string", desc: shellArgDesc()}}
+
+func shellArgDesc() string {
+	if !powerShellOn {
+		return `Leave it out: cmd.exe runs the command. "powershell" is turned off in this version`
+	}
+	return `"cmd" (the default) or "powershell", which is Windows PowerShell 5.1 and takes several lines. For PowerShell, ` +
+		`keep it short, write only plain quotes and hyphens, start with neither param(…) nor using, and name scripts like npm.cmd in full`
+}
+
+// shellFor prepares line for the shell of that name.
+func shellFor(name, line string) (shellRun, error) {
+	switch name {
+	case "", "cmd":
+		return systemShell(line)
+	case "powershell":
+		if !powerShellOn {
+			return shellRun{}, errPowerShellOff
+		}
+		text, err := powerShellText(line)
+		if err != nil {
+			return shellRun{}, err
+		}
+		exe, modules, err := trustedPowerShell()
+		if err != nil {
+			return shellRun{}, err
+		}
+		if _, err := os.Stat(exe); err != nil {
+			return shellRun{}, fmt.Errorf("Windows PowerShell isn't on this computer: %w", err)
+		}
+		return shellRun{powerShellTitle, text, powerShellArgv(exe, modules, text)}, nil
+	}
+	return shellRun{}, fmt.Errorf(`shell must be "cmd" or "powershell", got %q`, name)
+}
+
+// trustedPowerShell is the system's own PowerShell and the module folders that only an administrator
+// can write to. Like cmd.exe, neither comes from the environment.
+func trustedPowerShell() (exe string, modules []string, err error) {
+	sys, err := windows.GetSystemDirectory()
+	if err != nil {
+		return "", nil, fmt.Errorf("find the system directory: %w", err)
+	}
+	programs, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
+	if err != nil {
+		return "", nil, fmt.Errorf("find the programs folder: %w", err)
+	}
+	if !filepath.IsAbs(sys) || !filepath.IsAbs(programs) {
+		return "", nil, fmt.Errorf("the system folders %q and %q are not absolute paths", sys, programs)
+	}
+	home := filepath.Join(sys, "WindowsPowerShell", "v1.0")
+	return filepath.Join(home, "powershell.exe"),
+		[]string{filepath.Join(home, "Modules"), filepath.Join(programs, "WindowsPowerShell", "Modules")}, nil
+}
 
 // trustedCmdExe is the system's own cmd.exe. It comes from GetSystemDirectory, never from
 // ComSpec or PATH: the environment must not choose the program that runs an approved line.

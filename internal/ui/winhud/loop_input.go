@@ -12,7 +12,12 @@ import "github.com/nathabonfim59/fazai/internal/core"
 // and a release on the same live button within one input generation.
 func (l *hudLoop) pointer(tg *target, k pointerKind, x, y int, at uint32) {
 	if k == pointerWheel {
-		l.pageInput(k, x, y, at)
+		// Beside a question's pages the reply has no window, so the wheel is theirs.
+		if readsReply(tg.t.Action) {
+			l.replyWheel(tg, x, at)
+		} else {
+			l.pageInput(k, x, y, at)
+		}
 		return
 	}
 	if l.closed || l.inside {
@@ -38,13 +43,20 @@ func (l *hudLoop) pointer(tg *target, k pointerKind, x, y int, at uint32) {
 	}
 	switch k {
 	case pointerMove:
-		if _, ok := l.hit(tg, x, y); ok && l.ov.inputAllowed() {
+		// syncHover refuses it while a guard holds.
+		if _, ok := l.hit(tg, x, y); ok {
 			l.wantHover = tg
 		} else if l.wantHover == tg {
 			l.wantHover = nil
 		}
+		if l.pressesReply(tg) {
+			l.replyDrag(tg, x, y, false)
+		}
 	case pointerDown:
 		l.down(tg, x, y)
+		if l.pressesReply(tg) {
+			l.replyDrag(tg, x, y, true)
+		}
 	case pointerUp:
 		l.up(tg, x, y)
 	}
@@ -72,7 +84,7 @@ func (l *hudLoop) checkGuard() {
 	if gen != l.gen {
 		l.gen, l.inputSince = gen, l.plat.inputClock()
 	}
-	l.press, l.click = pressState{}, pressState{}
+	l.press, l.click, l.reply = pressState{}, pressState{}, replyInput{}
 	l.pages.drop()
 	l.wantHover = nil
 }
@@ -106,16 +118,27 @@ func (l *hudLoop) down(tg *target, x, y int) {
 		return
 	}
 	t, ok := l.hit(tg, x, y)
-	if !ok {
+	if !ok || t.Action == ActionBody {
 		return
 	}
 	v := l.model.View()
 	l.press = pressState{t: t, tg: tg, gen: l.ov.inputGeneration(), conv: v.Conversation, turn: v.Turn, ok: true}
 }
 
+// pressesReply reports a live press that began on the reply in tg's window.
+func (l *hudLoop) pressesReply(tg *target) bool {
+	p := &l.press
+	return p.ok && p.tg == tg && p.t.Action == ActionReply && l.ov.inputAllowed() && l.ov.inputGeneration() == p.gen
+}
+
 // up completes a click when the release resolves the pressed target on the frame on screen
 // (Frame.Resolve), in the same window and input generation. The click waits for settle.
 func (l *hudLoop) up(tg *target, x, y int) {
+	if l.pressesReply(tg) {
+		l.replyDrag(tg, x, y, false)
+		l.press = pressState{}
+		return
+	}
 	p := l.press
 	l.press = pressState{}
 	if !p.ok || p.tg != tg || !l.ov.inputAllowed() || l.ov.inputGeneration() != p.gen || l.frame == nil {
@@ -153,6 +176,13 @@ func (l *hudLoop) runClick() {
 		return
 	case ActionPrevious, ActionNext:
 		l.turnPage(c.t)
+		return
+	case ActionExpand:
+		l.model.SetExpanded(!l.frame.Scene.Expanded)
+		l.dirty = true
+		return
+	case ActionCopy:
+		l.copyReply()
 		return
 	}
 	st := l.ctl.Status()

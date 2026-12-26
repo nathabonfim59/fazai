@@ -37,12 +37,7 @@ var _ stagePlatform = macStage{}
 func (p macStage) screens() ([]screen, error) { return p.h.plat.screens() }
 func (p macStage) inputClock() uint64         { return p.h.plat.inputClock() }
 
-func (p macStage) inUse(ss []screen) int {
-	if i := p.h.host.mainScreen(); i >= 0 && i < len(ss) {
-		return i
-	}
-	return 0
-}
+func (p macStage) inUse(ss []screen) int { return p.h.plat.inUse(ss) }
 
 func (p macStage) look() viewLook {
 	dark, reduced, contrast := p.h.host.looks()

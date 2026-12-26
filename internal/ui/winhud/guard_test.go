@@ -782,3 +782,40 @@ func TestLostExclusionAtRecheckHidesEverything(t *testing.T) {
 		t.Fatal("not restored")
 	}
 }
+
+// Input just sent may not have reached the window under the capsule: Windows picks the window when
+// that window's thread takes the message. The capsule comes back only after a while.
+func TestThePointerGuardOutlastsTheInputSent(t *testing.T) {
+	for _, fnErr := range []error{nil, errFake} {
+		r := newRig(t)
+		s, _ := r.shown(t, roleInteractive)
+		r.o.d.Linger = time.Hour
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		g := r.held(t, ctx, guardPointer, fnErr)
+		close(g.proceed)
+		for range 20 {
+			r.loop.pump()
+			time.Sleep(time.Millisecond)
+		}
+		if !s.pass || r.o.inputAllowed() {
+			t.Errorf("fn returned %v: the capsule takes the mouse again at once", fnErr)
+		}
+		cancel()
+		if err := g.wait(t, r.loop); !errors.Is(err, fnErr) || fnErr == nil && err != nil {
+			t.Errorf("fn returned %v: the guard ended with %v", fnErr, err)
+		}
+		r.loop.pump()
+		if s.pass {
+			t.Errorf("fn returned %v: the capsule never takes the mouse again", fnErr)
+		}
+	}
+	// Nothing is on its way after a capture.
+	r := newRig(t)
+	r.o.d.Linger = time.Hour
+	g := r.held(t, context.Background(), guardCapture, nil)
+	close(g.proceed)
+	if err := g.wait(t, r.loop); err != nil {
+		t.Error(err)
+	}
+}

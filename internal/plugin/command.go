@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/nathabonfim59/fazai/internal/ownproc"
 	"github.com/nathabonfim59/fazai/internal/tools"
 )
 
@@ -25,6 +26,8 @@ const (
 
 // runner starts the programs of one plugin.
 type runner struct {
+	plugin  string // its id
+	name    string
 	rules   []commandRule
 	files   *fileAccess
 	environ func() []string
@@ -60,11 +63,13 @@ func (r *runner) start(ctx context.Context, req runRequest) (tools.CmdResult, er
 	if err != nil {
 		return tools.CmdResult{}, fmt.Errorf("cwd: %w", err)
 	}
-	rctx, cancel := context.WithTimeout(ctx, req.timeout)
+	ctx, own := ownproc.Begin(ctx, "A command of "+cleanLine(r.name, 60), r.plugin)
+	defer own.End()
+	rctx, cancel := ownproc.Limit(ctx, req.timeout)
 	defer cancel()
 	res, err := r.run(rctx, tools.Cmd{
 		Argv: append([]string{path}, req.argv[1:]...), Dir: dir, Env: env, Stdin: []byte(req.stdin),
-		MaxOutput: maxRunOutput, Lifetime: tools.ReapGroup,
+		MaxOutput: maxRunOutput, Lifetime: tools.ReapAll,
 	})
 	var ke *tools.GroupKillError
 	switch {

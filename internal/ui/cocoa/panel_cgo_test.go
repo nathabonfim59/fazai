@@ -30,6 +30,11 @@ func TestHiddenPanels(t *testing.T) {
 		defer b.Close()
 		pix := make([]byte, 40*20*4)
 		keep(p.Present(pix, 40, 20, Rect{X: 100, Y: 50, W: 20, H: 10}))
+		keep(p.Describe(false, "fazai status\nDone"))
+		keep(b.Describe(true, "Allow"))
+		if err := p.Describe(false, "\xff"); err == nil {
+			t.Error("a panel took a name that isn't UTF-8")
+		}
 		passive, button = p.state(), b.state()
 		visible, _, err = p.Show(false)
 		keep(err)
@@ -51,6 +56,9 @@ func TestHiddenPanels(t *testing.T) {
 		if s.visible || s.key || s.main || s.opaque || s.hides || !s.everywhere || !s.fullscreen {
 			t.Errorf("%s panel: %+v", name, s)
 		}
+	}
+	if !passive.element || passive.button || !button.element || !button.button {
+		t.Errorf("VoiceOver has the passive panel as %+v, the button as %+v", passive, button)
 	}
 	if !passive.ignores || button.ignores {
 		t.Errorf("mouse ignored by the passive panel %t, by the button %t", passive.ignores, button.ignores)

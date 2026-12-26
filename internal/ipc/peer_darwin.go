@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/nathabonfim59/fazai/internal/ownproc"
 )
 
 const notRunningText = "fazai is not running (start it with `fazai`)"
@@ -39,4 +41,17 @@ func samePeer(c *net.UnixConn) bool {
 		return false
 	}
 	return int(cred.Uid) == os.Getuid()
+}
+
+// callerOf names the process that connected, with LOCAL_PEERPID.
+func callerOf(c *net.UnixConn) (ownproc.Caller, func()) {
+	out := ownproc.Caller{Accepted: ownproc.Now()}
+	if raw, err := c.SyscallConn(); err == nil {
+		_ = raw.Control(func(fd uintptr) {
+			if pid, err := unix.GetsockoptInt(int(fd), unix.SOL_LOCAL, unix.LOCAL_PEERPID); err == nil {
+				out.PID = pid
+			}
+		})
+	}
+	return out, func() {}
 }

@@ -49,10 +49,12 @@ type accNames struct {
 	o     winsys.Object
 	off   func()
 	given map[accKey]string
+
+	numbers map[accNumber]int32
 }
 
 func newAccNames() *accNames {
-	n := &accNames{given: map[accKey]string{}, off: func() {}}
+	n := &accNames{given: map[accKey]string{}, numbers: map[accNumber]int32{}, off: func() {}}
 	// Apartment threaded, as a thread with windows should be.
 	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err != nil && err != windows.Errno(sFalse) {
 		slog.Debug("winhud: names for assistive technology", "err", err)
@@ -106,11 +108,21 @@ func (n *accNames) forget(hwnd uintptr) {
 			winsys.Call(n.o, accClearHwndProps, hwnd, objidClient, 0, uintptr(unsafe.Pointer(&accProps[p])), 1)
 		}
 	}
+	for _, prop := range []*windows.GUID{&propRole, &propLive} {
+		key := accNumber{hwnd, *prop}
+		if _, ok := n.numbers[key]; ok {
+			delete(n.numbers, key)
+			winsys.Call(n.o, accClearHwndProps, hwnd, objidClient, 0, uintptr(unsafe.Pointer(prop)), 1)
+		}
+	}
 }
 
 func (n *accNames) close() {
 	hwnds := map[uintptr]bool{}
 	for k := range n.given {
+		hwnds[k.hwnd] = true
+	}
+	for k := range n.numbers {
 		hwnds[k.hwnd] = true
 	}
 	for h := range hwnds {
