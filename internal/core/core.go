@@ -158,7 +158,7 @@ type Settings struct {
 	ShowOverlay    bool          `json:"show_overlay"`    // draw click markers and annotations
 	HUDEdge        HUDEdge       `json:"hud_edge"`        // where the HUD sits
 	SpeakReplies   bool          `json:"speak_replies"`   // read the first sentence of the answer aloud; off by default
-	Theme          Theme         `json:"theme"`           // the Linux window's look; the HUD is always dark
+	Theme          Theme         `json:"theme"`           // the windows' look; the HUD is always dark
 	AllowHTML      bool          `json:"allow_html"`      // let plugins and the agent show their own HTML pages; off by default
 	TalkShortcut   string        `json:"talk_shortcut"`   // Windows and macOS: "ctrl+alt+shift+v", "" = fazai's default, "off" = none
 	TypeShortcut   string        `json:"type_shortcut"`   // the same, to type a request; see internal/shortcut

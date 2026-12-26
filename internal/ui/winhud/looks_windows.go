@@ -139,7 +139,7 @@ func systemRoles() roles {
 		link: sysRGB(colorHotLight), warn: text, bad: text,
 		line: text, edge: sysRGB(colorWindowFrame),
 		accent: sysRGB(colorHighlight), onAccent: sysRGB(colorHighlightTxt), thumb: text,
-	}
+	}.readableLinks()
 }
 
 func rolesOf(l look) roles {
