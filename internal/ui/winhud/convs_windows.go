@@ -576,7 +576,7 @@ func (w *convsWindow) fill(rows []conversations.Entry, selected int) {
 	})
 }
 
-func (w *convsWindow) place(at convRects, page conversations.Page) {
+func (w *convsWindow) place(at convRects, page conversations.Sheet) {
 	var ps []placement
 	for i, r := range at {
 		if r == (pxRect{}) {

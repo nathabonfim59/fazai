@@ -52,9 +52,9 @@ func newPaneRig(t *testing.T, src *fakeSource) *paneRig {
 	return r
 }
 
-func (r *paneRig) page() Page { r.p.SyncText(r.doc); return r.p.Page() }
+func (r *paneRig) page() Sheet { r.p.SyncText(r.doc); return r.p.Page() }
 
-func (r *paneRig) until(what string, ok func(Page) bool) Page {
+func (r *paneRig) until(what string, ok func(Page) bool) Sheet {
 	r.t.Helper()
 	deadline := time.After(5 * time.Second)
 	for {
@@ -70,14 +70,14 @@ func (r *paneRig) until(what string, ok func(Page) bool) Page {
 	}
 }
 
-func (r *paneRig) ready() Page {
+func (r *paneRig) ready() Sheet {
 	r.t.Helper()
-	return r.until("the page", func(p Page) bool {
+	return r.until("the page", func(p Sheet) bool {
 		return !p.Parts[PartTranscript].Hidden && len(p.Entries) > 1 && p.Entries[1].Meta != "1 turn"
 	})
 }
 
-func shows(p Page, c Part) bool { return !p.Parts[c].Hidden }
+func shows(p Sheet, c Part) bool { return !p.Parts[c].Hidden }
 
 func TestPaneShowsTheListAndTheSelectedConversation(t *testing.T) {
 	src := newSource()
@@ -103,7 +103,7 @@ func TestPaneShowsTheListAndTheSelectedConversation(t *testing.T) {
 		}
 	}
 	r.p.Pick(2)
-	p = r.until("the oldest", func(p Page) bool { return strings.Contains(r.doc.String(), "Done: c") })
+	p = r.until("the oldest", func(p Sheet) bool { return strings.Contains(r.doc.String(), "Done: c") })
 	if p.Selected != 2 || !strings.HasPrefix(p.Parts[PartMeta].Text, "Archived") {
 		t.Errorf("selected %d, %q", p.Selected, p.Parts[PartMeta].Text)
 	}
@@ -158,7 +158,7 @@ func TestPaneDeletesOnlyAfterAQuestion(t *testing.T) {
 	if p := r.page(); p.Selected != 0 {
 		t.Errorf("selected %d", p.Selected)
 	}
-	p = r.until("the row gone", func(p Page) bool { return len(p.Entries) == 2 })
+	p = r.until("the row gone", func(p Sheet) bool { return len(p.Entries) == 2 })
 	if r.src.count("delete:b") != 1 {
 		t.Errorf("calls %q", r.src.calls)
 	}
@@ -167,7 +167,7 @@ func TestPaneDeletesOnlyAfterAQuestion(t *testing.T) {
 func TestPaneShowsOneOfTheTwoWhereThereIsNoRoom(t *testing.T) {
 	r := newPaneRig(t, newSource())
 	r.p.SetCompact(true)
-	p := r.until("the list", func(p Page) bool { return shows(p, PartList) })
+	p := r.until("the list", func(p Sheet) bool { return shows(p, PartList) })
 	if shows(p, PartTitle) || shows(p, PartTranscript) || shows(p, PartBack) {
 		t.Error("the transcript shows beside the list")
 	}
@@ -196,7 +196,7 @@ func TestPaneShowsOneOfTheTwoWhereThereIsNoRoom(t *testing.T) {
 	if h := r.p.Heir(r.page(), PartConfirm); h != PartBack {
 		t.Errorf("the focus goes to part %d", h)
 	}
-	r.until("the list again", func(p Page) bool { return shows(p, PartList) && len(p.Entries) == 2 })
+	r.until("the list again", func(p Sheet) bool { return shows(p, PartList) && len(p.Entries) == 2 })
 }
 
 func TestPaneSaysWhatWentWrong(t *testing.T) {
@@ -210,7 +210,7 @@ func TestPaneSaysWhatWentWrong(t *testing.T) {
 		t.Errorf("a partial list says %+v", p.Parts[PartPartialWhy])
 	}
 	r.p.Pick(2)
-	p = r.until("the failure", func(p Page) bool { return shows(p, PartRetry) })
+	p = r.until("the failure", func(p Sheet) bool { return shows(p, PartRetry) })
 	if p.Parts[PartWhy].Text != "no such conversation" || shows(p, PartTranscript) {
 		t.Errorf("it says %+v", p.Parts[PartWhy])
 	}
@@ -221,10 +221,10 @@ func TestPaneSaysWhatWentWrong(t *testing.T) {
 	if h := r.p.Heir(r.page(), PartRetry); h != PartList {
 		t.Errorf("the focus goes to part %d", h)
 	}
-	r.until("the second try", func(p Page) bool { return shows(p, PartTranscript) })
+	r.until("the second try", func(p Sheet) bool { return shows(p, PartTranscript) })
 	r.p.Click(PartDelete, false)
 	r.p.Click(PartConfirm, false)
-	p = r.until("the refusal", func(p Page) bool { return shows(p, PartNotice) })
+	p = r.until("the refusal", func(p Sheet) bool { return shows(p, PartNotice) })
 	if !strings.Contains(p.Parts[PartNotice].Text, "it is busy") {
 		t.Errorf("it says %q", p.Parts[PartNotice].Text)
 	}
@@ -236,7 +236,7 @@ func TestPaneSaysWhatWentWrong(t *testing.T) {
 	src = newSource()
 	src.list, src.listErr = nil, errors.New("disk")
 	r = newPaneRig(t, src)
-	p = r.until("the failed list", func(p Page) bool { return shows(p, PartListRetry) })
+	p = r.until("the failed list", func(p Sheet) bool { return shows(p, PartListRetry) })
 	if p.Parts[PartListWhy].Text != "disk" || shows(p, PartPartial) || shows(p, PartStatus) {
 		t.Errorf("a failed list says %+v", p.Parts[PartListWhy])
 	}

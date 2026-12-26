@@ -109,7 +109,7 @@ func (c *convCtl) say(role core.Role, text string) core.Event {
 // fakeConvs is a window whose text is 7 wide a letter and 16 high a line.
 type fakeConvs struct {
 	t       *testing.T
-	parts   conversations.Page
+	parts   conversations.Sheet
 	at      convRects
 	rows    []conversations.Entry
 	sel     int
@@ -131,7 +131,7 @@ func (r *fakeConvs) fill(rows []conversations.Entry, selected int) {
 	}
 	r.sel = selected
 }
-func (r *fakeConvs) place(at convRects, _ conversations.Page) { r.at = at; r.places++ }
+func (r *fakeConvs) place(at convRects, _ conversations.Sheet) { r.at = at; r.places++ }
 func (r *fakeConvs) size() (int, int)                         { return r.w, r.h }
 func (r *fakeConvs) focused() convPart                        { return r.focus_ }
 func (r *fakeConvs) focus(c convPart) {
@@ -222,7 +222,7 @@ func (g *convRig) shows(c convPart) bool { return !g.r.parts.Parts[c].Hidden }
 
 func TestConvsLayout(t *testing.T) {
 	m := (&fakeConvs{}).metrics()
-	var full conversations.Page
+	var full conversations.Sheet
 	for c := range full.Parts {
 		full.Parts[c].Text = "Some words"
 		if convSpecs[c].kind != convButton {

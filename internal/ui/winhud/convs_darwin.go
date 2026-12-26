@@ -263,7 +263,7 @@ func (m *macConvs) fill(rows []conversations.Entry, selected int) {
 	m.warn("fill the list", m.f.SetRows(convID(conversations.PartList), items, selected))
 }
 
-func (m *macConvs) place(at convRects, _ conversations.Page) {
+func (m *macConvs) place(at convRects, _ conversations.Sheet) {
 	m.warn("lay out", m.f.SetBody(float64(convHeight), 0))
 	for i, r := range at {
 		if r == m.at[i] || r == (pxRect{}) {

@@ -76,7 +76,7 @@ type convOps interface {
 	// scrolls nothing.
 	fill(rows []conversations.Entry, selected int)
 	// place moves the parts of page that show.
-	place(at convRects, page conversations.Page)
+	place(at convRects, page conversations.Sheet)
 	metrics() convMetrics
 	size() (w, h int)
 	// focused is the part with the keyboard, -1 for none. focus also has the list show its
@@ -106,7 +106,7 @@ const (
 
 // layoutConvs places every part of page that shows, in a window of w by h. Titles too long for
 // their place come back shorter, in cut.
-func layoutConvs(page conversations.Page, w, h int, m convMetrics) (at convRects, cut map[convPart]string) {
+func layoutConvs(page conversations.Sheet, w, h int, m convMetrics) (at convRects, cut map[convPart]string) {
 	dev := m.sc.dev
 	margin, gap := dev(convMargin), dev(convGap)
 	buttonH := max(dev(plugCtlH), m.line+gap)
@@ -257,7 +257,7 @@ type convForm struct {
 	access pluginAccess
 
 	known   bool // the controls show page
-	page    conversations.Page
+	page    conversations.Sheet
 	at      convRects
 	w, h    int
 	version uint64 // moves when a button, a checkbox or the question changes
@@ -336,7 +336,7 @@ func (f *convForm) refused(c convPart) {
 	}
 }
 
-func usablePart(p conversations.Page, c convPart) bool { return !p.Parts[c].Hidden && !p.Parts[c].Off }
+func usablePart(p conversations.Sheet, c convPart) bool { return !p.Parts[c].Hidden && !p.Parts[c].Off }
 
 // may reports whether an action on a part counts; see pluginAccess.
 func (f *convForm) may(c convPart, real bool) bool {

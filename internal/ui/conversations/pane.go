@@ -57,8 +57,8 @@ func (e Entry) Spoken() string {
 	return strings.Join(slices.DeleteFunc([]string{e.Title, e.Meta, e.When}, func(s string) bool { return s == "" }), ", ")
 }
 
-// Page is everything but the transcript.
-type Page struct {
+// Sheet is everything but the transcript.
+type Sheet struct {
 	Parts    [PartCount]PartState
 	Entries  []Entry
 	Selected int // of Entries, -1 for none
@@ -178,7 +178,7 @@ func (p *Pane) TakeFocus() Part {
 
 // Heir is where the focus goes when had can't have it any more: the first usable part that makes
 // sense after it, or -1.
-func (p *Pane) Heir(page Page, had Part) Part {
+func (p *Pane) Heir(page Sheet, had Part) Part {
 	next := []Part{PartList, PartListRetry, PartBack, PartNew}
 	switch had {
 	case PartCancel, PartConfirm:
@@ -303,10 +303,10 @@ func (p *Pane) SyncText(doc Doc) {
 	}
 }
 
-// Page is the page as it is now. Call SyncText first.
-func (p *Pane) Page() Page {
+// Sheet is the page as it is now. Call SyncText first.
+func (p *Pane) Page() Sheet {
 	v, now := p.model.View(), p.now()
-	page := Page{Selected: -1}
+	page := Sheet{Selected: -1}
 	set := func(c Part, text string, show bool) *PartState {
 		s := &page.Parts[c]
 		s.Text, s.Hidden = visibleText(text), !show || text == ""
