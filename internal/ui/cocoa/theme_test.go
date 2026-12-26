@@ -34,6 +34,7 @@ func TestInkOfAControl(t *testing.T) {
 		{Control{Kind: ControlText, Muted: true, Tone: ToneBad}, inkBad, true},
 		{Control{Kind: ControlText, Tone: ToneWarn}, inkWarn, true},
 		{Control{Kind: ControlFlat}, inkLink, true},
+		{Control{Kind: ControlItems}, inkMuted, true},
 	} {
 		if ink, own := inkOf(c.ctl); ink != c.want || own != c.own {
 			t.Errorf("%+v has %+v, %t", c.ctl, ink, own)

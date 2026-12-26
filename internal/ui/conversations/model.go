@@ -255,6 +255,15 @@ func (m *Model) NewConversation() {
 	m.startList()
 }
 
+// Follows reports whether Apply does anything with ev.
+func Follows(ev core.Event) bool {
+	switch ev.Kind {
+	case core.EvConversationReset, core.EvUserMessage, core.EvAssistantMessage, core.EvStepFinished, core.EvTurnDone, core.EvNotice:
+		return true
+	}
+	return false
+}
+
 // Apply reacts to a core event. Only events that change saved history refresh it, and refreshes
 // coalesce, so a streaming turn costs at most one list read and one detail read in flight.
 func (m *Model) Apply(ev core.Event) {

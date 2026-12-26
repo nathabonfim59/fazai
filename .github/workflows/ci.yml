@@ -301,7 +301,7 @@ jobs:
             'internal/ui/webview'      = , 'TestLiveWebView2'
             'internal/ui/winhud'       = 'TestRunShowsAQuestionWithoutActivationAndCleansUp', 'TestSandboxHUD', 'TestLivePaging',
               'TestLiveSettingsWindow', 'TestLiveTrayOpensTheSettingsWindow', 'TestLiveTrayMenuLeavesTheScreenForGuards',
-              'TestLivePluginsWindow', 'TestLivePrompt', 'TestLiveStage', 'TestLiveStageWindow', 'TestLiveStagePanel', 'TestLiveStagePage',
+              'TestLivePluginsWindow', 'TestLiveConvsWindow', 'TestLivePrompt', 'TestLiveStage', 'TestLiveStageWindow', 'TestLiveStagePanel', 'TestLiveStagePage',
               'TestLiveStageKeys', 'TestLiveStageClipboard', 'TestLiveStageUserCopy', 'TestLiveStageFrames', 'TestLiveStagePassThrough'
           }
           $out = Join-Path $env:RUNNER_TEMP 'live'

@@ -99,7 +99,7 @@ char *fz_ui_prompt_new(uint64_t id, const char *placeholder, const char *name, f
 		p.delegate = p;
 
 		FZUIPlate *plate = [FZUIPlate new];
-		plate.fill = fz_ui_of(look.plate);
+		plate.fill = fz_ui_ground(look.plate.light, look.plate.dark);
 		plate.edge = fz_ui_of(look.border);
 		plate.radius = look.radius;
 		plate.wantsLayer = YES;

@@ -174,8 +174,8 @@ func newApp(schedule mainLoopSchedule, displaySync capture.Sync, runLoop mainLoo
 func (a *App) Overlay() core.Overlay { return a.surfaces }
 
 // Show presents a named UI surface. "hud" opens the text entry when idle; "window"
-// presents the main window, built on its first show and reused after that, and "settings"
-// presents it on the Settings page. Calls before
+// presents the main window, built on its first show and reused after that, and "settings" and
+// "conversations" present it on those pages. Calls before
 // Run are buffered until activation; calls after shutdown do nothing.
 func (a *App) Show(what string) {
 	switch what {
@@ -190,8 +190,10 @@ func (a *App) Show(what string) {
 		})
 	case "window":
 		a.dispatch.Post(a.presentWindow)
+	case "conversations":
+		a.dispatch.Post(func() { a.showWindow(mainWindow.OpenConversations) })
 	case "settings":
-		a.dispatch.Post(a.presentSettings)
+		a.dispatch.Post(func() { a.showWindow(mainWindow.OpenSettings) })
 	default:
 		slog.Debug("ui: ignoring unknown show target", "what", what)
 	}

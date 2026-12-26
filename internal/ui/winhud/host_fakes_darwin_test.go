@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
@@ -405,6 +406,8 @@ type fakeForm struct {
 	selected             int
 	voices               map[ctlID]modelList
 	focus                int
+	story                []uint16
+	runs                 []cocoa.StoryRun // of the last text written
 	order                []int
 	scrolled, content    float64
 	pos                  map[int]int // the sliders
@@ -494,6 +497,24 @@ func (f *fakeForm) Scroll(to float64) (float64, float64) {
 	}
 	return f.scrolled, f.h
 }
+
+// The text of the story, in UTF-16 units as AppKit counts them.
+func (f *fakeForm) WriteStory(_, at, n int, text string, runs []cocoa.StoryRun) error {
+	in, next := utf16.Encode([]rune(text)), 0
+	for _, r := range runs {
+		if r.At != next {
+			return errors.New("runs with a gap")
+		}
+		next += r.Len
+	}
+	if next != len(in) || at < 0 || at+n > len(f.story) {
+		return errors.New("runs that don't cover the text, or no such place")
+	}
+	f.story, f.runs = slices.Concat(f.story[:at], in, f.story[at+n:]), runs
+	return nil
+}
+func (f *fakeForm) StoryAtEnd(int) bool   { return false }
+func (f *fakeForm) ScrollStory(int, bool) {}
 
 func (f *fakeForm) Key() bool      { return f.key }
 func (f *fakeForm) Record(on bool) { f.recording = on }
@@ -773,6 +794,7 @@ type fakeView struct {
 	keeps, sticky                 bool // won't give up the keyboard, or clicks
 	title                         string
 	light                         bool
+	pix                           []byte
 	at                            cocoa.Rect
 	pw, ph                        int
 	shows                         int
@@ -880,6 +902,7 @@ func (v *fakeView) Present(bgra []byte, w, h int, at cocoa.Rect) error {
 		return errors.New("not drawn")
 	}
 	v.pw, v.ph = w, h
+	v.pix = append(v.pix[:0], bgra[:w*h*4]...)
 	if v.kind != cocoa.ViewWindow {
 		v.at = at
 	}

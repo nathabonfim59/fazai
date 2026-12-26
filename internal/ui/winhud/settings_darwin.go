@@ -217,6 +217,7 @@ func (m *macSettings) refresh() {
 	voices := speechStates(m.states, m.speech)
 	m.refuseAgents()
 	m.states[ctlPlugins] = ctlState{hidden: m.h.plugs == nil}
+	m.states[ctlConvs] = ctlState{hidden: m.h.convs == nil}
 	if m.h.opts.TakeoverRequired {
 		m.states[ctlTakeover] = ctlState{disabled: true, checked: true}
 		m.states[ctlTakeoverHint] = ctlState{setText: true, text: copybook.Text(copybook.SettingsTakeoverHint) + " " + copybook.Text(copybook.SettingsTakeoverRequired)}
@@ -338,6 +339,10 @@ func (m *macSettings) click(id int, on bool, by cocoa.Action) {
 		}
 		if c == ctlPlugins && m.h.plugs != nil {
 			m.h.plugs.present()
+			return
+		}
+		if c == ctlConvs && m.h.convs != nil {
+			m.h.convs.present()
 			return
 		}
 		if m.states[c].disabled {
