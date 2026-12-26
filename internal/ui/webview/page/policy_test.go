@@ -1,4 +1,4 @@
-package webview
+package page
 
 import (
 	"strings"
@@ -8,10 +8,10 @@ import (
 
 // Whatever isn't named falls to default-src 'none', and no named source is a network one.
 func TestPolicyHasNoNetwork(t *testing.T) {
-	if !strings.HasPrefix(csp, "default-src 'none'; ") {
-		t.Fatalf("policy %q", csp)
+	if !strings.HasPrefix(CSP, "default-src 'none'; ") {
+		t.Fatalf("policy %q", CSP)
 	}
-	for _, d := range strings.Split(csp, "; ") {
+	for _, d := range strings.Split(CSP, "; ") {
 		f := strings.Fields(d)
 		if f[0] == "sandbox" {
 			for _, bad := range []string{"allow-popups", "allow-forms", "allow-downloads", "allow-top-navigation", "allow-modals"} {
@@ -23,7 +23,7 @@ func TestPolicyHasNoNetwork(t *testing.T) {
 		}
 		for _, src := range f[1:] {
 			switch src {
-			case "'none'", scheme + ":", "blob:", "data:", "'unsafe-inline'", "'unsafe-eval'":
+			case "'none'", Scheme + ":", "blob:", "data:", "'unsafe-inline'", "'unsafe-eval'":
 			default:
 				t.Errorf("%s allows %s", f[0], src)
 			}
@@ -33,14 +33,14 @@ func TestPolicyHasNoNetwork(t *testing.T) {
 
 func TestAddresses(t *testing.T) {
 	for uri, want := range map[string]bool{
-		pageURI: true, pageURI + "lib.js": true, scheme + "://page.example.org/": false, scheme + "://other/": false,
+		URI: true, URI + "lib.js": true, Scheme + "://page.example.org/": false, Scheme + "://other/": false,
 		"https://page/": false, "file:///etc/passwd": false, "about:blank": false, "": false,
 	} {
-		if own(uri) != want {
-			t.Errorf("own(%q) = %v", uri, !want)
+		if Own(uri) != want {
+			t.Errorf("Own(%q) = %v", uri, !want)
 		}
 	}
-	if isPage(pageURI + "x") {
+	if isPage(URI + "x") {
 		t.Error("a file is taken for the page")
 	}
 }
@@ -50,13 +50,13 @@ func TestAssetNames(t *testing.T) {
 		"/a.png": "a.png", "/d/./a.png": "d/a.png", "/../../etc/passwd": "etc/passwd", "//etc/passwd": "etc/passwd",
 		"/": "", "": "", "/..": "", "/a\x00b": "",
 	} {
-		if got := asset(p); got != want {
-			t.Errorf("asset(%q) = %q, want %q", p, got, want)
+		if got := Asset(p); got != want {
+			t.Errorf("Asset(%q) = %q, want %q", p, got, want)
 		}
 	}
 	for name, want := range map[string]string{"A.JS": "text/javascript; charset=utf-8", "x.svg": "image/svg+xml", "none": "application/octet-stream"} {
-		if got := typeOf(name); got != want {
-			t.Errorf("typeOf(%q) = %q, want %q", name, got, want)
+		if got := TypeOf(name); got != want {
+			t.Errorf("TypeOf(%q) = %q, want %q", name, got, want)
 		}
 	}
 }
