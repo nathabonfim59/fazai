@@ -191,7 +191,8 @@ func (r *stageRig) view(i int) *nativeView { return r.host.views.open[i] }
 // until settles until ok, for work on the image workers.
 func (r *stageRig) until(t testing.TB, what string, ok func() bool) {
 	t.Helper()
-	for range 400 {
+	// Long: a large picture under the race detector took a slow Mac over six seconds.
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); {
 		r.settle()
 		if ok() {
 			return
