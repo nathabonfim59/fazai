@@ -117,7 +117,7 @@ func (l *hudLoop) down(tg *target, x, y int) {
 		return
 	}
 	t, ok := l.hit(tg, x, y)
-	if !ok {
+	if !ok || t.Action == ActionBody {
 		return
 	}
 	v := l.model.View()

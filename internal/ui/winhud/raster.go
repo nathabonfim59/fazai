@@ -87,6 +87,17 @@ func (c *canvas) copyRect(src *canvas, r pxRect) error {
 	return nil
 }
 
+// touch makes c take the mouse without being seen: a window's clear pixels let clicks through
+// on Windows, and black at 1/255 is the least that doesn't.
+func (c *canvas) touch() {
+	for i := range c.pix {
+		c.pix[i] = 0
+		if i%4 == 3 {
+			c.pix[i] = 1
+		}
+	}
+}
+
 // put copies src whole into c with its top-left at (x, y), clipped to c.
 func (c *canvas) put(src *canvas, x, y int) {
 	r := pxRect{x, y, x + src.w, y + src.h}.intersect(c.bounds())

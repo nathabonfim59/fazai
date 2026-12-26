@@ -81,6 +81,10 @@ func (l *hudLoop) paintFrame() error {
 		return err
 	}
 	for i := range l.painter.tiles {
+		if l.painter.tiles[i].target.Action == ActionBody {
+			l.cuts[i].touch() // the capsule's own window shows it
+			continue
+		}
 		if err := l.cuts[i].copyRect(&l.rest, l.painter.tiles[i].at); err != nil {
 			return err
 		}
@@ -108,6 +112,8 @@ func (l *hudLoop) present(f *Frame, x, y int) error {
 	moved := l.frame == nil || x != l.ox || y != l.oy
 	for i := range tiles {
 		tg, tile := l.targets[i], &tiles[i]
+		// Every pixel of the body is the same, so it is presented only to move or change size.
+		tg.still = !moved && tg.inUse && tg.t == tile.target && tg.at == tile.at && tile.target.Action == ActionBody
 		if moved || !tg.inUse || tg.t != tile.target || tg.at != tile.at {
 			l.rebind(tg, tile.target, tile.at)
 		}
@@ -117,6 +123,9 @@ func (l *hudLoop) present(f *Frame, x, y int) error {
 	}
 	l.frame, l.ox, l.oy = f, x, y
 	for _, tg := range l.targets[:len(tiles)] {
+		if tg.still {
+			continue
+		}
 		if err := l.presentTarget(tg); err != nil {
 			return err
 		}
@@ -142,8 +151,8 @@ func (l *hudLoop) presentTarget(tg *target) error {
 }
 
 // syncHover shows the hover the window procedures recorded: only the two button windows
-// involved are presented, from prepared pixels. Hovering holds the capsule's dwell like the
-// GTK HUD's hover.
+// involved are presented, from prepared pixels. Hovering anywhere on an open capsule holds its
+// dwell like the GTK HUD's hover.
 func (l *hudLoop) syncHover() error {
 	want := l.wantHover
 	if want != nil && (!want.inUse || !l.ov.inputAllowed()) {
@@ -154,7 +163,7 @@ func (l *hudLoop) syncHover() error {
 	}
 	if old := l.hover; old != nil {
 		old.hovered = false
-		if old.inUse {
+		if old.inUse && old.t.Action != ActionBody {
 			if err := l.presentTarget(old); err != nil {
 				return err
 			}
@@ -163,8 +172,10 @@ func (l *hudLoop) syncHover() error {
 	l.hover = want
 	if want != nil {
 		want.hovered = true
-		if err := l.presentTarget(want); err != nil {
-			return err
+		if want.t.Action != ActionBody {
+			if err := l.presentTarget(want); err != nil {
+				return err
+			}
 		}
 	}
 	l.model.Hover(want != nil)
@@ -183,8 +194,13 @@ func (l *hudLoop) addTarget() error {
 	return nil
 }
 
-// rebind points tg at button t in capsule rectangle at.
+// rebind points tg at button t in capsule rectangle at. The body takes no press that could land on
+// something else, so it only follows the capsule: the pointer that holds the answer still does.
 func (l *hudLoop) rebind(tg *target, t Target, at pxRect) {
+	if tg.inUse && t.Action == ActionBody && tg.t == t {
+		tg.at = at
+		return
+	}
 	l.retire(tg)
 	tg.t, tg.at, tg.inUse = t, at, true
 }

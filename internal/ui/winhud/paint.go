@@ -216,9 +216,10 @@ func (p *painter) rasterize(f *Frame) error {
 	return nil
 }
 
-// allocate sizes the base for f and sets up one hover tile per visible button, and one for the
-// reply, which looks the same under the pointer: its target,
-// its device rectangle and a buffer of that size. Buffers are reused when they have room.
+// allocate sizes the base for f and sets up the tiles: the capsule's body, first to be the lowest of
+// their windows; then one per visible button, hovered; then the reply, which looks the
+// same under the pointer. Each has its target, its device rectangle and a buffer of that size.
+// Buffers are reused when they have room.
 func (p *painter) allocate(f *Frame) error {
 	p.tiles = p.tiles[:0]
 	if f.Empty() {
@@ -243,6 +244,9 @@ func (p *painter) allocate(f *Frame) error {
 		tile := &p.tiles[len(p.tiles)-1]
 		tile.target, tile.at = t, at
 		return tile.pix.resize(at.w(), at.h())
+	}
+	if err := add(Target{Action: ActionBody}, f.Body); err != nil {
+		return err
 	}
 	for _, b := range f.Buttons {
 		if err := add(b.Target, b.Box); err != nil {
@@ -286,6 +290,14 @@ func (p *painter) render(f *Frame, base *canvas, tiles []hoverTile) error {
 		p.drawText(base, t, p.texts[i], 0, 0)
 	}
 	j := 0
+	if at := sc.rect(f.Body).intersect(whole); !at.empty() {
+		if len(tiles) == 0 || tiles[0].target.Action != ActionBody || tiles[0].at != at ||
+			len(tiles[0].pix.pix) != at.w()*at.h()*4 {
+			return errTiles
+		}
+		tiles[0].pix.touch()
+		j++
+	}
 	for i, b := range f.Buttons {
 		at := sc.rect(b.Box).intersect(whole)
 		if at.empty() {
@@ -363,7 +375,7 @@ func (p *painter) paint(dst *canvas, hover Target) error {
 		return nil
 	}
 	for i := range p.tiles {
-		if p.tiles[i].target == hover {
+		if p.tiles[i].target == hover && hover.Action != ActionBody {
 			dst.put(&p.tiles[i].pix, p.tiles[i].at.x0, p.tiles[i].at.y0)
 			return nil
 		}

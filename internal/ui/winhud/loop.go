@@ -104,6 +104,7 @@ type target struct {
 	since   uint64
 	inUse   bool
 	hovered bool // its window shows the hover tile
+	still   bool // its window already shows this frame's pixels in this place
 }
 
 // pressState is a press waiting for its release: the button it landed on, the window it

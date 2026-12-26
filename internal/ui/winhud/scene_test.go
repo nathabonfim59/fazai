@@ -503,6 +503,12 @@ func TestHitRefusesButtonsOfAnUnanswerableScene(t *testing.T) {
 	}
 }
 
+// hitButton is Hit without the capsule's body, which is under everything and does nothing.
+func hitButton(f *Frame, x, y int) (Target, bool) {
+	t, ok := f.Hit(x, y)
+	return t, ok && t.Action != ActionBody
+}
+
 func TestHitEdgesAndGaps(t *testing.T) {
 	f := compose(fullView(core.StateWaiting), &mono{}, Bounds{W: 1920})
 	deny, _ := button(f, ActionDeny)
@@ -524,15 +530,15 @@ func TestHitEdgesAndGaps(t *testing.T) {
 		}
 	}
 	for x := deny.Box.X + deny.Box.W; x < allow.Box.X; x++ {
-		if got, ok := f.Hit(x, allow.Box.Y+1); ok {
+		if got, ok := hitButton(&f, x, allow.Box.Y+1); ok {
 			t.Errorf("the gap at x=%d hits %+v", x, got)
 		}
 	}
-	if _, ok := f.Hit(f.Dot.X, f.Dot.Y); ok {
+	if _, ok := hitButton(&f, f.Dot.X, f.Dot.Y); ok {
 		t.Error("the status dot is a button")
 	}
 	for _, tx := range f.Texts {
-		if _, ok := f.Hit(tx.Box.X, tx.Box.Y); ok {
+		if _, ok := hitButton(&f, tx.Box.X, tx.Box.Y); ok {
 			t.Errorf("text %q is clickable", tx.S)
 		}
 	}

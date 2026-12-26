@@ -84,6 +84,8 @@ const (
 	ActionNext
 	// ActionReply is the reply's text, which is scrolled and selected and is no button.
 	ActionReply
+	// ActionBody is the rest of an open capsule: the pointer on it holds the answer there.
+	ActionBody
 	// ActionExpand shows more lines of the reply, or fewer again. ActionCopy copies it.
 	ActionExpand
 	ActionCopy
@@ -150,6 +152,9 @@ type Frame struct {
 	Buttons []Button
 	// Reply is where the reply takes the mouse; empty without one.
 	Reply layout.Rect
+	// Body is the open capsule, all of it, which takes the mouse where nothing else does. The
+	// idle marker has none: it can be up all day, and clicks go through it.
+	Body layout.Rect
 	// Complete is false when a decision is on screen that cannot be shown exactly: a character
 	// is replaced or undrawable (as far as its pages were read), or there is no room for it at
 	// all. Such a frame offers no Allow.
@@ -182,6 +187,9 @@ func (f *Frame) Hit(x, y int) (Target, bool) {
 	}
 	if r := f.Reply; x >= r.X && y >= r.Y && x < r.X+r.W && y < r.Y+r.H {
 		return Target{Action: ActionReply}, true
+	}
+	if r := f.Body; x >= r.X && y >= r.Y && x < r.X+r.W && y < r.Y+r.H {
+		return Target{Action: ActionBody}, true
 	}
 	return Target{}, false
 }
@@ -324,8 +332,11 @@ func composeScene(s layout.Scene, v hudmodel.View, m Measurer, b Bounds, pg *pag
 	h.place(&f, w, hh, textColor, m)
 	if s.Shape != layout.Panel {
 		f.H = layout.Height(s.Shape, 0, b.H)
-		return f
+	} else {
+		composePanel(&f, s, acts, layout.Border+hh, b.H, m, pg, rd)
 	}
-	composePanel(&f, s, acts, layout.Border+hh, b.H, m, pg, rd)
+	if v.Visible {
+		f.Body = layout.Rect{W: f.W, H: f.H}
+	}
 	return f
 }

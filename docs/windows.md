@@ -62,7 +62,7 @@ fazai has no global shortcut for talking or typing. Use a tool of your choice to
 
 The capsule opens at the top of the monitor you're working on, or at the bottom if `hud_edge` says so. That is the monitor with the active window, or with the pointer when no window is active. It stays there until it closes. It shows the same states as on Linux and follows the monitor's scaling. Its text is in English. If an annotation or marker layer would be larger than 8192 pixels on a side or 64 MiB, fazai doesn't draw it.
 
-It never takes keyboard focus. Clicks pass through it to the window underneath, except on its buttons and on fazai's reply.
+It never takes keyboard focus. While it is open it takes the mouse, as on Linux, and a finished answer stays as long as the pointer is on it. Clicks go through the idle Yolo marker to the window underneath, and fazai's own clicks go through all of it.
 
 - **Stop** ends a running turn.
 - **Allow** and **Deny** answer an approval. **Previous** and **Next** turn its pages when it has more than one.
@@ -71,7 +71,7 @@ It never takes keyboard focus. Clicks pass through it to the window underneath, 
 
 ### Reading the reply
 
-The capsule shows three lines of the reply. **Expand** shows up to twelve, or as many as the screen has room for, and the rest scrolls with the mouse wheel or by dragging the bar at its right. The capsule stays open while the pointer is on the reply. If Windows is set not to scroll inactive windows, use the bar.
+The capsule shows three lines of the reply. **Expand** shows up to twelve, or as many as the screen has room for, and the rest scrolls with the mouse wheel or by dragging the bar at its right. If Windows is set not to scroll inactive windows, use the bar.
 
 Drag over the text to select it. **Copy** takes the selection, or the whole reply when nothing is selected. Ctrl+C doesn't work here, because the capsule never has the keyboard. Letting go of the mouse or leaving the text ends the selection, and fazai puts nothing on the clipboard until you press **Copy**.
 
