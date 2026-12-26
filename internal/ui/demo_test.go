@@ -139,7 +139,7 @@ func (l *testMainLoop) flush(t *testing.T) {
 	l.schedule(func() { close(done) })
 	select {
 	case <-done:
-	case <-time.After(3 * time.Second):
+	case <-time.After(60 * time.Second): // for a loop that is stuck; a full one is only slow on a busy machine
 		t.Fatal("timed out waiting for fake main loop flush")
 	}
 }
