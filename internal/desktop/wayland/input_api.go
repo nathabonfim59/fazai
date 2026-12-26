@@ -20,7 +20,8 @@ var _ desktop.Input = (*Input)(nil)
 
 // NewInput returns an Input that connects lazily on first use.
 func NewInput() *Input {
-	return &Input{start: time.Now(), GlobalPointer: os.Getenv("NIRI_SOCKET") != ""}
+	return &Input{start: time.Now(), GlobalPointer: os.Getenv("NIRI_SOCKET") != "",
+		StepAside: os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") != ""}
 }
 
 func isFinite(f float64) bool { return !math.IsNaN(f) && !math.IsInf(f, 0) }
@@ -123,6 +124,10 @@ func (e *Input) run(ctx context.Context, fn func() error) error {
 		}
 	} else {
 		clear(e.held)
+	}
+	// What was being sent when the action was canceled fails with the time that ended, not with why.
+	if cause := ctx.Err(); cause != nil && errors.Is(err, os.ErrDeadlineExceeded) && !errors.Is(err, cause) {
+		err = fmt.Errorf("%w (%w)", cause, err)
 	}
 	return err
 }

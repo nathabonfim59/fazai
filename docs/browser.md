@@ -1,14 +1,14 @@
 # Browser extension
 
-The fazai browser extension lets your selected agent (Claude Code, Codex or OpenCode) see and act in the active tab of a Chromium-based browser (Chrome, Chromium, Helium or Brave). Instead of reading a page from screenshots, it gets a tree of elements with stable refs and acts on them directly, which is faster and more reliable on long pages. This page is also published at https://nathabonfim59.github.io/fazai/browser.
+The fazai browser extension lets your selected agent (Claude Code, Codex or OpenCode) see and act in the active tab of a Chromium-based browser (Chrome, Chromium, Edge, Helium or Brave). Instead of reading a page from screenshots, it gets a tree of elements with stable refs and acts on them directly, which is faster and more reliable on long pages. This page is also published at https://nathabonfim59.github.io/fazai/browser.
 
-Without the extension, or while it is not connected, the browser tools answer “Browser extension is not connected” and fazai works in the page with the desktop tools as usual.
+Without the extension, or while it is not connected, the browser tools answer “Browser extension is not connected” and fazai works in the page with the desktop tools as usual. Its tools are the **Browser** [plugin](./plugins.md#browser): turn that off and the agent no longer has them.
 
 ## What you need
 
-- A Chromium-based browser on Linux or macOS: Chrome, Chromium, Helium or Brave. [fazai on Windows](./windows.md#browser-extension) lists the browsers there.
+- A Chromium-based browser on Linux or macOS: Chrome, Chromium, Edge, Helium or Brave. [fazai on Windows](./windows.md#browser-extension) lists the browsers there.
 - fazai installed, with the `fazai` daemon available.
-- The extension files, either from the installed package at `/usr/share/fazai/extension`, from the [macOS app](./macos.md#browser-extension) or from `extension/` in a source checkout.
+- The extension files, either from the installed package at `/usr/share/fazai/extension`, from the [macOS app](./macos.md#browser-extension), from the `extension` folder of the Windows download or from `extension/` in a source checkout.
 
 The runtime files are exactly `manifest.json`, `worker.js`, `worker-transport.js`, `commands.js`, `snapshot.js` and `content.js`. There is no build step.
 
@@ -26,12 +26,13 @@ This writes per-user files under your config directory. It needs no root, does n
 fazai browser install --browser helium
 ```
 
-The command prints each manifest path it wrote, including paths written before a later browser fails. On Linux the paths use `~/.config`; when `$XDG_CONFIG_HOME` is set, that directory is used instead.
+The command prints each manifest path it wrote, including paths written before a later browser fails, and then the extension folder to load in the next step. On Linux the paths use `~/.config`; when `$XDG_CONFIG_HOME` is set, that directory is used instead.
 
 | browser | `--browser` | host manifest |
 |---|---|---|
 | Chrome | `chrome` | `~/.config/google-chrome/NativeMessagingHosts/com.fazai.browser.json` |
 | Chromium | `chromium` | `~/.config/chromium/NativeMessagingHosts/com.fazai.browser.json` |
+| Edge | `edge` | `~/.config/microsoft-edge/NativeMessagingHosts/com.fazai.browser.json` |
 | Helium | `helium` | `~/.config/net.imput.helium/NativeMessagingHosts/com.fazai.browser.json` |
 | Brave | `brave` | `~/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.fazai.browser.json` |
 
@@ -41,6 +42,7 @@ On macOS they are in `~/Library/Application Support`, whatever `$XDG_CONFIG_HOME
 |---|---|---|
 | Chrome | `chrome` | `Google/Chrome/NativeMessagingHosts/com.fazai.browser.json` |
 | Chromium | `chromium` | `Chromium/NativeMessagingHosts/com.fazai.browser.json` |
+| Edge | `edge` | `Microsoft Edge/NativeMessagingHosts/com.fazai.browser.json` |
 | Helium | `helium` | `net.imput.helium/NativeMessagingHosts/com.fazai.browser.json` |
 | Brave | `brave` | `Google/Chrome/NativeMessagingHosts/com.fazai.browser.json`, since Brave looks in Chrome's folder |
 
@@ -58,11 +60,12 @@ Load the extension folder as an unpacked extension:
 
 - installed package: `/usr/share/fazai/extension`
 - macOS app: a copy of `Fazai.app/Contents/Resources/extension`, as shown in [fazai on macOS](./macos.md#browser-extension)
+- Windows download: `extension` beside `fazai.exe`
 - source checkout: `extension/` inside the repository
 
-Test files (`*.test.js`) sit next to the runtime files in a checkout, are ignored by the browser and are not installed by the package.
+Test files (`*.test.js`) sit next to the runtime files in a checkout, are ignored by the browser and are in none of the packages.
 
-Open the extensions page (`chrome://extensions` in Chrome, Chromium and Helium; `brave://extensions` in Brave), turn on **Developer mode**, press **Load unpacked** and choose the folder above. Select the folder itself, not a file or its parent.
+Open the extensions page (`chrome://extensions` in Chrome, Chromium and Helium; `edge://extensions` in Edge, `brave://extensions` in Brave), turn on **Developer mode**, press **Load unpacked** and choose the folder above. Select the folder itself, not a file or its parent.
 
 `http` or `https` tabs that were already open before the extension was loaded do not have to be reloaded. When a read-only page request (a snapshot, text read or selector wait) finds no content-script receiver, the extension injects its own `snapshot.js` followed by `content.js` into the top frame and retries that read-only request once. For a click, fill, select, key press or scroll, the extension does not inject scripts or retry after a missing receiver; the error asks for a fresh snapshot. Take that snapshot and use its new refs before trying the effect again.
 
@@ -84,6 +87,10 @@ The extension reconnects by itself:
 - To switch which profile is connected, close the connected browser or disable the extension there; a waiting profile connects after the old session ends.
 
 Commands are not retried across a lost connection: a cancelled or disconnected action is never sent twice. Once a changing action has been delivered, cancellation, a deadline or a lost connection can leave its effect unknown. If it cannot be confirmed, the tools report the distinct failure “Browser action outcome unknown”; check the current browser or page state before retrying.
+
+### A browser that a command starts
+
+The extension connects in a browser that you start, and in one that fazai starts with `launch_app` or `open_url`. In a browser that a `run_command` or a plugin's command starts, it can't connect: fazai refuses it, because a command could pose as the browser. That browser also closes when the command ends. When your browser is already open, a command such as `firefox https://example.org` only hands it the address, and the extension there stays connected. The same goes for `open` on macOS, which has the system start the browser.
 
 ## Permissions and limits
 
@@ -120,6 +127,7 @@ There is no uninstall command; the installer only writes files you own.
 ```bash
 rm -f ~/.config/google-chrome/NativeMessagingHosts/com.fazai.browser.json \
       ~/.config/chromium/NativeMessagingHosts/com.fazai.browser.json \
+      ~/.config/microsoft-edge/NativeMessagingHosts/com.fazai.browser.json \
       ~/.config/net.imput.helium/NativeMessagingHosts/com.fazai.browser.json \
       ~/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.fazai.browser.json \
       ~/.config/fazai/browser-host
@@ -131,6 +139,7 @@ On macOS:
 cd ~/Library/"Application Support" &&
 rm -f Google/Chrome/NativeMessagingHosts/com.fazai.browser.json \
       Chromium/NativeMessagingHosts/com.fazai.browser.json \
+      "Microsoft Edge"/NativeMessagingHosts/com.fazai.browser.json \
       net.imput.helium/NativeMessagingHosts/com.fazai.browser.json \
       fazai/browser-host
 ```

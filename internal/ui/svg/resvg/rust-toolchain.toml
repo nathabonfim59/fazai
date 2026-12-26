@@ -1,0 +1,5 @@
+# Another compiler writes another program: change it on purpose, with the hash in resvg.wasm.sha256.
+[toolchain]
+channel = "1.99.1"
+profile = "minimal"
+targets = ["wasm32-unknown-unknown"]

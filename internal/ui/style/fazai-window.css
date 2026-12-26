@@ -21,6 +21,7 @@
  *   buttons      28 high, entries 28 high (26 + 1px border each side), radius md.
  *   button.fz-segment  a button with Space8 side padding instead of Space12. In a .fz-segments
  *                track, 28 high with its inset, the buttons are as high as what is left.
+ *   dropdown     a button as wide as Go code asks; the lines of its open list are 28 high.
  *   .fz-footer   owns its padding and the hairline over it.
  *   windowcontrols button  24 square (16 icon + 4 padding each side), 4 apart.
  * Selected and current: .fz-nav.fz-selected is the current page; .fz-row.fz-selected is the
@@ -323,6 +324,19 @@
   background-color: @fazai_window_primary_hover;
 }
 
+/* A side action, such as Reset: only its label until the pointer is on it. */
+.fazai-window button.fz-quiet {
+  border-color: transparent;
+  background-color: transparent;
+  color: @fazai_window_muted;
+}
+
+.fazai-window button.fz-quiet:hover,
+.fazai-window button.fz-quiet:active {
+  background-color: @fazai_window_button_hover;
+  color: @fazai_window_text;
+}
+
 /* A segment of a segmented control: a button with a tighter side padding, so a row of
  * them fits; height, fills and type stay the button's. */
 .fazai-window button.fz-segment {
@@ -500,6 +514,107 @@
   outline-offset: 2px;
 }
 
+/* ---- Sliders ---- */
+
+/* The knob is a switch's, on a thin track that is filled up to the value. */
+.fazai-window scale {
+  min-height: @fz_win_control_h;
+  padding: 0 8px;
+  background: none;
+}
+
+.fazai-window scale trough,
+.fazai-window scale highlight {
+  min-width: 0;
+  min-height: 4px;
+  margin: 0;
+  border: none;
+  border-radius: 2px;
+  background-image: none;
+  box-shadow: none;
+  transition: none;
+}
+
+.fazai-window scale trough {
+  background-color: @fazai_window_switch_off;
+}
+
+.fazai-window scale highlight {
+  background-color: @fazai_window_switch_on;
+}
+
+.fazai-window scale slider {
+  min-width: 14px;
+  min-height: 14px;
+  margin: -6px;
+  padding: 0;
+  border: 1px solid @fazai_window_button_edge;
+  border-radius: 8px;
+  background-image: none;
+  background-color: @fazai_window_knob_on;
+  box-shadow: none;
+  transition: none;
+}
+
+.fazai-window scale:focus-visible {
+  outline: 2px solid @fazai_window_focus;
+  outline-offset: -2px;
+  border-radius: @fz_win_radius_md;
+}
+
+/* ---- Menus of choices ---- */
+
+/* Closed it is a button. The open list floats over the page, so it has an edge of its own. */
+.fazai-window dropdown button {
+  font-weight: @fz_win_row_title_weight;
+}
+
+.fazai-window dropdown popover.menu contents {
+  margin: 4px 0;
+  padding: 4px;
+  border: 1px solid @fazai_window_button_edge;
+  border-radius: @fz_win_radius_md;
+  background-image: none;
+  background-color: @fazai_window_card;
+  color: @fazai_window_text;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.fazai-window dropdown popover.menu listview {
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: @fazai_window_text;
+}
+
+.fazai-window dropdown popover.menu listview row {
+  min-height: @fz_win_control_h;
+  min-width: 0;
+  margin: 0;
+  padding: 0 8px;
+  border: none;
+  border-radius: @fz_win_radius_sm;
+  background-image: none;
+  background-color: transparent;
+  color: @fazai_window_text;
+  box-shadow: none;
+  transition: none;
+}
+
+.fazai-window dropdown popover.menu listview row:hover {
+  background-color: @fazai_window_hover;
+}
+
+.fazai-window dropdown popover.menu listview row:selected,
+.fazai-window dropdown popover.menu listview row:active {
+  background-color: @fazai_window_selected;
+}
+
+.fazai-window dropdown popover.menu listview row:focus-visible {
+  outline: 2px solid @fazai_window_focus;
+  outline-offset: -2px;
+}
+
 /* Selectable text that takes focus (Setup's commands and fixes). The padding holds an
  * inset ring and a 2px gap, so the ring never crosses the text or its selection, and stays
  * inside the label's box, which a scroller scrolls into view whole. Page code takes the
@@ -511,6 +626,27 @@
 .fazai-window label.fz-selectable:focus-visible {
   outline: 2px solid @fazai_window_focus;
   outline-offset: -2px;
+}
+
+/* A download's progress. Shape and length tell it; the text beside it has the numbers. */
+.fazai-window progressbar.fz-meter trough,
+.fazai-window progressbar.fz-meter progress {
+  min-width: 0;
+  min-height: 6px;
+  margin: 0;
+  border: none;
+  border-radius: 3px;
+  background-image: none;
+  box-shadow: none;
+  transition: none;
+}
+
+.fazai-window progressbar.fz-meter trough {
+  background-color: @fazai_window_button;
+}
+
+.fazai-window progressbar.fz-meter progress {
+  background-color: @fazai_window_primary_fill;
 }
 
 /* ---- Keyboard focus ---- */

@@ -72,6 +72,17 @@ func TestGDIFontsAndFallback(t *testing.T) {
 	if tx.faces[FontMono] == tx.faces[FontLabel] {
 		t.Errorf("mono role uses the UI face %q", tx.faces[FontMono])
 	}
+	checkCommandFont(t, tx)
+}
+
+// A command is measured and paged in the font it is drawn with, to its last character.
+func TestGDICommandPages(t *testing.T) {
+	lockThread(t)
+	tx := newTestGDIText(t, 120)
+	checkCommandPages(t, tx)
+	if err := tx.takeErr(); err != nil {
+		t.Error(err)
+	}
 }
 
 // Advance is monotone, grows with DPI and handles every script the scene can hand it.

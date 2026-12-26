@@ -119,7 +119,7 @@ func TestLiveShell(t *testing.T) {
 	defer coord.Close()
 	s.coord = coord
 
-	names := [pageCount]string{"Conversations", "Settings", "Setup"}
+	names := [pageCount]string{PageConversations: "Conversations", PageSettings: "Settings", PageSetup: "Setup"}
 	factory := func(id PageID) Factory {
 		return func() Page {
 			if s.pages[id] != nil {
@@ -165,6 +165,9 @@ func (s *liveShell) hiddenUntilPresented() {
 	}
 	s.w.Apply(core.Event{Kind: core.EvNotice, Text: "before"})
 	for id, p := range s.pages {
+		if p == nil {
+			continue // no Plugins page here
+		}
 		if p != nil {
 			s.t.Fatalf("the %v page was built before Present", PageID(id))
 		}
@@ -185,7 +188,7 @@ func (s *liveShell) firstPresent() {
 	if n.w != want.w || n.h != want.h {
 		s.t.Errorf("first map is %dx%d in sway, want the fitted %dx%d; %s", n.w, n.h, want.w, want.h, s.diag(n))
 	}
-	s.until("the fixed size released", func() bool { return s.w.win.Resizable() && s.w.tick == 0 })
+	s.until("the fixed size released", func() bool { return s.w.win.Resizable() })
 
 	c := s.pages[PageConversations]
 	if c == nil || c.builds != 1 || c.opens != 1 {
@@ -370,7 +373,11 @@ func (s *liveShell) checkPixels(scene string, base, panel, navSelected style.RGB
 	panelX := float64(style.SidebarW)
 	panelW := float64(root.Width()) - panelX - style.Space8
 	sel := s.bounds(s.w.shell.nav[s.w.router.current])
-	other := s.bounds(s.w.shell.nav[(s.w.router.current+1)%pageCount])
+	next := PageConversations
+	if s.w.router.current == next {
+		next = PageSettings
+	}
+	other := s.bounds(s.w.shell.nav[next])
 	probes := []struct {
 		what string
 		x, y float64
@@ -604,12 +611,18 @@ func (s *liveShell) closeReleases() {
 	w.Close()
 	s.untilSway("sway to drop the closed window", func(n swayNode) bool { return !n.found })
 	for id, p := range s.pages {
+		if p == nil {
+			continue // no Plugins page here
+		}
 		if p.closes != 1 {
 			s.t.Fatalf("the %v page closed %d times, want 1", PageID(id), p.closes)
 		}
 	}
 	opens := [pageCount]int{}
 	for id, p := range s.pages {
+		if p == nil {
+			continue // no Plugins page here
+		}
 		opens[id] = p.opens
 	}
 	applied := len(s.pages[PageConversations].applied)
@@ -636,6 +649,9 @@ func (s *liveShell) closeReleases() {
 		s.t.Fatal("a settings change after Close still swapped the stylesheet")
 	}
 	for id, p := range s.pages {
+		if p == nil {
+			continue // no Plugins page here
+		}
 		if p.opens != opens[id] || p.closes != 1 {
 			s.t.Fatalf("the %v page was called after Close: %+v", PageID(id), p)
 		}
@@ -721,6 +737,9 @@ func (s *liveShell) requireSelected(id PageID) {
 		s.t.Fatalf("current page %v, want %v", s.w.router.current, id)
 	}
 	for i, b := range s.w.shell.nav {
+		if b == nil {
+			continue // no Plugins page here
+		}
 		on := PageID(i) == id
 		if b.Active() != on || b.HasCSSClass(style.ClassSelected) != on {
 			s.t.Fatalf("%v button: active %v, selected class %v; want both %v (current %v)",
@@ -880,8 +899,8 @@ func (s *liveShell) setDark(dark bool) {
 func (s *liveShell) diag(n swayNode) string {
 	dw, dh := s.w.win.DefaultSize()
 	root := s.w.shell.root
-	return fmt.Sprintf("sway %+v; gtk root %dx%d, default %dx%d, resizable %v, tick %d, last %+v, monitors %+v",
-		n, root.Width(), root.Height(), dw, dh, s.w.win.Resizable(), s.w.tick, s.w.last,
+	return fmt.Sprintf("sway %+v; gtk root %dx%d, default %dx%d, resizable %v, last %+v, monitors %+v",
+		n, root.Width(), root.Height(), dw, dh, s.w.win.Resizable(), s.w.last,
 		displayMonitors(s.w.win.Widget.Display()))
 }
 

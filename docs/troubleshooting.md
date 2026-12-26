@@ -68,7 +68,7 @@ If dictation works but the words are wrong, set a **Language hint** in [Settings
 
 | doctor says | fix |
 |---|---|
-| Can't read the keyboard and mouse | `sudo usermod -aG input "$USER"`, then log out and back in. `groups` should list `input`. |
+| Can't read the keyboard and mouse | Press **Add me to the input group** on the Setup page, or run `sudo usermod -aG input "$USER"`, then log out and back in. `groups` should list `input`. |
 | No physical keyboard and mouse found to watch | Connect them. On a machine you only reach remotely, turn off **Require takeover detection** in Settings, knowing fazai then can't stop when you grab the mouse. |
 
 ## Compositor
@@ -76,9 +76,24 @@ If dictation works but the words are wrong, set a **Language hint** in [Settings
 | doctor says | fix |
 |---|---|
 | No Wayland session found | Run fazai inside your Wayland session. With systemd, check that your compositor exports `WAYLAND_DISPLAY` to the user manager (niri does through `niri.service`). |
-| The compositor can't capture the screen | Your compositor lacks wlr-screencopy. GNOME and KDE don't offer it yet; use niri, sway or another wlroots compositor. |
+| The compositor can't capture the screen | Your compositor lacks wlr-screencopy. GNOME and KDE don't offer it yet; use niri, sway, Hyprland or another wlroots compositor. |
+| Compositor offers screen capture, but its permissions are on | Hyprland asks before a program sees the screen. Let fazai see it as described below. |
 | Compositor has no virtual input | Same: fazai needs the virtual pointer and keyboard protocols. |
 | The accessibility bus isn't available | Optional. Start `at-spi2-core` so the agent can find buttons by name. fazai works from screenshots without it. |
+
+**On Hyprland, fazai says it can't see the screen.** That happens only with `ecosystem.enforce_permissions` on. Hyprland then asks before a program sees the screen, and gives a black picture to one you refused. Its question goes away after a few seconds, and **Allow once** counts for a single look, so a rule is better. In `hyprland.lua`:
+
+```lua
+hl.permission("/usr/bin/fazai", "screencopy", "allow")
+```
+
+or, up to 0.56, in `hyprland.conf`:
+
+```
+permission = /usr/bin/fazai, screencopy, allow
+```
+
+Use the path of your own fazai if it isn't there. Hyprland reads these rules only when it starts.
 
 ## Browser extension
 
@@ -88,7 +103,9 @@ The browser extension check is optional. If it warns, browser work still continu
 
 **The capsule doesn't appear.** Check the daemon is running (`systemctl --user status fazai`) and that your key binding runs `fazai ctl talk`. Try it in a terminal: an error there names the problem.
 
-**Clicks land in the wrong place.** Take a fresh screenshot by asking again; windows that moved since the last look throw clicks off. If it happens on every click under a scaled or rotated output, open an issue with your output setup (`niri msg outputs` or `swaymsg -t get_outputs`).
+**fazai can't list or focus windows.** That works on niri, sway and Hyprland (0.53 or newer) only, through the compositor's own socket. As a service on sway or Hyprland, fazai needs `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR` of the session; it finds the socket from those, also without `SWAYSOCK` or `HYPRLAND_INSTANCE_SIGNATURE`.
+
+**Clicks land in the wrong place.** Take a fresh screenshot by asking again; windows that moved since the last look throw clicks off. If it happens on every click under a scaled or rotated output, open an issue with your output setup (`niri msg outputs`, `swaymsg -t get_outputs` or `hyprctl monitors`).
 
 **The capsule doesn't take keyboard focus.** On niri, a capsule that was already open may need a click before it takes the keyboard. Esc and the buttons still work with the mouse.
 

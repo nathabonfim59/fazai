@@ -15,7 +15,7 @@ import (
 // annFont is the label type role: FontLabel is TypeStrong, the Linux canvas's label type.
 const annFont = FontLabel
 
-// errDrawingTooLarge reports drawings whose layer would pass the canvas bounds, such as a
+// errDrawingTooLarge reports drawings whose layer would pass the bounds, such as a
 // highlight's dim over a display larger than a layer may be. Nothing is allocated for it.
 var errDrawingTooLarge = errors.New("winhud: overlay drawing is too large to show")
 
@@ -139,8 +139,8 @@ func layoutMarks(list *scene.DrawList, w, h int, sc scale, t textRaster) (pxRect
 	if box.empty() {
 		return pxRect{}, nil, nil
 	}
-	if _, err := canvasBytes(box.w(), box.h()); err != nil {
-		return pxRect{}, nil, overlayWarning{fmt.Errorf("%w: %w", errDrawingTooLarge, err)}
+	if !fitsView(box.w(), box.h()) {
+		return pxRect{}, nil, overlayWarning{fmt.Errorf("%w: %d×%d", errDrawingTooLarge, box.w(), box.h())}
 	}
 	if err := rasterizeLabels(labels, t); err != nil {
 		return pxRect{}, nil, err

@@ -87,6 +87,8 @@ func errClass(err error) string {
 		return "timed out"
 	case errors.Is(err, context.Canceled):
 		return "cancelled"
+	case errors.Is(err, winsys.ErrJobNotDrained):
+		return "one of its programs may still be running"
 	case errors.Is(err, winsys.ErrNotPrivate):
 		return "not private to this user"
 	case errors.Is(err, winsys.ErrReparse):

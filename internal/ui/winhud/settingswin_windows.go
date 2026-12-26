@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"runtime"
 	"strings"
 	"sync"
@@ -18,8 +19,7 @@ import (
 )
 
 // The settings window: standard controls, so keyboard use and UI Automation names work as in
-// any Windows dialog, in the light system colours. Windows has no documented dark mode for
-// these controls.
+// any Windows dialog. Their colours are the skin's.
 
 var (
 	procSendMessageW           = user32.NewProc("SendMessageW")
@@ -137,6 +137,7 @@ type scrollInfo struct {
 // settingsView is the window and its controls: settings-thread state.
 type settingsView struct {
 	hwnd, body uintptr
+	skin       *skin
 	ctls       map[ctlID]uintptr
 	ids        map[uintptr]ctlID
 	kinds      map[ctlID]ctlKind
@@ -144,9 +145,11 @@ type settingsView struct {
 	sc                  scale
 	font, titleFont     uintptr
 	line, item          int
+	names               *accNames
 	states              map[ctlID]ctlState
-	list                modelList
+	lists               map[ctlID]modelList
 	layout              settingsLayout
+	laidFor             extent // the client area layout was applied to
 	scroll, viewH       int
 	lastFocus, revealed uintptr
 	syncing             bool // controls are being set from the model: not edits
@@ -158,8 +161,13 @@ var (
 	settingsProc = sync.OnceValue(func() uintptr { return windows.NewCallback(settingsWndProc) })
 
 	settingsByHandleMu sync.Mutex
-	settingsByHandle   = map[uintptr]*settingsWindow{}
+	settingsByHandle   = map[uintptr]formWindow{}
 )
+
+// formWindow is one of the windows of the settings thread: the settings, the plugins or the conversations.
+type formWindow interface {
+	message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool)
+}
 
 // registerSettingsClasses makes sure both classes exist now. Windows can drop them with the
 // thread that registered them, so every new window looks rather than trusting an earlier one.
@@ -210,7 +218,7 @@ func createControl(ex uintptr, class, title string, style uintptr, parent, id ui
 	}
 	// ABI: CreateWindowExW; see newHUDWindow. A NULL instance finds system classes.
 	var inst uintptr
-	if parent == 0 || class == settingsViewClass {
+	if parent == 0 || class == settingsViewClass || class == barClassName {
 		var h windows.Handle
 		if err := windows.GetModuleHandleEx(0, nil, &h); err != nil {
 			return 0, fmt.Errorf("winhud: find the module: %w", err)
@@ -241,7 +249,7 @@ func (w *settingsWindow) create() (err error) {
 		return err
 	}
 	w.view = settingsView{hwnd: hwnd, ctls: map[ctlID]uintptr{}, ids: map[uintptr]ctlID{},
-		kinds: map[ctlID]ctlKind{}}
+		kinds: map[ctlID]ctlKind{}, names: newAccNames(), skin: newSkin(hwnd, w.ctl.Settings().Theme, nil)}
 	settingsByHandleMu.Lock()
 	settingsByHandle[hwnd] = w
 	settingsByHandleMu.Unlock()
@@ -257,6 +265,7 @@ func (w *settingsWindow) create() (err error) {
 	settingsByHandleMu.Lock()
 	settingsByHandle[w.view.body] = w
 	settingsByHandleMu.Unlock()
+	w.view.skin.scrolls(w.view.body, w.scrollBody)
 
 	specs := creationOrder(settingsControls())
 	firstRadio := map[ctlID]bool{}
@@ -309,9 +318,14 @@ func (w *settingsWindow) create() (err error) {
 			return err
 		}
 		w.view.ctls[s.id], w.view.ids[c], w.view.kinds[s.id] = c, s.id, s.kind
+		w.view.skin.dress(c)
 	}
-	cue(w.view.ctls[ctlSearch], copybook.Text(copybook.SettingsModelSearch))
-	cue(w.view.ctls[ctlLanguage], copybook.Text(copybook.SettingsLanguagePlaceholder))
+	// Windows takes the text made before a field for its name, but not for a list everywhere.
+	for id, name := range fieldNames(specs) {
+		w.view.names.set(w.view.ctls[id], accName, name)
+	}
+	w.view.skin.cue(w.view.ctls[ctlSearch], copybook.Text(copybook.SettingsModelSearch))
+	w.view.skin.cue(w.view.ctls[ctlLanguage], copybook.Text(copybook.SettingsLanguagePlaceholder))
 	return w.place()
 }
 
@@ -322,11 +336,17 @@ func (w *settingsWindow) place() error {
 	if err := w.setDPI(windowDPI(hwnd)); err != nil {
 		return err
 	}
+	return centreWindow(hwnd, w.view.sc, setWidth, setHeight)
+}
+
+// centreWindow gives a window a client area of width by height logical pixels, centred in its
+// monitor's work area and no larger than it.
+func centreWindow(hwnd uintptr, sc scale, width, height int) error {
 	m, err := monitorOf(windows.HWND(hwnd))
 	if err != nil {
 		return err
 	}
-	ow, oh := outerSize(w.view.sc, w.view.sc.dev(setWidth), w.view.sc.dev(setHeight))
+	ow, oh := outerSize(sc, sc.dev(width), sc.dev(height))
 	ow, oh = min(ow, m.work.w()), min(oh, m.work.h())
 	x, y := m.work.x0+(m.work.w()-ow)/2, m.work.y0+(m.work.h()-oh)/2
 	if r, lastErr := call(procSetWindowPos, hwnd, 0, uintptr(x), uintptr(y), uintptr(ow), uintptr(oh),
@@ -358,26 +378,11 @@ func (w *settingsWindow) setDPI(dpi int) error {
 	if err != nil {
 		return err
 	}
-	face, err := windows.UTF16PtrFromString("Segoe UI")
+	body, err := settingsFont(sc, fontPointsBody, fontWeightNormal)
 	if err != nil {
 		return err
 	}
-	font := func(points, weight int) (uintptr, error) {
-		px := points * sc.dpi / 72
-		h, lastErr := call(procCreateFontW, uintptr(-px), 0, 0, 0, uintptr(weight), 0, 0, 0,
-			defaultCharset, outTTPrecis, clipDefaultPrecis, clearTypeQuality, ffDontCare,
-			uintptr(unsafe.Pointer(face)))
-		runtime.KeepAlive(face)
-		if h == 0 {
-			return 0, failed("create a settings font", lastErr)
-		}
-		return h, nil
-	}
-	body, err := font(fontPointsBody, fontWeightNormal)
-	if err != nil {
-		return err
-	}
-	title, err := font(fontPointsTitle, fontWeightTitle)
+	title, err := settingsFont(sc, fontPointsTitle, fontWeightTitle)
 	if err != nil {
 		call(procDeleteObject, body)
 		return err
@@ -398,8 +403,29 @@ func (w *settingsWindow) setDPI(dpi int) error {
 	}
 	w.view.line = drawnSize(w.view.ctls[ctlSave], body, "Ag", 0, dtSingleLine).h
 	w.view.item = w.view.line + sc.dev(4)
-	sendMsg(w.view.ctls[ctlModels], lbSetItemHeight, 0, uintptr(w.view.item))
+	for id, k := range w.view.kinds {
+		if k == kindList {
+			sendMsg(w.view.ctls[id], lbSetItemHeight, 0, uintptr(w.view.item))
+		}
+	}
 	return nil
+}
+
+// settingsFont makes the system's font for sc. The caller deletes it.
+func settingsFont(sc scale, points, weight int) (uintptr, error) {
+	face, err := windows.UTF16PtrFromString("Segoe UI")
+	if err != nil {
+		return 0, err
+	}
+	px := points * sc.dpi / 72
+	h, lastErr := call(procCreateFontW, uintptr(-px), 0, 0, 0, uintptr(weight), 0, 0, 0,
+		defaultCharset, outTTPrecis, clipDefaultPrecis, clearTypeQuality, ffDontCare,
+		uintptr(unsafe.Pointer(face)))
+	runtime.KeepAlive(face)
+	if h == 0 {
+		return 0, failed("create a settings font", lastErr)
+	}
+	return h, nil
 }
 
 type extent struct{ w, h int }
@@ -425,6 +451,17 @@ func drawnSize(hwnd, font uintptr, text string, width int, flags uintptr) extent
 	runtime.KeepAlive(u)
 	runtime.KeepAlive(&r)
 	return extent{int(r.right - r.left), int(r.bottom - r.top)}
+}
+
+// drawText draws text in r.
+func drawText(dc uintptr, text string, r *rect, flags uintptr) {
+	u, err := windows.UTF16FromString(strings.ReplaceAll(text, "\x00", " "))
+	if err != nil {
+		return
+	}
+	call(procDrawTextW, dc, uintptr(unsafe.Pointer(&u[0])), ^uintptr(0), uintptr(unsafe.Pointer(r)), flags)
+	runtime.KeepAlive(u)
+	runtime.KeepAlive(r)
 }
 
 // settingsMeasure measures the controls' current text.
@@ -516,21 +553,36 @@ func (w *settingsWindow) present() {
 		slog.Warn("winhud: open the settings window", "err", err)
 		return
 	}
+	w.html = w.host.html()
 	w.refresh()
 	w.host.present(w.view.hwnd)
 }
 
 // activate brings the shown window forward. A guard holding it hidden leaves it alone.
 func (w *settingsWindow) activate() {
-	hwnd := w.view.hwnd
-	if hwnd == 0 || w.host.guarded() || !windows.IsWindowVisible(windows.HWND(hwnd)) {
+	if w.view.hwnd != 0 && !w.host.guarded() {
+		bringForward(w.view.hwnd)
+	}
+}
+
+func bringForward(hwnd uintptr) {
+	if !windows.IsWindowVisible(windows.HWND(hwnd)) {
 		return
 	}
 	if r, _ := call(procIsIconic, hwnd); r != 0 {
 		call(procShowWindow, hwnd, swRestoreWindow)
 	}
-	// Windows may refuse the foreground to a background process; the taskbar then flashes.
+	// Windows may refuse the foreground to a background process, as when the user asked by voice; the
+	// taskbar then flashes.
 	call(procSetForegroundWindow, hwnd)
+	if uintptr(windows.GetForegroundWindow()) == hwnd {
+		return
+	}
+	// It would stay under the app in front, all of it on a small screen. Going through the topmost
+	// windows puts it over that app, which keeps the keyboard.
+	for _, z := range []uintptr{hwndTopmost, hwndNoTopmost} {
+		call(procSetWindowPos, hwnd, z, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
+	}
 }
 
 // refresh sets every control from the model and lays the window out. Settings thread.
@@ -541,8 +593,19 @@ func (w *settingsWindow) refresh() {
 	}
 	v.syncing = true
 	defer func() { v.syncing = false }()
+	had := getFocus() // hiding a control hands its focus to the window around it
 	view := w.model.View()
 	v.states = settingsStates(view)
+	v.states[ctlHTMLMissing] = htmlState(w.html)
+	keyStates(v.states, w.rec, view.Ready)
+	for id, name := range keyNames(w.rec) {
+		v.names.set(v.ctls[id], accName, name)
+	}
+	startupStates(v.states, w.startup)
+	voices := speechStates(v.states, w.speech)
+	v.states[ctlPlugins] = ctlState{hidden: w.plugs == nil}
+	v.states[ctlConvs] = ctlState{hidden: w.convs == nil}
+	v.states[ctlSetup] = ctlState{hidden: w.setup == nil}
 	for id, st := range v.states {
 		c := v.ctls[id]
 		if st.setText {
@@ -572,9 +635,9 @@ func (w *settingsWindow) refresh() {
 		}
 	}
 	w.radioTabStops()
-	w.syncList(modelsOf(view))
+	w.syncLists(listsOf(view, voices))
 	w.relayout()
-	w.keepFocus()
+	w.keepFocus(had)
 }
 
 // radioTabStops makes Tab enter a group at its checked choice.
@@ -598,22 +661,24 @@ func (w *settingsWindow) radioTabStops() {
 	}
 }
 
-// syncList rebuilds the list only when its rows change, so a repaint keeps its scroll.
-func (w *settingsWindow) syncList(next modelList) {
-	list := w.view.ctls[ctlModels]
-	if !w.view.list.sameRows(next) {
-		sendMsg(list, wmSetRedraw, 0, 0)
-		sendMsg(list, lbResetContent, 0, 0)
-		for _, row := range next.rows {
-			sendString(list, lbAddString, 0, row)
+// syncLists rebuilds a list only when its rows change, so a repaint keeps its scroll.
+func (w *settingsWindow) syncLists(next map[ctlID]modelList) {
+	for id, n := range next {
+		list := w.view.ctls[id]
+		if !w.view.lists[id].sameRows(n) {
+			sendMsg(list, wmSetRedraw, 0, 0)
+			sendMsg(list, lbResetContent, 0, 0)
+			for _, row := range n.rows {
+				sendString(list, lbAddString, 0, row)
+			}
+			sendMsg(list, wmSetRedraw, 1, 0)
+			call(procInvalidateRect, list, 0, 1)
 		}
-		sendMsg(list, wmSetRedraw, 1, 0)
-		call(procInvalidateRect, list, 0, 1)
+		if int(int32(sendMsg(list, lbGetCurSel, 0, 0))) != n.selected {
+			sendMsg(list, lbSetCurSel, uintptr(n.selected), 0)
+		}
 	}
-	w.view.list = next
-	if int(int32(sendMsg(list, lbGetCurSel, 0, 0))) != next.selected {
-		sendMsg(list, lbSetCurSel, uintptr(next.selected), 0)
-	}
+	w.view.lists = next
 }
 
 func clientSize(hwnd uintptr) extent {
@@ -640,6 +705,7 @@ func (w *settingsWindow) relayout() {
 		bar, _ := call(procGetSystemMetricsForDpi, smCxVScroll, uintptr(v.sc.dpi))
 		body = layoutSettings(max(1, client.w-int(bar)), v.sc, v.line, v.item, hidden, m)
 	}
+	was := v.layout
 	v.layout = settingsLayout{rects: map[ctlID]pxRect{}, top: full.top, content: body.content}
 	var header []placement
 	for id, r := range full.rects {
@@ -663,6 +729,10 @@ func (w *settingsWindow) relayout() {
 		}
 	}
 	header = append(header, placement{v.body, pxRect{0, full.top, client.w, full.top + v.viewH}})
+	if client == v.laidFor && was.top == v.layout.top && was.content == v.layout.content && maps.Equal(was.rects, v.layout.rects) {
+		return // a download's progress changes one text several times a second
+	}
+	v.laidFor = client
 	placeAll(v.hwnd, header)
 	w.scrollBody(v.scroll)
 }
@@ -709,13 +779,7 @@ func placeAll(parent uintptr, ps []placement) {
 func (w *settingsWindow) scrollBody(pos int) {
 	v := &w.view
 	v.scroll = scrollTo(pos, v.layout.content, v.viewH)
-	si := scrollInfo{mask: sifAll &^ 0x0010, maximum: int32(max(0, v.layout.content-1)),
-		page: uint32(v.viewH), position: int32(v.scroll)}
-	si.size = uint32(unsafe.Sizeof(si))
-	// ABI: SetScrollInfo(HWND, int bar, const SCROLLINFO*, BOOL redraw). A page covering the
-	// range hides the bar.
-	call(procSetScrollInfo, v.body, sbVert, uintptr(unsafe.Pointer(&si)), 1)
-	runtime.KeepAlive(&si)
+	setScrollBar(v.body, v.layout.content, v.viewH, v.scroll)
 	var body []placement
 	for id, r := range v.layout.rects {
 		if !id.header() {
@@ -724,6 +788,16 @@ func (w *settingsWindow) scrollBody(pos int) {
 		}
 	}
 	placeAll(v.body, body)
+}
+
+// setScrollBar shows where a view of a taller content is.
+func setScrollBar(hwnd uintptr, content, view, pos int) {
+	si := scrollInfo{mask: sifAll &^ 0x0010, maximum: int32(max(0, content-1)), page: uint32(view), position: int32(pos)}
+	si.size = uint32(unsafe.Sizeof(si))
+	// ABI: SetScrollInfo(HWND, int bar, const SCROLLINFO*, BOOL redraw). A page covering the
+	// range hides the bar.
+	call(procSetScrollInfo, hwnd, sbVert, uintptr(unsafe.Pointer(&si)), 1)
+	runtime.KeepAlive(&si)
 }
 
 func (w *settingsWindow) wheel(delta int) {
@@ -749,13 +823,15 @@ func (w *settingsWindow) revealFocus() {
 	}
 }
 
-// keepFocus moves the focus off a control that was just disabled or hidden.
-func (w *settingsWindow) keepFocus() {
-	f := getFocus()
+// keepFocus moves the focus on from f when that was just disabled or hidden.
+func (w *settingsWindow) keepFocus(f uintptr) {
 	if _, ok := w.view.ids[f]; !ok || usable(f) {
 		return
 	}
-	next, _ := call(procGetNextDlgTabItem, w.view.hwnd, f, 0)
+	next := w.view.ctls[heirOf(w.view.ids[f], w.view.states)]
+	if next == 0 {
+		next, _ = call(procGetNextDlgTabItem, w.view.hwnd, f, 0)
+	}
 	if next == 0 || next == f {
 		next = w.view.hwnd
 	}
@@ -819,7 +895,24 @@ func (w *settingsWindow) nextControl(to uintptr, isHandle bool) {
 
 // click is a button, radio or checkbox being used.
 func (w *settingsWindow) click(id ctlID, checked bool) {
-	settingsClick(w.model, id, checked)
+	if id == ctlPlugins && w.plugs != nil {
+		w.plugs.present()
+		return
+	}
+	if id == ctlConvs && w.convs != nil {
+		w.convs.present()
+		return
+	}
+	if id == ctlSetup && w.setup != nil {
+		w.setup.present()
+		return
+	}
+	if acts, grants := voiceAct(id); acts && !w.access().may(w.byUser(), grants) {
+		return
+	}
+	if !keyClick(w.rec, id) && !startupClick(w.startup, id, checked) && !voiceClick(w.speech, id) {
+		settingsClick(w.model, id, checked)
+	}
 	w.refresh()
 }
 
@@ -836,10 +929,8 @@ func (w *settingsWindow) command(id ctlID, code uint32, from uintptr) {
 		settingsText(w.model, id, windowTextOf(from))
 		w.refresh()
 	case k == kindList && code == lbnSelChange:
-		if i := int(int32(sendMsg(from, lbGetCurSel, 0, 0))); i >= 0 && i < len(v.list.ids) {
-			w.model.SetModel(v.list.ids[i])
-			w.refresh()
-		}
+		pickRow(w.model, w.speech, id, v.lists[id], int(int32(sendMsg(from, lbGetCurSel, 0, 0))))
+		w.refresh()
 	}
 }
 
@@ -862,6 +953,16 @@ type minMaxInfo struct{ reserved, maxSize, maxPosition, minTrack, maxTrack point
 // pointerOf reads an LPARAM Windows documents as a pointer to its own memory.
 func pointerOf(lp uintptr) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Pointer(&lp)) }
 
+// smallest answers WM_GETMINMAXINFO with a least client size, no larger than the work area.
+func smallest(hwnd uintptr, sc scale, width, height int, lp uintptr) {
+	info := (*minMaxInfo)(pointerOf(lp))
+	mw, mh := outerSize(sc, sc.dev(width), sc.dev(height))
+	if mon, err := monitorOf(windows.HWND(hwnd)); err == nil {
+		mw, mh = min(mw, mon.work.w()), min(mh, mon.work.h())
+	}
+	info.minTrack = point{int32(mw), int32(mh)}
+}
+
 // message handles the window's and the body's messages; ok false hands one on.
 func (w *settingsWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool) {
 	v := &w.view
@@ -870,6 +971,11 @@ func (w *settingsWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintpt
 		delete(settingsByHandle, hwnd)
 		settingsByHandleMu.Unlock()
 		return 0, false
+	}
+	if v.skin != nil {
+		if r, ok := v.skin.message(hwnd, m, wp, lp); ok {
+			return r, true
+		}
 	}
 	if m == wmCommand {
 		if lp != 0 {
@@ -894,7 +1000,7 @@ func (w *settingsWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintpt
 		w.nextControl(wp, uint16(lp) != 0)
 		return 0, true
 	case wmClose:
-		w.host.dismiss()
+		w.close()
 		return 0, true
 	case wmSysCommand:
 		if c := wp & 0xFFF0; c == scKeyMenu || c == scMouseMenu {
@@ -907,12 +1013,7 @@ func (w *settingsWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintpt
 		return 0, true
 	case wmGetMinMaxInfo:
 		if v.line != 0 {
-			info := (*minMaxInfo)(pointerOf(lp))
-			mw, mh := outerSize(v.sc, v.sc.dev(setMinWidth), v.sc.dev(setMinHeight))
-			if mon, err := monitorOf(windows.HWND(hwnd)); err == nil {
-				mw, mh = min(mw, mon.work.w()), min(mh, mon.work.h())
-			}
-			info.minTrack = point{int32(mw), int32(mh)}
+			smallest(hwnd, v.sc, setMinWidth, setMinHeight, lp)
 			return 0, true
 		}
 	case wmDPIChanged:
@@ -925,11 +1026,17 @@ func (w *settingsWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintpt
 		return 0, true
 	case wmActivate:
 		if uint16(wp) == 0 {
-			if ownsFocus(hwnd) {
-				v.lastFocus = getFocus()
-			}
+			rememberFocus(hwnd, &v.lastFocus)
+			w.stopRecording()
 		} else {
 			w.focusAgain()
+			if why := w.host.html(); why != w.html {
+				w.html = why
+				w.refresh()
+			}
+			if w.startup != nil {
+				w.startup.Look()
+			}
 		}
 		return 0, true
 	case wmSetFocus:
@@ -942,30 +1049,32 @@ func (w *settingsWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintpt
 // scrollCommand is the body's scroll bar being used.
 func (w *settingsWindow) scrollCommand(code uint16) {
 	v := &w.view
-	pos := v.scroll
+	w.scrollBody(scrollBarTo(v.body, code, v.scroll, v.line, v.viewH, v.layout.content))
+}
+
+// scrollBarTo is where a use of a window's scroll bar takes it from pos.
+func scrollBarTo(hwnd uintptr, code uint16, pos, line, view, content int) int {
 	switch code {
 	case 0: // SB_LINEUP
-		pos -= v.line
+		pos -= line
 	case 1:
-		pos += v.line
+		pos += line
 	case 2: // SB_PAGEUP
-		pos -= v.viewH
+		pos -= view
 	case 3:
-		pos += v.viewH
+		pos += view
 	case 4, 5: // SB_THUMBPOSITION, SB_THUMBTRACK
 		si := scrollInfo{mask: 0x0010}
 		si.size = uint32(unsafe.Sizeof(si))
-		call(procGetScrollInfo, v.body, sbVert, uintptr(unsafe.Pointer(&si)))
+		call(procGetScrollInfo, hwnd, sbVert, uintptr(unsafe.Pointer(&si)))
 		runtime.KeepAlive(&si)
 		pos = int(si.tracked)
 	case 6:
 		pos = 0
 	case 7:
-		pos = v.layout.content
-	default:
-		return
+		pos = content
 	}
-	w.scrollBody(pos)
+	return pos
 }
 
 // destroy destroys the window and frees its fonts. Settings thread.
@@ -974,7 +1083,9 @@ func (w *settingsWindow) destroy() error {
 	if v.hwnd == 0 {
 		return nil
 	}
+	w.stopRecording()
 	w.view = settingsView{}
+	v.names.close()
 	var errs []error
 	if r, lastErr := call(procDestroyWindow, v.hwnd); r == 0 {
 		errs = append(errs, failed("destroy the settings window", lastErr))
@@ -983,6 +1094,7 @@ func (w *settingsWindow) destroy() error {
 	delete(settingsByHandle, v.hwnd)
 	delete(settingsByHandle, v.body)
 	settingsByHandleMu.Unlock()
+	v.skin.free()
 	for _, f := range []uintptr{v.font, v.titleFont} {
 		if f != 0 {
 			call(procDeleteObject, f)

@@ -20,12 +20,14 @@ import (
 type daemonOptions struct {
 	Demo     bool
 	Headless bool
+
+	Stage core.Stage // where plugins draw their views; nil without a UI that can
 }
 
 // uiPart is the GTK face (daemon_ui.go). Run owns the main thread until ctx ends or the user quits.
 type uiPart interface {
 	Overlay() core.Overlay
-	Show(what string) // "hud" or "window"
+	Show(what string) // "hud", "window", "settings" or "conversations"
 	Run(ctx context.Context, ctl core.Controller) error
 }
 
@@ -74,6 +76,7 @@ func runDaemon(args []string) (retErr error) {
 	if opts.Demo {
 		c = demoCore{fake.New()}
 	} else {
+		opts.Stage = stageOf(ui)
 		var err error
 		if c, err = newCore(ctx, ui.Overlay(), opts); err != nil {
 			return err
@@ -102,7 +105,23 @@ func runDaemon(args []string) (retErr error) {
 			slog.Error("core", "err", err)
 		}
 	}()
+	showPlugins(ui, c)
+	showVoice(ui, c)
+	if !opts.Demo { // the demo has a pretend one
+		showStartup(ui)
+	}
 	return ui.Run(ctx, c.Controller())
+}
+
+// notFromCommand refuses h to the commands fazai runs, with why. What it guards is taken for the
+// user's own word: an answer, or a request, which the agent trusts as it trusts nothing on screen.
+func notFromCommand(why string, h ipc.Handler) ipc.Handler {
+	return func(ctx context.Context, p json.RawMessage) (any, error) {
+		if ipc.Origin(ctx).Ours {
+			return nil, errors.New("only you can do this: a command that fazai runs can't " + why)
+		}
+		return h(ctx, p)
+	}
 }
 
 // registerCtl exposes the Controller to `fazai ctl`.
@@ -110,7 +129,7 @@ func registerCtl(srv *ipc.Server, ctl core.Controller, ui uiPart) {
 	simple := func(name string, fn func()) {
 		srv.Handle(name, func(context.Context, json.RawMessage) (any, error) { fn(); return nil, nil })
 	}
-	srv.Handle("ctl.talk", func(_ context.Context, p json.RawMessage) (any, error) {
+	srv.Handle("ctl.talk", notFromCommand("listen to you", func(_ context.Context, p json.RawMessage) (any, error) {
 		var a struct{ Action string }
 		_ = json.Unmarshal(p, &a)
 		st := ctl.Status().State
@@ -131,26 +150,27 @@ func registerCtl(srv *ipc.Server, ctl core.Controller, ui uiPart) {
 			return nil, fmt.Errorf("talk: unknown action %q", a.Action)
 		}
 		return nil, nil
-	})
-	srv.Handle("ctl.ask", func(_ context.Context, p json.RawMessage) (any, error) {
+	}))
+	srv.Handle("ctl.ask", notFromCommand("ask for something in your name", func(_ context.Context, p json.RawMessage) (any, error) {
 		var a struct{ Text string }
 		if err := json.Unmarshal(p, &a); err != nil || a.Text == "" {
 			return nil, errors.New("ask: empty text")
 		}
 		ctl.Submit(a.Text)
 		return nil, nil
-	})
+	}))
 	simple("ctl.cancel", ctl.Cancel)
-	simple("ctl.resume", ctl.Resume)
-	simple("ctl.new", ctl.NewConversation)
+	// Resume undoes the user's own takeover, so like an answer it can't come from a command.
+	srv.Handle("ctl.resume", notFromCommand("undo your takeover", func(context.Context, json.RawMessage) (any, error) { ctl.Resume(); return nil, nil }))
+	srv.Handle("ctl.new", notFromCommand("end your conversation", func(context.Context, json.RawMessage) (any, error) { ctl.NewConversation(); return nil, nil }))
 	answer := func(allow bool) ipc.Handler {
-		return func(context.Context, json.RawMessage) (any, error) {
+		return notFromCommand("answer for you", func(context.Context, json.RawMessage) (any, error) {
 			if p := ctl.Status().Pending; p != nil {
 				ctl.Answer(p.ID, allow)
 				return nil, nil
 			}
 			return nil, errors.New("nothing is waiting for approval")
-		}
+		})
 	}
 	srv.Handle("ctl.approve", answer(true))
 	srv.Handle("ctl.deny", answer(false))

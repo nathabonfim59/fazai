@@ -68,13 +68,33 @@ func TestSettingsControlsAreUniqueAndCoverEveryChoice(t *testing.T) {
 	}
 }
 
+func TestHTMLSwitchWorksWithoutPages(t *testing.T) {
+	_, m, applied := newForm(t)
+	if st := settingsStates(m.View()); st[ctlHTML].checked || st[ctlHTML].disabled || !st[ctlHTMLMissing].hidden {
+		t.Errorf("by default: %+v, %+v", st[ctlHTML], st[ctlHTMLMissing])
+	}
+	settingsClick(m, ctlHTML, true)
+	if !settingsStates(m.View())[ctlHTML].checked {
+		t.Error("the switch didn't turn on")
+	}
+	settingsClick(m, ctlSave, false)
+	if len(*applied) != 1 || !(*applied)[0].AllowHTML {
+		t.Errorf("saved %+v", *applied)
+	}
+	for why, want := range map[string]string{"": "", "no part": "no part.", "no part.": "no part."} {
+		if s := htmlState(why); s.text != want || s.hidden != (why == "") || !s.setText {
+			t.Errorf("%q shows %+v", why, s)
+		}
+	}
+}
+
 func TestSettingsStatesFollowTheDraft(t *testing.T) {
 	c, m, applied := newForm(t)
 	st := settingsStates(m.View())
 	if !st[ctlSave].disabled || !st[ctlDiscard].disabled || !st[ctlApplied].hidden || !st[ctlYoloWarning].hidden {
 		t.Fatalf("clean page: %+v %+v", st[ctlSave], st[ctlYoloWarning])
 	}
-	if !st[ctlAgent0].checked || !st[ctlEffort0].checked || !st[ctlApprove0].checked || !st[ctlEdge0].checked {
+	if !st[ctlAgent0].checked || !st[ctlEffort0].checked || !st[ctlApprove0].checked || !st[ctlEdge0].checked || !st[ctlTheme0].checked {
 		t.Fatal("the defaults are not checked")
 	}
 	if st[ctlFollowUp].text != "3m0s" {
@@ -150,6 +170,24 @@ func TestSettingsExternalChangeAndNotice(t *testing.T) {
 	settingsClick(m, ctlDismiss, false)
 	if st := settingsStates(m.View()); !st[ctlNotice].hidden {
 		t.Fatal("Dismiss left the notice")
+	}
+}
+
+func TestSettingsFieldNames(t *testing.T) {
+	for name, specs := range map[string][]ctlSpec{"as they read": settingsControls(), "as they are made": creationOrder(settingsControls())} {
+		names := fieldNames(specs)
+		for id, want := range map[ctlID]copybook.Key{
+			ctlSearch: copybook.SettingsModelSearch, ctlModels: copybook.SettingsModelList, ctlLanguage: copybook.SettingsLanguage,
+			ctlFollowUp: copybook.SettingsFollowUp, ctlVoiceEN: copybook.SettingsVoiceEnglish, ctlVoicePT: copybook.SettingsVoicePortuguese,
+		} {
+			if names[id] != copybook.Text(want) {
+				t.Errorf("%s: control %d is called %q, want %q", name, id, names[id], copybook.Text(want))
+			}
+			delete(names, id)
+		}
+		for id, n := range names {
+			t.Errorf("%s: a field nobody checked: %d, called %q", name, id, n)
+		}
 	}
 }
 
@@ -243,5 +281,38 @@ func TestSettingsScrollAndReveal(t *testing.T) {
 	if reveal(100, 100, pxRect{0, 20, 10, 40}) != 20 || reveal(0, 100, pxRect{0, 150, 10, 170}) != 70 ||
 		reveal(30, 100, pxRect{0, 50, 10, 60}) != 30 {
 		t.Error("reveal does not bring the control into view")
+	}
+}
+
+func TestSettingsVoiceRowsFollowTheSwitches(t *testing.T) {
+	c, m, _ := newForm(t)
+	rest := []ctlID{ctlSpeakEngineLabel, ctlSpeakEngineHint, ctlSpeakEngine0, ctlSpeakEngine2, ctlSpeakNotChosen, ctlSpeedLabel, ctlSpeed0, ctlVolumeLabel, ctlVolume3}
+	st := settingsStates(m.View())
+	if st[ctlSpeakSteps].checked || st[ctlSpeakReplies].checked {
+		t.Fatal("reading aloud is on by default")
+	}
+	for _, id := range rest {
+		if !st[id].hidden {
+			t.Errorf("control %d shows while nothing is read aloud", id)
+		}
+	}
+	settingsClick(m, ctlSpeakReplies, true)
+	st = settingsStates(m.View())
+	for _, id := range rest {
+		if st[id].hidden {
+			t.Errorf("control %d is hidden", id)
+		}
+	}
+	if !st[ctlSpeakEngine0].checked || !st[ctlSpeed1].checked || !st[ctlVolume2].checked {
+		t.Error("an engine is chosen by itself, or the defaults aren't shown")
+	}
+	settingsClick(m, ctlSpeakEngine2, true)
+	settingsClick(m, ctlVolume0, true)
+	if st = settingsStates(m.View()); !st[ctlSpeakNotChosen].hidden {
+		t.Error("still asks for an engine")
+	}
+	settingsClick(m, ctlSave, false)
+	if got := c.Settings(); !got.SpeakReplies || got.SpeakSteps || got.SpeakEngine != core.SpeakSystem || got.SpeakVolume != 40 || got.SpeakSpeed != 0 {
+		t.Errorf("saved %+v", got)
 	}
 }

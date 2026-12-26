@@ -1,0 +1,353 @@
+/* Plugin views: the full screen, the window and the corner panel. Every rule hangs under the
+ * @st_root placeholder, the .fazai-stage class with one appearance's class (.fz-dark or
+ * .fz-light) on it, and internal/ui/style writes the whole sheet once per appearance. Colors
+ * are the other @st_* placeholders, resolved to plain values: a panel (always dark) and a light
+ * window share the display, so display-global color names could not serve both.
+ *
+ * .fz-full, .fz-window and .fz-corner on the root say where the view is. The full screen is read
+ * from a chair, so its content is set larger. Text comes from plugins and is always plain. */
+
+@st_root {
+  background-color: @st_base;
+  color: @st_text;
+  font-family: "Inter", "Cantarell", "DejaVu Sans", sans-serif;
+  font-size: 14px;
+}
+
+/* The corner panel is a sibling of the HUD capsule: its silhouette, inside a clear window. */
+@st_root.fz-corner {
+  background: none;
+  box-shadow: none;
+}
+
+@st_root .fz-plate {
+  background-color: @st_base;
+  border: 1px solid @st_hairline;
+  border-radius: 14px;
+}
+
+@st_root scrolledwindow,
+@st_root viewport {
+  background: none;
+}
+
+@st_root scrollbar,
+@st_root scrollbar trough {
+  background: none;
+  border: none;
+}
+
+@st_root scrollbar slider {
+  background-color: @st_edge;
+}
+
+/* ---- The bar and the foot ---- */
+
+@st_root .fz-view-title {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+@st_root .fz-quiet {
+  color: @st_muted;
+  font-size: 13px;
+}
+
+@st_root .fz-item-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+@st_root .fz-caption {
+  color: @st_muted;
+  font-size: 13px;
+}
+
+@st_root .fz-tabular {
+  font-feature-settings: "tnum" 1;
+}
+
+@st_root.fz-full .fz-view-title,
+@st_root.fz-full .fz-caption,
+@st_root.fz-full .fz-quiet {
+  font-size: 15px;
+}
+
+@st_root.fz-full .fz-item-title {
+  font-size: 18px;
+}
+
+/* ---- Prose ---- */
+
+@st_root .fz-heading {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+@st_root .fz-text {
+  font-size: 14px;
+  line-height: 1.15;
+}
+
+@st_root .fz-code {
+  padding: 12px 16px;
+  border: 1px solid @st_hairline;
+  border-radius: 8px;
+  background-color: @st_card;
+  font-family: monospace;
+  font-size: 12px;
+  line-height: 1.15;
+}
+
+@st_root .fz-figure {
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+  font-feature-settings: "tnum" 1;
+}
+
+@st_root.fz-full .fz-heading {
+  font-size: 32px;
+}
+
+@st_root.fz-full .fz-text {
+  font-size: 20px;
+}
+
+@st_root.fz-full .fz-code {
+  font-size: 15px;
+}
+
+@st_root.fz-full .fz-figure {
+  font-size: 72px;
+  letter-spacing: -2px;
+}
+
+/* A card is small wherever it is. */
+@st_root .fz-card .fz-heading {
+  font-size: 18px;
+}
+
+@st_root .fz-card .fz-text {
+  font-size: 14px;
+}
+
+@st_root .fz-card .fz-code {
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 12px;
+}
+
+@st_root .fz-card .fz-figure {
+  font-size: 40px;
+  letter-spacing: -1px;
+}
+
+@st_root .fz-divider {
+  min-width: 1px;
+  min-height: 1px;
+  background-color: @st_hairline;
+}
+
+@st_root .fz-accent {
+  color: @st_accent_text;
+}
+
+@st_root .fz-ok {
+  color: @st_ok;
+}
+
+@st_root .fz-warn {
+  color: @st_warn;
+}
+
+/* ---- Cards ---- */
+
+/* The edge is drawn over the content's own corners by the overflow clip. */
+@st_root .fz-card {
+  border: 1px solid @st_hairline;
+  border-radius: 8px;
+  background-color: @st_card;
+}
+
+@st_root .fz-card:hover {
+  background-color: @st_hover;
+}
+
+/* The item in focus: a ring outside the card, so the picture keeps its size. */
+@st_root .fz-card.fz-marked {
+  border-color: @st_accent;
+  outline: 3px solid @st_accent;
+  outline-offset: 0;
+}
+
+@st_root .fz-thumb {
+  background-color: @st_base;
+  border-radius: 7px 7px 0 0;
+}
+
+@st_root .fz-card-title {
+  font-size: 13px;
+  font-weight: 530;
+}
+
+@st_root .fz-card .fz-caption {
+  font-size: 12px;
+}
+
+@st_root .fz-card:hover .fz-caption {
+  color: @st_text;
+}
+
+/* ---- What plugins arrange themselves ---- */
+
+@st_root .fz-box {
+  padding: 16px;
+  border: 1px solid @st_hairline;
+  border-radius: 8px;
+  background-color: @st_card;
+}
+
+/* On a card already, a second surface needs no fill. */
+@st_root .fz-card .fz-box {
+  background: none;
+}
+
+@st_root .fz-press:hover {
+  border-color: @st_edge;
+  background-color: @st_hover;
+}
+
+@st_root .fz-press:focus-visible,
+@st_root button.fz-button:focus-visible {
+  outline: 2px solid @st_text;
+  outline-offset: 2px;
+}
+
+/* Beside or inside something else, words are smaller than on a page of their own. */
+@st_root.fz-full .fz-row .fz-text,
+@st_root.fz-full .fz-box .fz-text {
+  font-size: 16px;
+}
+
+@st_root.fz-full .fz-row .fz-heading,
+@st_root.fz-full .fz-box .fz-heading {
+  font-size: 22px;
+}
+
+@st_root.fz-full .fz-row .fz-item-title,
+@st_root.fz-full .fz-box .fz-item-title {
+  font-size: 16px;
+}
+
+@st_root.fz-full .fz-row .fz-figure,
+@st_root.fz-full .fz-box .fz-figure {
+  font-size: 44px;
+  letter-spacing: -1px;
+}
+
+@st_root.fz-full .fz-card .fz-row .fz-text,
+@st_root.fz-full .fz-card .fz-box .fz-text,
+@st_root.fz-full .fz-card .fz-item-title {
+  font-size: 14px;
+}
+
+@st_root .fz-meter trough,
+@st_root .fz-meter progress {
+  min-width: 0;
+  min-height: 6px;
+  margin: 0;
+  border: none;
+  border-radius: 3px;
+  box-shadow: none;
+}
+
+@st_root .fz-meter trough {
+  background: @st_hairline;
+}
+
+@st_root .fz-meter progress {
+  background: @st_accent;
+}
+
+/* ---- Messages in place of content ---- */
+
+@st_root .fz-message {
+  color: @st_muted;
+  font-size: 13px;
+}
+
+@st_root.fz-full .fz-message {
+  font-size: 15px;
+}
+
+@st_root .fz-card .fz-message {
+  font-size: 12px;
+}
+
+@st_root .fz-note {
+  padding: 12px 16px;
+  font-size: 14px;
+}
+
+/* ---- Buttons ---- */
+
+@st_root button {
+  min-width: 0;
+  min-height: 0;
+  padding: 6px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: @st_muted;
+  box-shadow: none;
+  transition: none;
+}
+
+@st_root button:hover,
+@st_root button:active {
+  background-color: @st_hover;
+  color: @st_text;
+}
+
+@st_root button:disabled {
+  opacity: 0.4;
+  filter: none;
+}
+
+@st_root button.fz-button {
+  min-height: 20px;
+  padding: 7px 14px;
+  border: 1px solid @st_edge;
+  background-color: @st_card;
+  color: @st_text;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+@st_root button.fz-button:hover,
+@st_root button.fz-button:active {
+  background-color: @st_hover;
+}
+
+@st_root.fz-full button.fz-button {
+  min-height: 24px;
+  padding: 9px 18px;
+  font-size: 16px;
+}
+
+@st_root button.fz-button.fz-primary {
+  border-color: @st_primary;
+  background-color: @st_primary;
+  color: @st_primary_text;
+}
+
+@st_root button.fz-button.fz-primary .fz-accent {
+  color: @st_primary_text;
+}
+
+@st_root button.fz-button.fz-primary:hover,
+@st_root button.fz-button.fz-primary:active {
+  background-color: @st_primary_hover;
+}

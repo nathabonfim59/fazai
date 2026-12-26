@@ -10,6 +10,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/desktop"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
 )
 
@@ -20,8 +21,9 @@ func TestLiveMacHUD(t *testing.T) {
 	if os.Getenv("FAZAI_LIVE_MACOS_UI") != "1" {
 		t.Skip("set FAZAI_LIVE_MACOS_UI=1 to show the HUD on this screen")
 	}
-	h := NewWith(Options{Shortcut: NoShortcut})
+	h := New()
 	ctl := newMacCtl()
+	ctl.set(func(s *core.Status) { s.Settings.TalkShortcut, s.Settings.TypeShortcut = shortcut.Off, shortcut.Off })
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	ended := make(chan error, 1)
@@ -41,7 +43,7 @@ func TestLiveMacHUD(t *testing.T) {
 	}
 	wait := func(what string, ok func() bool) {
 		t.Helper()
-		for end := time.Now().Add(testWait); !ok(); time.Sleep(20 * time.Millisecond) {
+		for end := time.Now().Add(30 * time.Second); !ok(); time.Sleep(20 * time.Millisecond) {
 			if time.Now().After(end) {
 				t.Fatalf("never happened: %s", what)
 			}
@@ -51,7 +53,9 @@ func TestLiveMacHUD(t *testing.T) {
 	h.Overlay().Annotate(core.Annotation{Kind: core.AnnRect, Rect: desktop.Rect{X: 200, Y: 300, W: 300, H: 100}})
 	h.Show("window")
 	// The capsule, its two answers, the annotation and the settings.
+	shown := time.Now()
 	wait("every window", func() bool { return count() >= 5 })
+	t.Log("the first windows took", time.Since(shown)) // over 5 s once, on GitHub's Intel Mac
 	for range 10 {
 		began := time.Now()
 		if err := h.Overlay().HideForCapture(ctx, func() error {

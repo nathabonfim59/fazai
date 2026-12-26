@@ -3,6 +3,7 @@
 package uitest
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -11,6 +12,7 @@ import (
 	"maps"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -20,6 +22,8 @@ import (
 	"testing"
 
 	"github.com/nathabonfim59/fazai/internal/desktop"
+	"github.com/nathabonfim59/fazai/internal/desktop/hyprland"
+	"github.com/nathabonfim59/fazai/internal/desktop/wayland"
 )
 
 // OutputEnv is the private multi-output session that internal/ui/testdata/live-outputs.sh
@@ -27,6 +31,7 @@ import (
 type OutputEnv struct {
 	Dir      string                    // FAZAI_LIVE_DIR: write PNGs as <scene>.<output>.png
 	SwaySock string                    // SWAYSOCK of the private sway, for hotplug via swaymsg
+	Hyprland string                    // or the instance signature of the private Hyprland
 	Focus    string                    // FAZAI_LIVE_OUTPUT: the focused output
 	Layout   map[string]desktop.Output // FAZAI_LIVE_LAYOUT
 }
@@ -59,11 +64,16 @@ func RequireNiriOutputs(t testing.TB) OutputEnv {
 	return e
 }
 
-// LiveOutputs reads the live-outputs.sh environment. FAZAI_LIVE_DIR must be the session's
-// own captures dir beside the private runtime dir, and SWAYSOCK the private sway's socket
-// directly inside that runtime, both real and owned by this user. Call it after
-// PrivateWayland, which vets XDG_RUNTIME_DIR itself.
-func LiveOutputs() (OutputEnv, error) { return liveOutputsFor("SWAYSOCK") }
+// LiveOutputs reads the live-outputs.sh environment, or live-hyprland.sh's, which has a Hyprland in
+// sway's place. FAZAI_LIVE_DIR must be the session's own captures dir beside the private runtime
+// dir, and the compositor's socket must lie inside that runtime, both real and owned by this user.
+// Call it after PrivateWayland, which vets XDG_RUNTIME_DIR itself.
+func LiveOutputs() (OutputEnv, error) {
+	if os.Getenv("SWAYSOCK") == "" && os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") != "" {
+		return liveOutputsFor("HYPRLAND_INSTANCE_SIGNATURE")
+	}
+	return liveOutputsFor("SWAYSOCK")
+}
 
 // liveOutputsFor vets the shared private-session environment: FAZAI_LIVE_DIR is the
 // session's own captures dir beside the private runtime dir, and the compositor's IPC
@@ -81,8 +91,22 @@ func liveOutputsFor(socketEnv string) (OutputEnv, error) {
 	if err := owned(e.Dir, os.ModeDir); err != nil {
 		return e, err
 	}
-	sock := os.Getenv(socketEnv)
-	if sock == "" || filepath.Clean(sock) != sock || filepath.Dir(sock) != xdg {
+	sock, dir := os.Getenv(socketEnv), xdg
+	if socketEnv == "HYPRLAND_INSTANCE_SIGNATURE" {
+		e.Hyprland = sock
+		// Hyprland has a directory per instance: the variable names it.
+		dir = filepath.Join(xdg, "hypr", e.Hyprland)
+		if e.Hyprland == "" || filepath.Base(dir) != e.Hyprland || filepath.Dir(dir) != filepath.Join(xdg, "hypr") {
+			return e, fmt.Errorf("HYPRLAND_INSTANCE_SIGNATURE %q is not a plain name", e.Hyprland)
+		}
+		for _, d := range []string{filepath.Dir(dir), dir} {
+			if err := owned(d, os.ModeDir); err != nil {
+				return e, err
+			}
+		}
+		sock = filepath.Join(dir, ".socket.sock")
+	}
+	if sock == "" || filepath.Clean(sock) != sock || filepath.Dir(sock) != dir {
 		return e, fmt.Errorf("%s %q is not directly inside the private runtime %q", socketEnv, sock, xdg)
 	}
 	if err := owned(sock, os.ModeSocket); err != nil {
@@ -99,6 +123,37 @@ func liveOutputsFor(socketEnv string) (OutputEnv, error) {
 		return e, fmt.Errorf("FAZAI_LIVE_OUTPUT %q is not in FAZAI_LIVE_LAYOUT", e.Focus)
 	}
 	return e, nil
+}
+
+// Screen captures the session's monitors as fazai does under its compositor.
+func (e OutputEnv) Screen() *wayland.Screen {
+	s := &wayland.Screen{}
+	if e.Hyprland != "" {
+		h := &hyprland.Client{Socket: filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "hypr", e.Hyprland, ".socket.sock")}
+		s.CapturesUpright = h.CapturesUpright
+	}
+	return s
+}
+
+// DisableOutput takes a monitor away, as when its cable is pulled.
+func (e OutputEnv) DisableOutput(ctx context.Context, name string) error {
+	run := func(args ...string) error {
+		if out, err := exec.CommandContext(ctx, args[0], args[1:]...).CombinedOutput(); err != nil {
+			return fmt.Errorf("%s: %w: %s", strings.Join(args, " "), err, out)
+		}
+		return nil
+	}
+	if e.Hyprland == "" {
+		return run("swaymsg", "-s", e.SwaySock, "output", name, "disable")
+	}
+	if err := run("hyprctl", "-i", e.Hyprland, "output", "remove", name); err != nil {
+		return err
+	}
+	// Hyprland picks another monitor to be the focused one, whichever had the focus before, and
+	// the capsule appears on the focused one. The old words fail with a Lua configuration and the
+	// other way round, so whether it worked shows in the picture.
+	_ = run("hyprctl", "-i", e.Hyprland, "dispatch", "focusmonitor", e.Focus)
+	return run("hyprctl", "-i", e.Hyprland, "dispatch", fmt.Sprintf("hl.dsp.focus({ monitor = %q })", e.Focus))
 }
 
 // owned: path is of the given type (not a symlink to one) and owned by this user.

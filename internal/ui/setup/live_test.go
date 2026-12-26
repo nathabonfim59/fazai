@@ -49,6 +49,7 @@ var liveFailing = core.Health{
 	Input:   "compositor has no virtual input (<b>zwlr_virtual_pointer_v1</b> & zwp_virtual_keyboard_v1)",
 	A11y:    "accessibility bus unavailable. Install at-spi2-core so fazai can read widget names.",
 	Browser: "the fazai browser extension isn't connected. Install it in your browser, then check again.",
+	Speech:  "The voice model isn't downloaded",
 }
 
 // TestLiveSetup is the page's live suite: the harness's anchored regex matches the parent,
@@ -59,6 +60,7 @@ func TestLiveSetup(t *testing.T) {
 	t.Run("Agent", testLiveAgent)
 	t.Run("Browser", testLiveBrowser)
 	t.Run("Updates", testLiveUpdates)
+	t.Run("Group", testLiveGroup)
 }
 
 // testLiveChecks shows the page with failing checks, at full and narrow width, rechecks to
@@ -152,6 +154,8 @@ func testLiveChecks(t *testing.T) {
 	checkHealthy(t, p)
 	c = w.Capture("setup-healthy-light")
 	checkHealthyPixels(t, p, c, style.Light)
+	scrollTo(t, w, p, p.rows[CheckSpeech].box)
+	requireMark(t, w.Capture("setup-healthy-end-light"), p, CheckSpeech, style.Light.OK, style.Light)
 
 	// Copy bindings: exact bytes on the (private) clipboard, visible and spoken feedback.
 	w.Style(style.WindowCSS(false))
@@ -172,8 +176,8 @@ func testLiveChecks(t *testing.T) {
 		t.Fatal("Copy bindings did not activate")
 	}
 	w.Until("Copy bindings activated", p.copied.Visible)
-	if got := readClipboard(t, w, p); got != Binds {
-		t.Errorf("clipboard holds %q, want setup.Binds %q", got, Binds)
+	if got := readClipboard(t, w, p); got != CurrentKeymap().Binds {
+		t.Errorf("clipboard holds %q, want the keymap's %q", got, CurrentKeymap().Binds)
 	}
 	if !p.copied.Visible() || p.copied.Text() != copybook.Text(copybook.SetupBindsCopied) {
 		t.Errorf("copy feedback visible=%v text=%q, want %q", p.copied.Visible(), p.copied.Text(),
@@ -644,7 +648,7 @@ func testLiveUpdates(t *testing.T) {
 func checkStructure(t *testing.T, p *Page) {
 	t.Helper()
 	titles := []copybook.Key{copybook.SetupCheckClaude, copybook.SetupCheckHex, copybook.SetupCheckTakeover,
-		copybook.SetupCheckInput, copybook.SetupCheckCapture, copybook.SetupCheckA11y, copybook.SetupCheckBrowser}
+		copybook.SetupCheckInput, copybook.SetupCheckCapture, copybook.SetupCheckA11y, copybook.SetupCheckBrowser, copybook.SetupCheckSpeech}
 	var markX, lastY float64
 	for i, r := range p.rows {
 		if got := r.title.Text(); got != copybook.Text(titles[i]) {
@@ -698,8 +702,8 @@ func checkStructure(t *testing.T, p *Page) {
 				code.HasCSSClass(style.ClassMono), code.Selectable(), code.Wrap())
 		}
 	}
-	if got := p.binds.Text(); got+"\n" != Binds {
-		t.Errorf("bindings shown as %q, want setup.Binds %q", got, Binds)
+	if got := p.binds.Text(); got+"\n" != CurrentKeymap().Binds {
+		t.Errorf("bindings shown as %q, want the keymap's %q", got, CurrentKeymap().Binds)
 	}
 	if got := p.command.Text(); got != copybook.Text(copybook.SetupStartupCommand) {
 		t.Errorf("startup command shown as %q", got)
@@ -722,6 +726,7 @@ func checkFailing(t *testing.T, p *Page) {
 		CheckCapture:  {"", markOK},
 		CheckA11y:     {liveFailing.A11y, markOptional},
 		CheckBrowser:  {liveFailing.Browser, markOptional},
+		CheckSpeech:   {liveFailing.Speech, markOptional},
 	}
 	for id, wr := range want {
 		r := p.rows[id]
@@ -734,7 +739,7 @@ func checkFailing(t *testing.T, p *Page) {
 		if wr.detail != "" && (!r.detail.Wrap() || !r.detail.Selectable()) {
 			t.Errorf("row %d detail wrap=%v selectable=%v, want both", id, r.detail.Wrap(), r.detail.Selectable())
 		}
-		if r.tag.Visible() != (id == CheckA11y || id == CheckBrowser) {
+		if r.tag.Visible() != (id == CheckA11y || id == CheckBrowser || id == CheckSpeech) {
 			t.Errorf("row %d optional tag visible=%v", id, r.tag.Visible())
 		}
 	}
@@ -863,7 +868,9 @@ func checkNarrowPixels(t *testing.T, p *Page, c desktop.Capture, pal style.Palet
 func checkHealthyPixels(t *testing.T, p *Page, c desktop.Capture, pal style.Palette) {
 	t.Helper()
 	for id := range p.rows {
-		requireMark(t, c, p, CheckID(id), pal.OK, pal)
+		if CheckID(id) != CheckSpeech { // below the fold: it has a frame of its own
+			requireMark(t, c, p, CheckID(id), pal.OK, pal)
+		}
 	}
 	requireText(t, c, "the healthy summary", rect(t, c, p.summary, p), pal.Card)
 }

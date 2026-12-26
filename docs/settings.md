@@ -19,7 +19,29 @@ Change settings on the Settings page of the fazai window (`fazai ctl show window
 | **Follow-up window** | 3m | Requests within this time continue the same conversation. Write it like `3m` or `90s`; `0s` makes every request a new conversation. |
 | **Show markers and annotations** | on | The ring before each click, and the circles, arrows and labels the agent draws to point things out. |
 | **HUD position** | Top | The edge of the screen the capsule appears on. |
-| **Theme** | System | How the fazai window looks: like your desktop, always light or always dark. The capsule is always dark. On Linux only. |
+| **Theme** | System | How fazai's windows look: like your desktop, always light or always dark. The capsule is always dark. |
+| **Custom HTML screens** | off | Lets plugins and the agent show pages they wrote themselves. Needs WebKitGTK 6 on Linux and the WebView2 Runtime on Windows. See [Plugins](./plugins.md#html-screens). |
+| **Talk** shortcut | Ctrl+Alt+Shift+V | On Windows and macOS: starts and stops listening from any app. On Linux your compositor has the shortcuts, and Settings shows niri bindings to copy. |
+| **Type a request** shortcut | Ctrl+Alt+Shift+Space | On Windows and macOS: opens and closes the prompt from any app. |
+| **Start fazai when I log in** | off | Starts fazai with your session. It acts at once, without **Save**, and isn't kept in `settings.json`: the switch shows what the system has. On Linux it enables the systemd user service. It never changes a service or entry that you made yourself. |
+| **Say what fazai is doing** | off | Reads the capsule's steps aloud, in English. See [Speaking aloud](#speaking-aloud). |
+| **Read the start of the answer** | off | Reads the first sentence of each answer aloud, in English or Portuguese. |
+| **Voice engine** | Not chosen | What speaks: the local model or the voices of your system. |
+| **English voice**, **Portuguese voice** | The engine's default | Which voice reads each language. |
+| **Speed**, **Volume** | 100%, 80% | How fast (50 to 200%) and how loud (1 to 100%) fazai speaks. |
+
+## Speaking aloud
+
+fazai can say what it is doing and read the start of its answers. Both are off by default, each has its own switch, and everything stays on this computer. Nothing is spoken until you choose a voice engine.
+
+Once you choose one, Settings shows its voices, with **Test** to hear them, or the reason it can't speak. The local model is downloaded only when you press **Download**; its size and source are shown first, and you can cancel or remove it. It also needs the program `fazai-voice`, which only the Linux package includes. On Windows and macOS choose the system voice, unless you [build `fazai-voice`](./development.md#voice) yourself.
+
+- Speech never falls behind the screen: when steps come quickly, fazai skips to the newest one. It says that it is looking at the screen once per request, and an approval interrupts everything else.
+- An answer is read only when fazai can tell that it is in English or Portuguese and the engine has a voice for that language. The language hint decides when the words don't.
+- fazai never switches to another engine by itself. If yours stops working, fazai restarts it once, then says so in the capsule and stays silent until your next request.
+- The engine is unloaded 30 seconds after a request ends.
+
+[Safety and privacy](./safety.md#what-can-be-heard) lists what is never read aloud.
 
 ## Agent, model and effort
 
@@ -57,13 +79,14 @@ The valid values are Low, Medium, High, X-high and Max (`low`, `medium`, `high`,
 |---|---|
 | settings | `~/.config/fazai/settings.json` (or `$XDG_CONFIG_HOME/fazai`) |
 | conversation history | `~/.local/state/fazai/history/` (or `$XDG_STATE_HOME/fazai`), one JSON file per conversation |
+| plugins, their data and secrets | `~/.local/state/fazai/plugins/` |
 | daemon socket | `$XDG_RUNTIME_DIR/fazai/fazai.sock` |
 
 These are the Linux paths. [Windows](./windows.md#settings-and-data) and [macOS](./macos.md#settings-and-data) have their own.
 
 History holds your requests, the agent's answers and a one-line summary of each step. It never holds screenshots or audio. Delete conversations from the Conversations page, or remove the folder.
 
-`settings.json` is written by the window; you rarely need to edit it. If you do, stop the daemon first. Fields you leave out keep their defaults, and if fazai can't read the file it reports the problem and runs with the defaults. The field names are `agent` (`claude`, `codex` or `opencode`, with empty meaning `claude`), `model`, `effort`, `approvals` (`consequential`, `everything`, `nothing` or `yolo`), `need_takeover`, `language`, `continue_within` (in nanoseconds), `show_overlay`, `hud_edge` (`top` or `bottom`) and `theme` (`light` or `dark`, with empty following the desktop).
+`settings.json` is written by the window; you rarely need to edit it. If you do, stop the daemon first. When you weaken `approvals` or `need_takeover` this way, turn on `allow_html`, or change `agent` or `model`, fazai asks you once at its next start whether that was you, and keeps the earlier setting until you say yes. Without an answer it asks again at the start after that. The first start after an update from a version that kept no copy of these settings asks the same about `approvals`, `need_takeover` and `allow_html` where they are weaker than the defaults, and takes the agent and model as they are. Fields you leave out keep their defaults, and if fazai can't read the file it reports the problem and runs with the defaults. The field names are `agent` (`claude`, `codex` or `opencode`, with empty meaning `claude`), `model`, `effort`, `approvals` (`consequential`, `everything`, `nothing` or `yolo`), `need_takeover`, `language`, `continue_within` (in nanoseconds), `show_overlay`, `hud_edge` (`top` or `bottom`), `theme` (`light` or `dark`, with empty following the desktop), `allow_html`, `talk_shortcut` and `type_shortcut` (such as `ctrl+alt+shift+v`, `off` for none, with empty meaning the default; Windows and macOS only), `speak_steps`, `speak_replies`, `speak_engine` (`local` or `system`, with empty meaning not chosen), `speak_voice_en`, `speak_voice_pt`, `speak_speed` (50 to 200, with 0 meaning 100) and `speak_volume` (1 to 100, with 0 meaning 80).
 
 ## Environment
 

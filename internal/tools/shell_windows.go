@@ -3,6 +3,7 @@ package tools
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,9 +20,56 @@ const maxCmdExeLine = 8191
 // shellName is how run_command's description names the shell.
 const shellName = "cmd.exe /d /s /c"
 
+// shellTitle is how an approval names it.
+const shellTitle = "cmd.exe"
+
 // commandScope is how run_command's description says what a timeout ends.
-const commandScope = "it runs in the user's home directory and is killed, with every process it started, after timeout_seconds " +
-	"(default 30, at most 300); processes it started in the background do not outlive it."
+const commandScope = "it runs in the user's home directory and is stopped, with every process it started, after timeout_seconds " +
+	"(default 30, at most 300)."
+
+var shellArgs = []argSpec{{name: "shell", typ: "string", desc: `"cmd" (the default) or "powershell", which is Windows PowerShell 5.1 and takes several lines. PowerShell may run for 120 seconds when timeout_seconds is left out. For it, ` +
+	`keep it short, write only plain quotes and hyphens, start with neither param(…) nor using, and name scripts like npm.cmd in full`}}
+
+// shellFor prepares line for the shell of that name.
+func shellFor(name, line string) (shellRun, error) {
+	switch name {
+	case "", "cmd":
+		return systemShell(line)
+	case "powershell":
+		text, err := powerShellText(line)
+		if err != nil {
+			return shellRun{}, err
+		}
+		exe, modules, err := trustedPowerShell()
+		if err != nil {
+			return shellRun{}, err
+		}
+		if _, err := os.Stat(exe); err != nil {
+			return shellRun{}, fmt.Errorf("Windows PowerShell isn't on this computer: %w", err)
+		}
+		return shellRun{title: powerShellTitle, line: text, argv: powerShellArgv(exe, modules, text), late: powerShellLate, limit: powerShellLimit}, nil
+	}
+	return shellRun{}, fmt.Errorf(`shell must be "cmd" or "powershell", got %q`, name)
+}
+
+// trustedPowerShell is the system's own PowerShell and the module folders that only an administrator
+// can write to. Like cmd.exe, neither comes from the environment.
+func trustedPowerShell() (exe string, modules []string, err error) {
+	sys, err := windows.GetSystemDirectory()
+	if err != nil {
+		return "", nil, fmt.Errorf("find the system directory: %w", err)
+	}
+	programs, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
+	if err != nil {
+		return "", nil, fmt.Errorf("find the programs folder: %w", err)
+	}
+	if !filepath.IsAbs(sys) || !filepath.IsAbs(programs) {
+		return "", nil, fmt.Errorf("the system folders %q and %q are not absolute paths", sys, programs)
+	}
+	home := filepath.Join(sys, "WindowsPowerShell", "v1.0")
+	return filepath.Join(home, "powershell.exe"),
+		[]string{filepath.Join(home, "Modules"), filepath.Join(programs, "WindowsPowerShell", "Modules")}, nil
+}
 
 // trustedCmdExe is the system's own cmd.exe. It comes from GetSystemDirectory, never from
 // ComSpec or PATH: the environment must not choose the program that runs an approved line.
@@ -131,11 +179,13 @@ func dedupEnv(env []string) []string {
 // the profile folders replace HOME and the XDG directories. Secret-looking names stay refused by
 // envSecretish whatever their case. COMSPEC is left out on purpose: cmd.exe uses it to start the
 // shell of a pipeline or a nested command, so an inherited value could swap the shell inside an
-// approved line; without it cmd.exe falls back to its own system copy.
+// approved line; without it cmd.exe falls back to its own system copy. PSModuleAnalysisCachePath is
+// where a computer keeps what PowerShell knows of its modules, if not in LOCALAPPDATA: without it
+// PowerShell reads all of them again for each command.
 var platformEnvAllow = []string{
 	"PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "OS",
 	"USERPROFILE", "USERNAME", "USERDOMAIN", "HOMEDRIVE", "HOMEPATH",
 	"APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432",
 	"COMMONPROGRAMFILES", "COMMONPROGRAMFILES(X86)", "COMMONPROGRAMW6432",
-	"PUBLIC", "TEMP", "TMP", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
+	"PUBLIC", "TEMP", "TMP", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "PSMODULEANALYSISCACHEPATH",
 }

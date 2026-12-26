@@ -3,14 +3,17 @@ package winhud
 import (
 	"context"
 	"errors"
+	"math"
 	"slices"
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
 	"github.com/nathabonfim59/fazai/internal/ui/tray"
+	"github.com/nathabonfim59/fazai/internal/ui/webview/webkit"
 )
 
 // fakeMac stands in for AppKit and the window server, so the whole HUD runs in a test with
@@ -21,24 +24,31 @@ type fakeMac struct {
 	sig    chan struct{}
 	inject chan func()
 	born   time.Time
+	copied []string // onto the clipboard
 
 	// Main-thread state.
-	h        cocoa.Handler
-	timer    *time.Timer
-	stopped  bool
-	finished bool
-	ss       []cocoa.Screen
-	panels   []*fakePanel
-	status   *fakeStatus
-	prompts  []*fakePrompt
-	forms    []*fakeForm
-	keys     map[cocoa.Key]*fakeHotKey
+	h         cocoa.Handler
+	timer     *time.Timer
+	stopped   bool
+	finished  bool
+	ss        []cocoa.Screen
+	panels    []*fakePanel
+	status    *fakeStatus
+	prompts   []*fakePrompt
+	forms     []*fakeForm
+	choosers  []*fakeOpen
+	views     []*fakeView
+	inUse     int  // the display with the keyboard focus
+	light     bool // the system's appearance
+	contrast  bool // more of it, in Accessibility
+	keys      map[cocoa.Key]*fakeHotKey
+	announced []string
 
 	mu      sync.Mutex
 	server  map[int]cocoa.Window // on screen, as the window server has it
 	leaving map[int]int          // windows ordered out, by how many more looks still show them
 	lag     int                  // looks a window ordered out still shows in
-	looks   int
+	asked   int
 	listErr error
 	last    int // the last window number
 
@@ -99,7 +109,7 @@ func (m *fakeMac) screens() ([]cocoa.Screen, error) { return slices.Clone(m.ss),
 func (m *fakeMac) windows() ([]cocoa.Window, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.looks++
+	m.asked++
 	if m.listErr != nil {
 		return nil, m.listErr
 	}
@@ -174,13 +184,20 @@ type fakePanel struct {
 	w, h             int
 	pix              []byte
 	at               cocoa.Rect
+	button           bool
+	text             string
+}
+
+func (p *fakePanel) Describe(button bool, text string) error {
+	p.button, p.text = button, text
+	return nil
 }
 
 func (p *fakePanel) level() int {
 	if p.in != nil {
-		return cocoa.StatusLevel + 2
+		return cocoa.StatusLevel + 3
 	}
-	return cocoa.StatusLevel + 1
+	return cocoa.StatusLevel + 2
 }
 
 func (p *fakePanel) Present(bgra []byte, w, h int, at cocoa.Rect) error {
@@ -296,11 +313,11 @@ func (s *fakeStatus) choose(a tray.Action, own bool) {
 type fakeHotKey struct {
 	m       *fakeMac
 	k       cocoa.Key
-	pressed func(at uint64, own bool)
+	pressed func(up bool, at uint64, own bool)
 	stuck   bool
 }
 
-func (m *fakeMac) newHotKey(k cocoa.Key, pressed func(uint64, bool)) (hotKeyOps, error) {
+func (m *fakeMac) newHotKey(k cocoa.Key, pressed func(bool, uint64, bool)) (hotKeyOps, error) {
 	if err := m.taken[k]; err != nil {
 		return nil, err
 	}
@@ -321,6 +338,11 @@ func (h *fakeHotKey) Close() error {
 	return nil
 }
 
+// fakeTheme is a window's look.
+type fakeTheme struct{ theme cocoa.Theme }
+
+func (f *fakeTheme) SetTheme(t cocoa.Theme) error { f.theme = t; return nil }
+
 // fakePrompt is the prompt's panel, with the text typed into it. keeps is one that would not
 // give the keyboard up.
 type fakePrompt struct {
@@ -332,6 +354,7 @@ type fakePrompt struct {
 	text                 string
 	at                   cocoa.Rect
 	shows                int
+	fakeTheme
 }
 
 func (m *fakeMac) newPrompt(l cocoa.PromptLook, ev cocoa.PromptEvents) (promptOps, error) {
@@ -343,7 +366,7 @@ func (m *fakeMac) newPrompt(l cocoa.PromptLook, ev cocoa.PromptEvents) (promptOp
 func (p *fakePrompt) Key() bool { return p.key }
 
 func (p *fakePrompt) Show(at cocoa.Rect, key bool) (bool, int, error) {
-	p.m.order(p.number, cocoa.StatusLevel+2, true)
+	p.m.order(p.number, cocoa.StatusLevel+3, true)
 	p.visible, p.key, p.at = true, p.key || key, at
 	p.shows++
 	return true, p.number, nil
@@ -351,7 +374,7 @@ func (p *fakePrompt) Show(at cocoa.Rect, key bool) (bool, int, error) {
 
 func (p *fakePrompt) Hide() (bool, bool, error) {
 	if p.visible {
-		p.m.order(p.number, cocoa.StatusLevel+2, false)
+		p.m.order(p.number, cocoa.StatusLevel+3, false)
 	}
 	p.visible, p.key = false, p.keeps
 	return false, p.keeps, nil
@@ -384,21 +407,31 @@ type fakeForm struct {
 	ev                   cocoa.FormEvents
 	number               int
 	visible, key, closed bool
-	keeps                bool
+	keeps, recording     bool
 	ctls                 map[int]cocoa.Control
 	states               map[int]cocoa.ControlState
 	at                   map[int]cocoa.Rect
-	rows                 []string
+	rows                 []string // of the last list set that isn't one of voices
 	selected             int
+	voices               map[ctlID]modelList
 	focus                int
+	story                []uint16
+	caret                int
+	runs                 []cocoa.StoryRun // of the last text written
+	order                []int
+	scrolled, content    float64
+	pos                  map[int]int // the sliders
+	names                map[int]string
 	shows, keyed         int
 	w, h                 float64
+	fakeTheme
 }
 
 func (m *fakeMac) newForm(title string, w, h, minW, minH float64, ev cocoa.FormEvents) (formOps, error) {
 	f := &fakeForm{
 		m: m, ev: ev, number: m.number(), w: w, h: h, selected: -1,
 		ctls: map[int]cocoa.Control{}, states: map[int]cocoa.ControlState{}, at: map[int]cocoa.Rect{},
+		pos: map[int]int{}, names: map[int]string{}, voices: map[ctlID]modelList{},
 	}
 	m.forms = append(m.forms, f)
 	return f, nil
@@ -424,7 +457,16 @@ func (f *fakeForm) Set(id int, s cocoa.ControlState) error {
 	return nil
 }
 
-func (f *fakeForm) SetRows(_ int, rows []string, selected int) error {
+func (f *fakeForm) SetRows(id int, rows []string, selected int) error {
+	if c := ctlID(id); c == ctlVoiceEN || c == ctlVoicePT {
+		l := f.voices[c]
+		if rows != nil {
+			l.rows = rows
+		}
+		l.selected = selected
+		f.voices[c] = l
+		return nil
+	}
 	if rows != nil {
 		f.rows = rows
 	}
@@ -433,14 +475,61 @@ func (f *fakeForm) SetRows(_ int, rows []string, selected int) error {
 }
 
 func (f *fakeForm) Place(id int, r cocoa.Rect) error     { f.at[id] = r; return nil }
-func (f *fakeForm) SetBody(top, content float64) error   { return nil }
+func (f *fakeForm) SetBody(top, content float64) error   { f.content = content; return nil }
 func (f *fakeForm) Size() (float64, float64)             { return f.w, f.h }
 func (f *fakeForm) TextWidth(id int) float64             { return 7 * float64(len(f.states[id].Text)) }
 func (f *fakeForm) TextHeight(id int, w float64) float64 { return 16 }
 func (f *fakeForm) Metrics() (float64, float64)          { return 16, 22 }
 func (f *fakeForm) Focus(id int)                         { f.focus = id }
-func (f *fakeForm) Key() bool                            { return f.key }
-func (f *fakeForm) Close()                               { f.Hide(); f.closed = true }
+func (f *fakeForm) Order(ids []int) error                { f.order = ids; return nil }
+func (f *fakeForm) Focused() int                         { return f.focus }
+
+func (f *fakeForm) Remove(id int) error {
+	if _, ok := f.ctls[id]; !ok {
+		return errors.New("no such control")
+	}
+	delete(f.ctls, id)
+	delete(f.states, id)
+	delete(f.at, id)
+	if f.focus == id {
+		f.focus = 0
+	}
+	return nil
+}
+
+func (f *fakeForm) Slide(id, _, pos int, _ string) error { f.pos[id] = pos; return nil }
+
+func (f *fakeForm) Describe(id int, name, _ string) error { f.names[id] = name; return nil }
+
+func (f *fakeForm) Scroll(to float64) (float64, float64) {
+	if to >= 0 {
+		f.scrolled = min(to, max(0, f.content-f.h))
+	}
+	return f.scrolled, f.h
+}
+
+// The text of the story, in UTF-16 units as AppKit counts them.
+func (f *fakeForm) WriteStory(_, at, n int, text string, runs []cocoa.StoryRun) error {
+	in, next := utf16.Encode([]rune(text)), 0
+	for _, r := range runs {
+		if r.At != next {
+			return errors.New("runs with a gap")
+		}
+		next += r.Len
+	}
+	if next != len(in) || at < 0 || at+n > len(f.story) {
+		return errors.New("runs that don't cover the text, or no such place")
+	}
+	f.story, f.runs = slices.Concat(f.story[:at], in, f.story[at+n:]), runs
+	return nil
+}
+func (f *fakeForm) StoryCaret(int) int    { return f.caret }
+func (f *fakeForm) StoryAtEnd(int) bool   { return false }
+func (f *fakeForm) ScrollStory(int, bool) {}
+
+func (f *fakeForm) Key() bool      { return f.key }
+func (f *fakeForm) Record(on bool) { f.recording = on }
+func (f *fakeForm) Close()         { f.Hide(); f.closed = true }
 
 func (f *fakeForm) Show(key, center bool) (bool, int, error) {
 	f.m.order(f.number, 0, true)
@@ -457,7 +546,11 @@ func (f *fakeForm) Hide() (bool, bool, error) {
 	if f.visible {
 		f.m.order(f.number, 0, false)
 	}
+	had := f.key
 	f.visible, f.key = false, f.keeps
+	if had && !f.key && f.ev.Resigned != nil {
+		f.ev.Resigned()
+	}
 	return false, f.keeps, nil
 }
 
@@ -700,4 +793,158 @@ func (r *macRig) idle() {
 	r.t.Helper()
 	time.Sleep(20 * time.Millisecond)
 	r.main(func() {})
+}
+
+// fakeView is the window of a plugin's view as AppKit keeps it.
+type fakeView struct {
+	m                             *fakeMac
+	kind                          cocoa.ViewKind
+	ev                            cocoa.ViewEvents
+	number                        int
+	visible, key, ignores, closed bool
+	keeps, sticky                 bool // won't give up the keyboard, or clicks
+	title                         string
+	light                         bool
+	pix                           []byte
+	at                            cocoa.Rect
+	pw, ph                        int
+	shows                         int
+	web                           *fakeWeb // its page
+}
+
+// fakeWeb is a page's web view that loads what it is told to at once.
+type fakeWeb struct {
+	ev                   webkit.Events
+	at                   webkit.Rect
+	radius               float64
+	got                  []string
+	shown, focused, held bool
+	muted                bool
+	closed               bool
+}
+
+func (v *fakeView) NewWeb(s webkit.Settings, ev webkit.Events) (webkit.Web, error) {
+	v.web = &fakeWeb{ev: ev, radius: s.Radius}
+	return v.web, nil
+}
+
+func (w *fakeWeb) Load(uri string) error                       { w.ev.Navigate(uri, true); return nil }
+func (w *fakeWeb) Receive(data string) error                   { w.got = append(w.got, data); return nil }
+func (w *fakeWeb) Ping() error                                 { return nil }
+func (w *fakeWeb) Respond(uint64, int, map[string]string) bool { return true }
+func (w *fakeWeb) Data(uint64, []byte) bool                    { return true }
+func (w *fakeWeb) Finish(uint64)                               {}
+func (w *fakeWeb) Refuse(uint64)                               {}
+func (w *fakeWeb) Place(at webkit.Rect) error                  { w.at = at; return nil }
+func (w *fakeWeb) Show(on bool)                                { w.shown = on }
+func (w *fakeWeb) Focus()                                      { w.focused = true }
+func (w *fakeWeb) Blur()                                       { w.focused = false }
+func (w *fakeWeb) HoldMenus(on bool)                           { w.held = on }
+func (w *fakeWeb) Mute(on bool)                                { w.muted = on }
+func (w *fakeWeb) Memory() (int64, error)                      { return 0, nil }
+func (w *fakeWeb) Close()                                      { w.closed = true }
+
+// fakeOpen is the system's file chooser.
+type fakeOpen struct {
+	m               *fakeMac
+	number          int
+	files           bool
+	message         string
+	visible, closed bool
+	done            func([]string)
+	fakeTheme
+}
+
+func (m *fakeMac) newOpenPanel(files bool, message, _ string, done func([]string)) (openOps, error) {
+	o := &fakeOpen{m: m, number: m.number(), files: files, message: message, done: done}
+	m.choosers = append(m.choosers, o)
+	return o, nil
+}
+
+func (o *fakeOpen) Show() (bool, int, error) {
+	o.m.order(o.number, 0, true)
+	o.visible = true
+	return true, o.number, nil
+}
+
+func (o *fakeOpen) Hide() (bool, bool, error) {
+	if o.visible {
+		o.answer()
+	}
+	return false, false, nil
+}
+
+func (o *fakeOpen) Close() { o.done = func([]string) {}; o.Hide(); o.closed = true }
+
+// answer is the user choosing paths, or cancelling with none.
+func (o *fakeOpen) answer(paths ...string) {
+	o.m.order(o.number, 0, false)
+	o.visible = false
+	o.done(paths)
+}
+
+func (m *fakeMac) measure(_ cocoa.ControlKind, text string, width float64) (w, h float64) {
+	w, h = 7*float64(len([]rune(text))), 16
+	if width > 0 && w > width {
+		h *= math.Ceil(w / width)
+		w = width
+	}
+	return w, h
+}
+
+func (m *fakeMac) looks() (dark, reduced, contrast bool) { return !m.light, false, m.contrast }
+func (m *fakeMac) mainScreen() int                       { return m.inUse }
+func (m *fakeMac) announce(s string) error               { m.announced = append(m.announced, s); return nil }
+func (m *fakeMac) copyText(s string) error               { m.copied = append(m.copied, s); return nil }
+
+func (m *fakeMac) newView(k cocoa.ViewKind, ev cocoa.ViewEvents) (viewOps, error) {
+	v := &fakeView{m: m, kind: k, ev: ev, number: m.number()}
+	m.views = append(m.views, v)
+	return v, nil
+}
+
+func (v *fakeView) level() int {
+	if v.kind == cocoa.ViewWindow {
+		return 0
+	}
+	return cocoa.StatusLevel + 1
+}
+
+func (v *fakeView) Present(bgra []byte, w, h int, at cocoa.Rect) error {
+	if v.closed || len(bgra) < w*h*4 {
+		return errors.New("not drawn")
+	}
+	v.pw, v.ph = w, h
+	v.pix = append(v.pix[:0], bgra[:w*h*4]...)
+	if v.kind != cocoa.ViewWindow {
+		v.at = at
+	}
+	return nil
+}
+
+func (v *fakeView) Open(at cocoa.Rect) error    { v.at = at; return nil }
+func (v *fakeView) SetTitle(s string) error     { v.title = s; return nil }
+func (v *fakeView) SetLight(on bool) error      { v.light = on; return nil }
+func (v *fakeView) Key() bool                   { return v.key }
+func (v *fakeView) Hit() (bool, error)          { return v.visible && (!v.ignores || v.sticky), nil }
+func (v *fakeView) Size() (w, h, scale float64) { return v.at.W, v.at.H, 2 }
+func (v *fakeView) Close()                      { v.Show(false, false); v.closed = true }
+
+func (v *fakeView) IgnoreMouse(on bool) (bool, error) { v.ignores = on; return on, nil }
+
+func (v *fakeView) Show(on, key bool) (bool, int, bool, error) {
+	if on != v.visible {
+		v.m.order(v.number, v.level(), on)
+	}
+	v.visible = on
+	switch {
+	case !on:
+		v.key = v.keeps
+	case key && v.kind != cocoa.ViewPanel:
+		v.key = true
+	}
+	if on {
+		v.shows++
+	}
+	return on, v.number, v.key, nil
 }

@@ -45,7 +45,7 @@ func launchAppDef() *toolDef {
 			}
 			gen := r.generation()
 			step := core.Step{Tool: "launch_app", Title: fmt.Sprintf("Launching “%s”", label),
-				Detail: stepDetail("launch desktop entry "+id, args)}
+				Detail: "launch desktop entry " + id, Note: agentNote(args)}
 			return Prepared{Step: step, Run: func(ctx context.Context) (mcp.CallResult, error) {
 				if err := ctx.Err(); err != nil {
 					return mcp.CallResult{}, err
@@ -64,29 +64,50 @@ func launchAppDef() *toolDef {
 	}
 }
 
-// openURLWait is how long open_url waits for xdg-open to report a failure. Without a desktop
-// environment it knows (niri, sway), xdg-open runs the browser itself and exits only when the
-// browser does, so one still running after this has found a browser.
+// openURLWait is how long open_url and open_file wait for xdg-open to report a failure. Without a desktop
+// environment it knows (niri, sway), xdg-open runs the app itself and exits only when the
+// app does, so one still running after this has found one.
 const openURLWait = 3 * time.Second
 
-// openURL runs xdg-open and never kills it: it may be the user's browser by then, with their tabs.
-func (r *Registry) openURL(ctx context.Context, url string) (string, error) {
-	// url starts with "http", so xdg-open cannot read it as an option.
-	c, err := r.newCmd([]string{"xdg-open", url}, nil, 0)
+// xdgOpen runs xdg-open and never kills it: it may be the user's browser or editor by then, with
+// their work in it. target starts with "http" or "/", so it can't be read as an option. running
+// means it was still going after the wait.
+func (r *Registry) xdgOpen(ctx context.Context, tool, target, hint string) (running bool, err error) {
+	c, err := r.newCmd([]string{"xdg-open", target}, nil, 0)
 	if err != nil {
-		return "", err
+		return false, err
 	}
 	c.Lifetime, c.KeepRunning = Detached, true
 	res, waiting, err := r.execute(ctx, c, openURLWait)
 	switch {
 	case err != nil:
-		return "", failure(ctx, "open_url", err)
-	case waiting:
+		return false, failure(ctx, tool, err)
+	case !waiting && res.ExitCode != 0:
+		return false, fmt.Errorf("tools: %s: xdg-open failed (exit %d); %s", tool, res.ExitCode, hint)
+	}
+	return waiting, nil
+}
+
+func (r *Registry) openURL(ctx context.Context, url string) (string, error) {
+	running, err := r.xdgOpen(ctx, "open_url", url, "check that a default browser is configured")
+	switch {
+	case err != nil:
+		return "", err
+	case running:
 		return fmt.Sprintf("Opening %s in the default browser. Take a screenshot to see whether it has loaded.", url), nil
-	case res.ExitCode != 0:
-		return "", fmt.Errorf("tools: open_url: xdg-open failed (exit %d); check that a default browser is configured", res.ExitCode)
 	}
 	return fmt.Sprintf("Opened %s in the default browser.", url), nil
+}
+
+func (r *Registry) openTarget(ctx context.Context, t openTarget) (string, error) {
+	running, err := r.xdgOpen(ctx, "open_file", t.path, "check that an app is set for this kind of file")
+	switch {
+	case err != nil:
+		return "", err
+	case running:
+		return fmt.Sprintf("Opening %s in its default app. Take a screenshot to see whether it has loaded.", t.path), nil
+	}
+	return fmt.Sprintf("Opened %s in its default app.", t.path), nil
 }
 
 func openURLDef() *toolDef {
@@ -104,7 +125,7 @@ func openURLDef() *toolDef {
 			}
 			gen := r.generation()
 			step := core.Step{Tool: "open_url", Title: fmt.Sprintf("Opening %s", u.Hostname()),
-				Detail: stepDetail("open "+s, args)}
+				Detail: "open " + s, Note: agentNote(args)}
 			return Prepared{Step: step, Run: func(ctx context.Context) (mcp.CallResult, error) {
 				if err := ctx.Err(); err != nil {
 					return mcp.CallResult{}, err

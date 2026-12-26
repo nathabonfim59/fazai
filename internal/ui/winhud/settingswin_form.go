@@ -2,6 +2,7 @@ package winhud
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
@@ -65,6 +66,63 @@ const (
 	ctlFollowUpLabel
 	ctlFollowUpHint
 	ctlFollowUp
+	ctlKeysHeading
+	ctlTalkLine // each shortcut's controls are in one run: see settings_keys.go
+	ctlTalkHint
+	ctlTalkChange
+	ctlTalkDefault
+	ctlTalkRemove
+	ctlTalkNote
+	ctlTypeLine
+	ctlTypeHint
+	ctlTypeChange
+	ctlTypeDefault
+	ctlTypeRemove
+	ctlTypeNote
+	ctlVoiceHeading
+	ctlSpeakSteps
+	ctlSpeakStepsHint
+	ctlSpeakReplies
+	ctlSpeakRepliesHint
+	ctlSpeakEngineLabel
+	ctlSpeakLocalHint
+	ctlSpeakEngineHint
+	ctlSpeakEngine0
+	ctlSpeakEngine1
+	ctlSpeakEngine2
+	ctlSpeakNotChosen
+	ctlSpeakProblem // from here to ctlVoicesHidden: see settings_voice.go
+	ctlSpeakAgain
+	ctlSpeakUseSystem
+	ctlSpeakModelText
+	ctlSpeakModelErr
+	ctlSpeakDownload
+	ctlSpeakCancel
+	ctlSpeakTest
+	ctlSpeakRemove
+	ctlVoiceENLabel
+	ctlVoiceENHint
+	ctlVoiceEN
+	ctlVoiceENNote
+	ctlVoiceENErr
+	ctlVoiceENTest
+	ctlVoicePTLabel
+	ctlVoicePTHint
+	ctlVoicePT
+	ctlVoicePTNote
+	ctlVoicePTErr
+	ctlVoicePTTest
+	ctlVoicesHidden
+	ctlSpeedLabel
+	ctlSpeed0
+	ctlSpeed1
+	ctlSpeed2
+	ctlSpeed3
+	ctlVolumeLabel
+	ctlVolume0
+	ctlVolume1
+	ctlVolume2
+	ctlVolume3
 	ctlScreenHeading
 	ctlOverlay
 	ctlOverlayHint
@@ -72,7 +130,22 @@ const (
 	ctlEdgeHint
 	ctlEdge0
 	ctlEdge1
+	ctlThemeLabel
+	ctlThemeHint
+	ctlTheme0
+	ctlTheme1
+	ctlTheme2
+	ctlHTML
+	ctlHTMLHint
+	ctlHTMLMissing // why pages can't be shown here
+	ctlStartHeading
+	ctlStart
+	ctlStartHint
+	ctlStartNote
 	ctlHexStatus
+	ctlPlugins // opens the plugins window; after ctlConvs
+	ctlConvs   // the same for the conversations; first in the body
+	ctlSetup   // opens the Setup window
 )
 
 // ctlKind is the native control a spec becomes.
@@ -106,6 +179,12 @@ type choiceGroup struct {
 	pick    func(*settings.Model, string)
 }
 
+// speakEngineOptions has a choice for "nothing chosen": Windows checks the first radio of a group
+// without a checked one as soon as Tab reaches it, and no engine may be chosen that way.
+func speakEngineOptions() []settings.Option {
+	return append([]settings.Option{{Label: copybook.SettingsSpeakNone}}, settings.SpeakEngineOptions()...)
+}
+
 func choiceGroups() []choiceGroup {
 	return []choiceGroup{
 		{ctlAgent0, settings.AgentOptions(),
@@ -119,9 +198,23 @@ func choiceGroups() []choiceGroup {
 			func(m *settings.Model, s string) {
 				m.Edit(func(f *settings.Form) { f.Approvals = core.ApprovalMode(s) })
 			}},
+		{ctlSpeakEngine0, speakEngineOptions(),
+			func(v settings.View) string { return string(v.Form.SpeakEngine) },
+			func(m *settings.Model, s string) {
+				m.Edit(func(f *settings.Form) { f.SetSpeakEngine(core.SpeakEngine(s)) })
+			}},
+		{ctlSpeed0, settings.SpeedOptions(),
+			func(v settings.View) string { return v.Form.Speed() },
+			func(m *settings.Model, s string) { m.Edit(func(f *settings.Form) { f.SetSpeed(s) }) }},
+		{ctlVolume0, settings.VolumeOptions(),
+			func(v settings.View) string { return v.Form.Volume() },
+			func(m *settings.Model, s string) { m.Edit(func(f *settings.Form) { f.SetVolume(s) }) }},
 		{ctlEdge0, settings.EdgeOptions(),
 			func(v settings.View) string { return string(v.Form.HUDEdge) },
 			func(m *settings.Model, s string) { m.Edit(func(f *settings.Form) { f.HUDEdge = core.HUDEdge(s) }) }},
+		{ctlTheme0, settings.ThemeOptions(),
+			func(v settings.View) string { return string(v.Form.Theme) },
+			func(m *settings.Model, s string) { m.Edit(func(f *settings.Form) { f.Theme = core.Theme(s) }) }},
 	}
 }
 
@@ -159,6 +252,9 @@ func settingsControls() []ctlSpec {
 		}
 	}
 
+	add(ctlConvs, kindButton, text(copybook.ConversationsOpen))
+	add(ctlPlugins, kindButton, mnemonic(text(copybook.PluginsOpen), 'g'))
+	add(ctlSetup, kindButton, text(copybook.SetupOpen))
 	add(ctlAgentHeading, kindHeading, text(copybook.SettingsGroupAgent))
 	add(ctlAgentLabel, kindText, mnemonic(text(copybook.SettingsAgent), 'C'))
 	add(ctlAgentHint, kindText, text(copybook.SettingsAgentHint))
@@ -192,12 +288,36 @@ func settingsControls() []ctlSpec {
 	add(ctlFollowUpHint, kindText, text(copybook.SettingsFollowUpHint))
 	add(ctlFollowUp, kindEdit, "")
 
+	addKeyControls(add)
+
+	add(ctlVoiceHeading, kindHeading, text(copybook.SettingsGroupVoice))
+	add(ctlSpeakSteps, kindCheck, mnemonic(text(copybook.SettingsSpeakSteps), 'w'))
+	add(ctlSpeakStepsHint, kindText, text(copybook.SettingsSpeakStepsHint))
+	add(ctlSpeakReplies, kindCheck, mnemonic(text(copybook.SettingsSpeakReplies), 'h'))
+	add(ctlSpeakRepliesHint, kindText, text(copybook.SettingsSpeakRepliesHint))
+	add(ctlSpeakEngineLabel, kindText, mnemonic(text(copybook.SettingsSpeakEngine), 'n'))
+	add(ctlSpeakLocalHint, kindText, "")
+	add(ctlSpeakEngineHint, kindText, text(copybook.SettingsSpeakNativeHint))
+	radios(ctlSpeakEngine0)
+	addVoiceControls(add)
+	add(ctlSpeedLabel, kindText, text(copybook.SettingsSpeed))
+	radios(ctlSpeed0)
+	add(ctlVolumeLabel, kindText, mnemonic(text(copybook.SettingsVolume), 'u'))
+	radios(ctlVolume0)
+
 	add(ctlScreenHeading, kindHeading, text(copybook.SettingsGroupScreen))
 	add(ctlOverlay, kindCheck, mnemonic(text(copybook.SettingsOverlay), 'k'))
 	add(ctlOverlayHint, kindText, text(copybook.SettingsOverlayHint))
 	add(ctlEdgeLabel, kindText, mnemonic(text(copybook.SettingsHUDEdge), 'p'))
 	add(ctlEdgeHint, kindText, text(copybook.SettingsHUDEdgeHint))
 	radios(ctlEdge0)
+	add(ctlThemeLabel, kindText, text(copybook.SettingsTheme))
+	add(ctlThemeHint, kindText, text(copybook.SettingsThemeHint))
+	radios(ctlTheme0)
+	add(ctlHTML, kindCheck, text(copybook.SettingsHTML))
+	add(ctlHTMLHint, kindText, text(copybook.SettingsHTMLHint))
+	add(ctlHTMLMissing, kindText, "")
+	addStartupControls(add)
 	add(ctlHexStatus, kindText, "")
 	return specs
 }
@@ -208,11 +328,50 @@ func settingsControls() []ctlSpec {
 func creationOrder(specs []ctlSpec) []ctlSpec {
 	out := slices.Clone(specs)
 	for i := 2; i < len(out); i++ {
-		if id := out[i].id; id == ctlLanguage || id == ctlFollowUp {
+		switch out[i].id {
+		case ctlLanguage, ctlFollowUp, ctlVoiceEN, ctlVoicePT:
 			out[i-2], out[i-1] = out[i-1], out[i-2]
 		}
 	}
 	return out
+}
+
+// mutedText reports the texts that explain the control beside them.
+func mutedText(id ctlID) bool {
+	switch id {
+	case ctlApplied, ctlAgentHint, ctlEffortHint, ctlApprovalsHint, ctlTakeoverHint, ctlLanguageHint, ctlFollowUpHint,
+		ctlSpeakStepsHint, ctlSpeakRepliesHint, ctlSpeakLocalHint, ctlSpeakEngineHint, ctlVoiceENHint, ctlVoicePTHint, ctlVoicesHidden, ctlOverlayHint, ctlEdgeHint, ctlThemeHint, ctlHTMLHint, ctlTalkHint, ctlTypeHint, ctlStartHint:
+		return true
+	}
+	return false
+}
+
+// plainLabel is a label without its Alt mnemonic, which macOS does not have. A mnemonic's "&" is
+// right before its letter; one between spaces is text.
+func plainLabel(s string) string {
+	for i := 0; i+1 < len(s); i++ {
+		if s[i] == '&' && s[i+1] != ' ' {
+			return s[:i] + s[i+1:]
+		}
+	}
+	return s
+}
+
+// fieldNames is what the fields and lists are called, for assistive technology: they show no name of
+// their own.
+func fieldNames(specs []ctlSpec) map[ctlID]string {
+	m, before := map[ctlID]string{}, ""
+	for _, s := range specs {
+		switch s.kind {
+		case kindEdit, kindList:
+			m[s.id] = before
+		case kindText:
+			if !mutedText(s.id) {
+				before = plainLabel(s.text)
+			}
+		}
+	}
+	return m
 }
 
 // ctlState is what the view decides about one control. text applies only when setText is set,
@@ -266,29 +425,56 @@ func settingsStates(v settings.View) map[ctlID]ctlState {
 	m[ctlSave] = ctlState{disabled: !v.Dirty}
 	m[ctlDiscard] = ctlState{disabled: !v.Dirty}
 	m[ctlRetry] = ctlState{hidden: !v.RetryShown}
+	m[ctlPlugins] = ctlState{hidden: true} // the window knows whether there are any
+	m[ctlConvs] = ctlState{hidden: true}   // and whether it can show them
+	m[ctlSetup] = ctlState{hidden: true}   // and whether Setup is a window of its own
 	m[ctlNoMatches] = ctlState{hidden: !v.NoMatches}
 	m[ctlYoloWarning] = ctlState{hidden: !v.YoloWarning}
 
 	effortHidden := v.Ready && !v.EffortVisible
 	m[ctlEffortLabel] = ctlState{hidden: effortHidden}
 	m[ctlEffortHint] = ctlState{hidden: effortHidden}
+	// Until something is read aloud, how it is read is left out.
+	silent := v.Ready && !v.Form.Speaks()
+	for _, id := range []ctlID{ctlSpeakEngineLabel, ctlSpeakEngineHint, ctlSpeedLabel, ctlVolumeLabel} {
+		m[id] = ctlState{hidden: silent}
+	}
+	m[ctlSpeakLocalHint] = ctlState{hidden: true} // the voices' host knows it; see speechStates
+	voiceStates(m, settings.SpeakView{})
+	m[ctlSpeakNotChosen] = ctlState{hidden: !v.Ready || silent || v.Form.SpeakEngine != core.SpeakNone}
 	for _, g := range choiceGroups() {
+		speaking := g.first == ctlSpeakEngine0 || g.first == ctlSpeed0 || g.first == ctlVolume0
 		for i, o := range g.options {
 			id := g.first + ctlID(i)
 			m[id] = ctlState{
 				disabled: !v.Ready,
 				checked:  v.Ready && g.value(v) == o.Value,
-				hidden:   g.first == ctlEffort0 && effortHidden,
+				hidden:   (g.first == ctlEffort0 && effortHidden) || (speaking && silent),
 			}
 		}
 	}
+	keyStates(m, nil, false) // the window has the recorder
 	m[ctlTakeover] = ctlState{disabled: !v.Ready, checked: v.Form.NeedTakeover}
 	m[ctlOverlay] = ctlState{disabled: !v.Ready, checked: v.Form.ShowOverlay}
+	m[ctlHTML] = ctlState{disabled: !v.Ready, checked: v.Form.AllowHTML}
+	m[ctlHTMLMissing] = ctlState{hidden: true} // see htmlState
+	startupStates(m, nil)
+	m[ctlSpeakSteps] = ctlState{disabled: !v.Ready, checked: v.Form.SpeakSteps}
+	m[ctlSpeakReplies] = ctlState{disabled: !v.Ready, checked: v.Form.SpeakReplies}
 	m[ctlSearch] = ctlState{disabled: !v.Ready, text: v.Catalog.Query, setText: true}
 	m[ctlModels] = ctlState{disabled: !v.Ready}
 	m[ctlLanguage] = ctlState{disabled: !v.Ready, text: v.Form.Language, setText: true}
 	m[ctlFollowUp] = ctlState{disabled: !v.Ready, text: v.Form.ContinueWithin, setText: true}
 	return m
+}
+
+// htmlState is the line under the switch for HTML pages: why they can't be shown here, "" when they
+// can. The switch works all the same, as on Linux: what is missing may come later.
+func htmlState(why string) ctlState {
+	if why == "" {
+		return ctlState{setText: true, hidden: true}
+	}
+	return ctlState{text: copybook.SettingsHTMLMissing(strings.TrimSuffix(why, ".")), setText: true}
 }
 
 // settingsClick is a button, radio or checkbox being used; checked is a checkbox's new state.
@@ -306,6 +492,12 @@ func settingsClick(m *settings.Model, id ctlID, checked bool) {
 		m.Edit(func(f *settings.Form) { f.NeedTakeover = checked })
 	case ctlOverlay:
 		m.Edit(func(f *settings.Form) { f.ShowOverlay = checked })
+	case ctlHTML:
+		m.Edit(func(f *settings.Form) { f.AllowHTML = checked })
+	case ctlSpeakSteps:
+		m.Edit(func(f *settings.Form) { f.SpeakSteps = checked })
+	case ctlSpeakReplies:
+		m.Edit(func(f *settings.Form) { f.SpeakReplies = checked })
 	default:
 		for _, g := range choiceGroups() {
 			if i := int(id - g.first); i >= 0 && i < len(g.options) {

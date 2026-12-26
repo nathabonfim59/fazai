@@ -4,8 +4,10 @@ package winhud
 
 import (
 	"context"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -25,16 +27,37 @@ type prefsRig struct {
 	w         *settingsWindow
 	ctl       *fake.Controller
 	guarded   atomic.Bool
-	asked     chan struct{} // one per input message the filter judged
+	html      atomic.Pointer[string] // why pages can't be shown
+	asked     chan struct{}          // one per input message the filter judged
 	presented chan uintptr
 	dismissed chan struct{}
 	applied   chan core.Settings
 }
 
-func newPrefsRig(t *testing.T) *prefsRig {
+func newPrefsRig(t *testing.T) *prefsRig { return newPrefsRigWith(t, nil) }
+
+// keepGUIThread stands in for the HUD's thread, which outlives every other in the program. Without a
+// window thread that stays, Windows Server 2025 loses the text control's class after the first
+// settings thread ended, though its library stays loaded, and no later test can make one.
+var keepGUIThread = sync.OnceFunc(func() {
+	ready := make(chan struct{})
+	go func() {
+		runtime.LockOSThread()
+		var m msg
+		call(procPeekMessageW, uintptr(unsafe.Pointer(&m)), 0, 0, 0, 0)
+		close(ready)
+		select {}
+	}()
+	<-ready
+})
+
+// newPrefsRigWith runs prepare before the window's thread starts.
+func newPrefsRigWith(t *testing.T, prepare func(*settingsWindow)) *prefsRig {
 	t.Helper()
+	keepGUIThread()
 	r := &prefsRig{ctl: fake.New(), asked: make(chan struct{}, 64), presented: make(chan uintptr, 8),
 		dismissed: make(chan struct{}, 8), applied: make(chan core.Settings, 8)}
+	r.html.Store(new(string))
 	r.w = newSettingsWindow(settingsHost{
 		present: func(h uintptr) { r.presented <- h },
 		dismiss: func() { r.dismissed <- struct{}{} },
@@ -46,6 +69,7 @@ func newPrefsRig(t *testing.T) *prefsRig {
 			return r.guarded.Load()
 		},
 		applied: func(s core.Settings) { r.applied <- s },
+		html:    func() string { return *r.html.Load() },
 	})
 	events, unsubscribe := r.ctl.Subscribe()
 	done := make(chan struct{})
@@ -55,6 +79,9 @@ func newPrefsRig(t *testing.T) *prefsRig {
 			r.w.event(ev)
 		}
 	}()
+	if prepare != nil {
+		prepare(r.w)
+	}
 	r.w.start(r.ctl)
 	t.Cleanup(func() {
 		unsubscribe()
@@ -172,7 +199,7 @@ func TestSettingsWindowIsBuiltHiddenWithStandardControls(t *testing.T) {
 				break
 			}
 		}
-		want := []ctlID{ctlAgent0, ctlSearch, ctlModels, ctlEffort0, ctlApprove0, ctlTakeover, ctlLanguage, ctlFollowUp, ctlOverlay, ctlEdge0}
+		want := []ctlID{ctlAgent0, ctlSearch, ctlModels, ctlEffort0, ctlApprove0, ctlTakeover, ctlLanguage, ctlFollowUp, ctlSpeakSteps, ctlSpeakReplies, ctlOverlay, ctlEdge0, ctlTheme0, ctlHTML}
 		if !slices.Equal(order, want) {
 			t.Errorf("tab order %v, want %v", order, want)
 		}
@@ -357,6 +384,37 @@ func TestSettingsWindowScalesAndScrolls(t *testing.T) {
 			t.Error("the wheel did not scroll")
 		}
 	})
+}
+
+func TestSettingsWindowHTMLPages(t *testing.T) {
+	r := newPrefsRig(t)
+	says := func(want string) {
+		t.Helper()
+		r.on(t, func() {
+			c := r.w.view.ctls[ctlHTMLMissing]
+			if shown(c) != (want != "") || (want != "" && windowTextOf(c) != want) {
+				t.Errorf("under the switch: %q, shown %t, want %q", windowTextOf(c), shown(c), want)
+			}
+		})
+	}
+	says("")
+	why := "a part is missing"
+	r.html.Store(&why)
+	r.on(t, func() { sendMsg(r.w.view.hwnd, wmActivate, 1, 0) })
+	says("a part is missing.")
+	r.on(t, func() {
+		box := r.w.view.ctls[ctlHTML]
+		sendMsg(box, bmSetCheck, 1, 0)
+		sendMsg(r.w.view.body, wmCommand, uintptr(ctlHTML), box)
+	})
+	r.press(t, ctlSave)
+	if got := prefsReceive(t, r.applied, "the save"); !got.AllowHTML {
+		t.Error("the switch wasn't saved")
+	}
+	r.html.Store(new(string))
+	r.w.open()
+	prefsReceive(t, r.presented, "a second open")
+	says("")
 }
 
 func TestSettingsWindowIsNotAWindowTheAgentCanUse(t *testing.T) {

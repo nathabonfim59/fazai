@@ -280,10 +280,20 @@ func (c *collector) stepTools() []string {
 var m2ToolNames = []string{
 	"screenshot", "click", "double_click", "right_click", "move", "drag", "scroll", "type_text",
 	"press_keys", "windows", "focus_window", "elements", "click_element", "set_text", "launch_app",
-	"open_url", "clipboard_get", "clipboard_set", "annotate", "clear_annotations", "wait", "run_command",
+	"open_url", "open_file", "clipboard_get", "clipboard_set", "annotate", "clear_annotations", "wait", "run_command",
 	"browser_tabs", "browser_activate", "browser_open", "browser_close", "browser_navigate",
 	"browser_snapshot", "browser_click", "browser_fill", "browser_select", "browser_press",
 	"browser_scroll", "browser_text", "browser_screenshot", "browser_wait",
+}
+
+// openFileArgs is a call that opens an existing folder.
+func openFileArgs(t *testing.T) string {
+	t.Helper()
+	b, err := json.Marshal(map[string]string{"path": t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
 
 func TestM2ToolsListIsCompleteAndSchemasAreSound(t *testing.T) {
@@ -312,7 +322,7 @@ func TestM2ToolsListIsCompleteAndSchemasAreSound(t *testing.T) {
 		"click": {"x", "y"}, "double_click": {"x", "y"}, "right_click": {"x", "y"},
 		"type_text": {"text"}, "press_keys": {"keys"}, "focus_window": {"id"},
 		"click_element": {"ref", "snapshot"}, "set_text": {"ref", "snapshot", "text"},
-		"launch_app": {"app"}, "open_url": {"url"}, "clipboard_set": {"text"},
+		"launch_app": {"app"}, "open_url": {"url"}, "open_file": {"path"}, "clipboard_set": {"text"},
 		"annotate": {"kind", "x", "y"}, "wait": {"seconds"}, "run_command": {"command"},
 		"browser_tabs": nil, "browser_snapshot": nil, "browser_text": nil, "browser_screenshot": nil,
 		"browser_activate": {"tab_id"}, "browser_open": {"url"}, "browser_close": {"tab_id"},
@@ -323,7 +333,7 @@ func TestM2ToolsListIsCompleteAndSchemasAreSound(t *testing.T) {
 		"browser_wait":   {"tab_id"},
 	}
 	withMeta := []string{
-		"click", "click_element", "set_text", "launch_app", "open_url", "clipboard_set", "run_command",
+		"click", "click_element", "set_text", "launch_app", "open_url", "open_file", "clipboard_set", "run_command",
 		"browser_activate", "browser_open", "browser_close", "browser_navigate", "browser_click",
 		"browser_fill", "browser_select", "browser_press", "browser_scroll",
 	}
@@ -433,6 +443,7 @@ func TestM2PreparedFlagsAcrossTheRegistry(t *testing.T) {
 		{"set_text", `{"snapshot":"snap-1","ref":1,"text":"t"}`},
 		{"launch_app", launchArgs(t)},
 		{"open_url", `{"url":"https://example.com/"}`},
+		{"open_file", openFileArgs(t)},
 		{"clipboard_set", `{"text":"t"}`},
 		{"run_command", `{"command":"true"}`},
 	} {
@@ -529,7 +540,7 @@ func TestM2ConsequentialElementActionAsksAndDenyDoesNothing(t *testing.T) {
 	m.ask("star it")
 
 	req := c.untilKind(core.EvApprovalRequested)
-	if req.Approval == nil || !strings.Contains(req.Approval.Detail, "Stars the repo") || !strings.Contains(req.Approval.Detail, `action "click"`) {
+	if req.Approval == nil || req.Approval.Note != "Stars the repo" || !strings.Contains(req.Approval.Detail, `action "click"`) {
 		t.Fatalf("approval = %+v, want the action and the model's detail", req.Approval)
 	}
 	if len(m.a11y.Log) != 0 {
@@ -590,8 +601,8 @@ func TestM2RunCommandAlwaysAsksAndRunsOnlyAfterAllow(t *testing.T) {
 			if req.Approval == nil {
 				t.Fatal("approval requested without an approval")
 			}
-			if want := "echo hi\n(in " + testFakeHome + ", stops after 30s)"; req.Approval.Detail != want {
-				t.Errorf("approval detail = %q, want the exact command and directory %q", req.Approval.Detail, want)
+			if want := "stops after 30s, in " + testFakeHome; req.Approval.Detail != "echo hi" || !strings.HasSuffix(req.Approval.How, want) {
+				t.Errorf("approval = %+v, want the exact command, and apart from it %q", req.Approval, want)
 			}
 			if req.Approval.Title != "Run this command?" {
 				t.Errorf("approval title = %q", req.Approval.Title)
@@ -614,7 +625,7 @@ func TestM2RunCommandAlwaysAsksAndRunsOnlyAfterAllow(t *testing.T) {
 			if want := wantShellArgv(t, "echo hi"); !slices.Equal(cmd.Argv, want) {
 				t.Errorf("argv = %q, want %q", cmd.Argv, want)
 			}
-			if cmd.Dir != testFakeHome || cmd.Lifetime != tools.ReapGroup || cmd.MaxOutput <= 0 {
+			if cmd.Dir != testFakeHome || cmd.Lifetime != tools.ReapAll || cmd.MaxOutput <= 0 {
 				t.Errorf("cmd = %+v", cmd)
 			}
 			if !slices.Contains(cmd.Env, "HOME="+testFakeHome) {
@@ -1168,7 +1179,7 @@ func TestM2VerticalToolTourWithFakeClaude(t *testing.T) {
 
 	// The tour is one blocked call away from done: run_command waits for the user.
 	req := c.untilKind(core.EvApprovalRequested)
-	if req.Approval == nil || req.Approval.Detail != "echo vertical\n(in "+testFakeHome+", stops after 30s)" {
+	if req.Approval == nil || req.Approval.Detail != "echo vertical" {
 		t.Fatalf("approval = %+v", req.Approval)
 	}
 	if n := len(run.runs()); n != 0 {

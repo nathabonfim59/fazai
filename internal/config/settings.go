@@ -23,9 +23,11 @@ import (
 	"io"
 	"io/fs"
 	"path/filepath"
+	"sync"
 	"unicode"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 )
 
 const settingsFile = "settings.json"
@@ -75,6 +77,7 @@ func (p privatePath) path() string {
 type Store struct {
 	configDir string
 	stateDir  string
+	agreedMu  sync.Mutex // the copy is read, changed and written, also by ForgetAsked
 }
 
 // New resolves dirs to the directories the Store will use. An injected dir must be
@@ -171,11 +174,17 @@ func (s *Store) SaveSettings(set core.Settings) error {
 	if len(data) > maxSettingsSize {
 		return fmt.Errorf("config: encoded settings are %d bytes, over the %d-byte limit", len(data), maxSettingsSize)
 	}
+	// The copy goes first: cut short in between, the file is asked about, never taken over.
+	s.agreedMu.Lock()
+	defer s.agreedMu.Unlock()
+	if err := s.saveAgreed(set); err != nil {
+		return err
+	}
 	return writePrivateFile(s.settingsFile(), "settings", data)
 }
 
 // Validate reports the first problem in set, or nil. Empty means "use the default" only for
-// fields where core documents it (agent, model, effort, language); the enums require a real
+// fields where core documents it (agent, model, effort, language, speech); the enums require a real
 // value.
 func Validate(s core.Settings) error {
 	switch s.Agent {
@@ -203,6 +212,30 @@ func Validate(s core.Settings) error {
 	case core.ThemeSystem, core.ThemeLight, core.ThemeDark:
 	default:
 		return fmt.Errorf("config: theme %q is not light, dark or empty", string(s.Theme))
+	}
+	for field, v := range map[string]string{"talk_shortcut": s.TalkShortcut, "type_shortcut": s.TypeShortcut} {
+		if err := shortcut.Valid(v); err != nil {
+			return fmt.Errorf("config: %s: %w", field, err)
+		}
+	}
+	switch s.SpeakEngine {
+	case core.SpeakNone, core.SpeakLocal, core.SpeakSystem:
+	default:
+		return fmt.Errorf("config: speak_engine %q is not local, system or empty", string(s.SpeakEngine))
+	}
+	if s.SpeakSpeed != 0 && (s.SpeakSpeed < 50 || s.SpeakSpeed > 200) {
+		return fmt.Errorf("config: speak_speed %d is not between 50 and 200", s.SpeakSpeed)
+	}
+	if s.SpeakVolume < 0 || s.SpeakVolume > 100 {
+		return fmt.Errorf("config: speak_volume %d is not between 0 and 100", s.SpeakVolume)
+	}
+	for field, v := range map[string]string{"speak_voice_en": s.SpeakVoiceEN, "speak_voice_pt": s.SpeakVoicePT} {
+		if len(v) > 512 {
+			return fmt.Errorf("config: %s is too long", field)
+		}
+		if err := checkNoJunk(field, v, false); err != nil {
+			return err
+		}
 	}
 	if err := checkNoJunk("model", s.Model, true); err != nil {
 		return err

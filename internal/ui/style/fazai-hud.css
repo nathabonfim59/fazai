@@ -125,6 +125,15 @@
   background-color: @fazai_primary_early;
 }
 
+/* What Allow is until a long question was read to its end: text that says so. */
+.fazai-hud button:disabled,
+.fazai-hud button:disabled:hover {
+  background-color: transparent;
+  color: @fazai_muted;
+  opacity: 1;
+  filter: none;
+}
+
 /* The buttons that answer a question share a row and are easier to hit. */
 .fazai-hud button.fazai-answer {
   min-height: @fz_answer_h;

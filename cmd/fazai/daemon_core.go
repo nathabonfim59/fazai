@@ -26,6 +26,8 @@ import (
 	"github.com/nathabonfim59/fazai/internal/ipc"
 	"github.com/nathabonfim59/fazai/internal/mcp"
 	"github.com/nathabonfim59/fazai/internal/orchestrator"
+	"github.com/nathabonfim59/fazai/internal/plugin"
+	"github.com/nathabonfim59/fazai/internal/speech"
 	"github.com/nathabonfim59/fazai/internal/takeover"
 	"github.com/nathabonfim59/fazai/internal/tools"
 )
@@ -108,7 +110,12 @@ type coreDeps struct {
 	NewAgent orchestrator.AgentFactory
 	Agent    agent.Options // Executable, MCPExecutable, Socket, Env and timeouts
 	Watcher  watcher
-	Timing   orchestrator.Timing
+	// Plugins configures the plugin host; nil runs without plugins. Notify, Ask and AllowHTML are
+	// filled in here.
+	Plugins *plugin.Options
+	Timing  orchestrator.Timing
+	// Speech makes the voice engines; nil runs without speech.
+	Speech speechEngines
 
 	// The zero values take production defaults.
 	WatcherRetry time.Duration
@@ -121,7 +128,7 @@ type coreDeps struct {
 // takeover watcher, the settings and history store and the setup probes. Nothing is started or
 // opened here (the saved history is read); the first screenshot or dictation reports a missing
 // compositor protocol or Hex in plain words, and the probes run once Run starts.
-func newCore(ctx context.Context, overlay core.Overlay, _ daemonOptions) (corePart, error) {
+func newCore(ctx context.Context, overlay core.Overlay, opts daemonOptions) (corePart, error) {
 	store, err := config.New(config.Dirs{})
 	if err != nil {
 		return nil, fmt.Errorf("settings: %w", err)
@@ -131,6 +138,10 @@ func newCore(ctx context.Context, overlay core.Overlay, _ daemonOptions) (corePa
 		return nil, fmt.Errorf("settings: %w", err)
 	}
 	settings = platformSettings(settings)
+	settings, found, weakened, err := guardSettings(store, settings)
+	if err != nil {
+		return nil, fmt.Errorf("settings: %w", err)
+	}
 	// A cleaner that cannot verify the root it would clean (a memory-only runtime directory on
 	// Linux, a private per-user folder on Windows) leaves everything in place. Startup continues
 	// either way; the diagnostic carries no auth data or session contents.
@@ -140,7 +151,7 @@ func newCore(ctx context.Context, overlay core.Overlay, _ daemonOptions) (corePa
 	// The backends open nothing until first use. From here on buildCore owns the closable ones
 	// (the screen's capture state, the accessibility backend) and closes them on every path.
 	b := desktopBackends()
-	return buildCore(ctx, coreDeps{
+	c, err := buildCore(ctx, coreDeps{
 		Settings:    settings,
 		Screen:      b.Screen,
 		Input:       b.Input,
@@ -154,7 +165,17 @@ func newCore(ctx context.Context, overlay core.Overlay, _ daemonOptions) (corePa
 		NewAgent:    orchestrator.StartAgent,
 		Agent:       agent.Options{Socket: ipc.SocketPath()},
 		Watcher:     takeover.New(),
+		Plugins:     daemonPlugins(opts.Stage),
+		Speech:      newSpeechEngine,
 	})
+	if err != nil {
+		return nil, err
+	}
+	if weakened != nil {
+		slog.Warn("settings.json was made less strict by something else than fazai; that doesn't count until you agree")
+		c.weakened = new(settingsChange(c.ctl, store, *weakened, found, settings))
+	}
+	return c, nil
 }
 
 // daemonHealthCheck builds the probe set for the agent snapshot of one controller probe run.
@@ -212,7 +233,23 @@ func buildCore(ctx context.Context, d coreDeps) (_ *daemonCore, err error) {
 		overlay = core.NopOverlay{}
 	}
 	var ctlRef atomic.Pointer[orchestrator.Controller]
+	// Nil interfaces, not nil pointers in them, when there are no plugins.
+	var (
+		source tools.Source
+		ext    orchestrator.Extensions
+	)
+	life, cancel := context.WithCancel(ctx)
+	host := newPlugins(life, d.Plugins, &ctlRef)
+	if host != nil {
+		source, ext = host.Tools(), host
+		defer func() {
+			if err != nil {
+				_ = host.Close()
+			}
+		}()
+	}
 	reg, err := tools.New(tools.Dependencies{
+		Source:  source,
 		Screen:  d.Screen,
 		Input:   d.Input,
 		Windows: d.Windows,
@@ -229,26 +266,29 @@ func buildCore(ctx context.Context, d coreDeps) (_ *daemonCore, err error) {
 		},
 	})
 	if err != nil {
+		cancel()
 		return nil, fmt.Errorf("core: tools: %w", err)
 	}
 	var turnStarted func()
 	if r, ok := d.Watcher.(rearmer); ok {
 		turnStarted = r.Rearm
 	}
-	life, cancel := context.WithCancel(ctx)
+	speaker := newSpeaker(d.Speech, &ctlRef)
+	voices := newVoiceHost(d.Speech, &ctlRef)
 	ctl, err := orchestrator.New(life, orchestrator.Dependencies{
 		NewAgent:      d.NewAgent,
 		Agent:         d.Agent,
-		StartVoice:    d.Voice,
+		StartVoice:    quietVoice(speaker, voices, d.Voice),
 		Tools:         reg,
 		Input:         d.Input,
 		Overlay:       overlay,
 		Store:         d.Store,
-		CheckHealth:   d.CheckHealth,
+		CheckHealth:   speechHealth(speaker, d.CheckHealth),
 		BrowserStatus: bridge.Status,
 		ListModels:    d.ListModels,
 		Timing:        d.Timing,
 		TurnStarted:   turnStarted,
+		Extensions:    ext,
 	}, d.Settings)
 	if err != nil {
 		cancel()
@@ -259,8 +299,12 @@ func buildCore(ctx context.Context, d coreDeps) (_ *daemonCore, err error) {
 		slog.Warn("history: some saved conversations couldn't be read", "err", lerr)
 	}
 	ctlRef.Store(ctl)
+	if speaker != nil {
+		// Subscribed before anything can drive the controller, so no event is missed.
+		speaker.Start(ctl.Subscribe())
+	}
 	c := &daemonCore{
-		ctl: ctl, watcher: d.Watcher, life: life, cancel: cancel, screen: screenCloser, a11y: closer, browser: bridge,
+		ctl: ctl, watcher: d.Watcher, life: life, cancel: cancel, screen: screenCloser, a11y: closer, browser: bridge, plugins: host, speaker: speaker, voices: voices,
 		retry: d.WatcherRetry, faultEvery: d.FaultEvery, closeTimeout: d.CloseTimeout,
 	}
 	if c.retry <= 0 {
@@ -280,6 +324,11 @@ type daemonCore struct {
 	ctl     *orchestrator.Controller
 	watcher watcher
 	browser *browser.Bridge
+	plugins *plugin.Manager // nil without plugins
+	speaker *speech.Speaker // nil without speech
+	voices  *voiceHost      // nil without speech
+	// weakened asks about a settings.json that something else made less strict; nil otherwise.
+	weakened *plugin.Outside
 
 	life   context.Context // ends at Close or when the daemon's context ends
 	cancel context.CancelFunc
@@ -325,6 +374,12 @@ func (c *daemonCore) Run(ctx context.Context) error {
 	bg.Add(2)
 	go func() { defer bg.Done(); _ = c.ctl.Run(rctx) }()
 	go func() { defer bg.Done(); c.superviseWatcher(rctx) }()
+	if c.weakened != nil {
+		bg.Go(func() { askOutside(rctx, c.ctl, *c.weakened, askRetry) })
+	}
+	if c.plugins != nil {
+		bg.Go(func() { c.runPlugins(rctx) })
+	}
 
 	<-rctx.Done()
 	done := make(chan struct{})
@@ -417,6 +472,11 @@ func (c *daemonCore) Close() error {
 	c.mu.Unlock()
 
 	var errs []error
+	if c.speaker != nil { // first: it must not talk while the rest shuts down
+		if err := c.speaker.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("core: closing speech: %w", err))
+		}
+	}
 	if err := c.ctl.Close(); err != nil {
 		errs = append(errs, err)
 	}
@@ -429,6 +489,11 @@ func (c *daemonCore) Close() error {
 	case <-done:
 	case <-t.C:
 		errs = append(errs, errors.New("core: background work did not stop in time"))
+	}
+	if c.plugins != nil {
+		if err := c.plugins.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("core: closing plugins: %w", err))
+		}
 	}
 	// The controller and background work have stopped, so tool cleanup no longer needs the
 	// bridge. Close it before the accessibility bus, which stays last because closing it can
@@ -452,16 +517,23 @@ func (c *daemonCore) Close() error {
 // Register adds the core's private socket methods: the browser host bridge and the tool methods
 // `fazai mcp` calls. The controller checks the session capability and request id of every tool
 // call: the socket is same-user only, and nothing here grants a client more than that capability.
+// But a process of the same user can read the capability from the environment of `fazai mcp`, so
+// the commands fazai runs are refused: a call of theirs would escape the question and the time limit
+// of the command. The agent's own `fazai mcp` is no command's child.
 func (c *daemonCore) Register(srv *ipc.Server) {
 	c.browser.Register(srv)
-	srv.Handle("tools.list", func(context.Context, json.RawMessage) (any, error) {
+	if c.plugins != nil {
+		c.plugins.Register(srv)
+	}
+	own := func(h ipc.Handler) ipc.Handler { return notFromCommand("use its tools", h) }
+	srv.Handle("tools.list", own(func(context.Context, json.RawMessage) (any, error) {
 		ts := c.ctl.ListTools()
 		if ts == nil {
 			ts = []mcp.Tool{}
 		}
 		return map[string]any{"tools": ts}, nil
-	})
-	srv.Handle("tools.call", func(ctx context.Context, raw json.RawMessage) (any, error) {
+	}))
+	srv.Handle("tools.call", own(func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var p mcp.CallParams
 		if err := decodeStrict(raw, &p); err != nil {
 			return nil, fmt.Errorf("tools.call: %w", err)
@@ -471,8 +543,8 @@ func (c *daemonCore) Register(srv *ipc.Server) {
 			return nil, err
 		}
 		return res, nil
-	})
-	srv.Handle("tools.cancel", func(_ context.Context, raw json.RawMessage) (any, error) {
+	}))
+	srv.Handle("tools.cancel", own(func(_ context.Context, raw json.RawMessage) (any, error) {
 		var p mcp.CancelParams
 		if err := decodeStrict(raw, &p); err != nil {
 			return nil, fmt.Errorf("tools.cancel: %w", err)
@@ -481,7 +553,7 @@ func (c *daemonCore) Register(srv *ipc.Server) {
 			return nil, err
 		}
 		return nil, nil
-	})
+	}))
 }
 
 // decodeStrict decodes exactly one JSON object into v: no unknown fields, no trailing data, and

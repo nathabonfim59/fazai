@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 	"github.com/nathabonfim59/fazai/internal/ui/settings"
@@ -24,10 +25,18 @@ type formOps interface {
 	TextHeight(id int, w float64) float64
 	Metrics() (line, row float64)
 	Focus(id int)
+	Remove(id int) error
+	Slide(id, most, pos int, spoken string) error
+	Describe(id int, name, hint string) error
+	Order(ids []int) error
+	Focused() int
+	Scroll(to float64) (y, height float64)
 	Show(key, center bool) (visible bool, number int, err error)
 	Hide() (visible, key bool, err error)
 	Key() bool
+	Record(on bool)
 	Close()
+	themedWindow
 }
 
 // formScale lays the window out in points; the window server does the rest.
@@ -42,12 +51,15 @@ var formScale = scale{dpi: baseDPI}
 // technology works a control and how a program could, counts only between turns, when the agent
 // can't act, and never asks for a permission.
 type macSettings struct {
-	h     *HUD
-	ctl   core.Controller
-	model *settings.Model
-	setup *setup.Model
-	perms []Permission
-	state []permState
+	h       *HUD
+	ctl     core.Controller
+	model   *settings.Model
+	setup   *setup.Model
+	speech  *settings.Speech   // nil without voices
+	rec     *settings.Recorder // of the shortcuts
+	startup *settings.Startup  // nil without a way to start at login
+	perms   []Permission
+	state   []permState
 
 	f    formOps
 	ref  *surfaceRef
@@ -57,11 +69,11 @@ type macSettings struct {
 
 	specs    []ctlSpec
 	states   map[ctlID]ctlState
-	list     modelList
-	filled   bool // the list has rows
+	lists    map[ctlID]modelList
 	syncing  bool
-	checking bool // the permissions are being read
-	again    bool // and have to be read once more
+	checking bool   // the permissions are being read
+	html     string // why HTML pages can't be shown here, "" when they can
+	again    bool   // and have to be read once more
 }
 
 func newMacSettings(h *HUD, ctl core.Controller, st core.Status) *macSettings {
@@ -80,6 +92,13 @@ func newMacSettings(h *HUD, ctl core.Controller, st core.Status) *macSettings {
 		h.loop.dirty = true
 		m.setup.SetAgent(s.Agent)
 	})
+	m.rec = settings.NewRecorder(m.model, &h.keys, shortcut.Mac)
+	if h.login != nil {
+		m.startup = settings.NewStartup(h.login, func(fn func()) bool { return h.q.post(fn) == nil }, m.refresh)
+	}
+	if h.voices != nil {
+		m.speech = settings.NewSpeech(m.model, h.voices, func(fn func()) bool { return h.q.post(fn) == nil }, m.refresh)
+	}
 	return m
 }
 
@@ -90,6 +109,7 @@ func (m *macSettings) open() {
 		slog.Warn("winhud: open the settings window", "err", err)
 		return
 	}
+	m.html = m.h.views.HTMLStatus()
 	m.refresh()
 	m.readPermissions()
 	m.up = true
@@ -108,7 +128,8 @@ func (m *macSettings) make() (err error) {
 		Click: m.click, Edit: m.edit, Pick: m.pick, Key: m.keyed,
 		Resized: m.relayout,
 		Close:   func() { m.h.later("close the settings window", m.close) },
-		Keyed:   m.readPermissions,
+		Keyed:   m.lookAgain,
+		Pressed: m.pressed, Resigned: m.stopRecording,
 	})
 	if err != nil {
 		return fmt.Errorf("winhud: %w", err)
@@ -125,19 +146,11 @@ func (m *macSettings) make() (err error) {
 			group[g.first+ctlID(j)] = i
 		}
 	}
-	before := ""
+	names := fieldNames(m.specs)
 	for _, s := range m.specs {
 		c := cocoa.Control{
 			ID: int(s.id), Kind: macKinds[s.kind], Text: plainLabel(s.text), Body: !s.id.header(),
-			Muted: mutedText(s.id), Group: group[s.id],
-		}
-		switch s.kind {
-		case kindEdit, kindList:
-			c.Name = before
-		case kindText:
-			if !c.Muted {
-				before = c.Text
-			}
+			Muted: mutedText(s.id) || s.id == ctlSetupIntro || s.id == ctlPermissionHint, Group: group[s.id], Name: names[s.id],
 		}
 		if i, ok := permissionOf(s.id, len(m.perms)); ok {
 			c.Name = copybook.SetupPermissionButton(m.perms[i].Title)
@@ -158,6 +171,7 @@ func (m *macSettings) make() (err error) {
 		return err
 	}
 	m.f = f
+	m.h.wear(f)
 	return nil
 }
 
@@ -165,16 +179,6 @@ var macKinds = map[ctlKind]cocoa.ControlKind{
 	kindText: cocoa.ControlText, kindHeading: cocoa.ControlHeading, kindButton: cocoa.ControlButton,
 	kindRadio: cocoa.ControlRadio, kindCheck: cocoa.ControlCheck, kindEdit: cocoa.ControlEdit,
 	kindList: cocoa.ControlList, kindMessage: cocoa.ControlMessage,
-}
-
-// mutedText reports the texts that explain the control beside them.
-func mutedText(id ctlID) bool {
-	switch id {
-	case ctlApplied, ctlAgentHint, ctlEffortHint, ctlApprovalsHint, ctlTakeoverHint, ctlLanguageHint, ctlFollowUpHint,
-		ctlOverlayHint, ctlEdgeHint, ctlSetupIntro, ctlPermissionHint:
-		return true
-	}
-	return false
 }
 
 // refresh sets every control from the models and lays the window out.
@@ -189,25 +193,41 @@ func (m *macSettings) refresh() {
 	for id, s := range setupStates(m.setup.View(), m.perms, m.state) {
 		m.states[id] = s
 	}
+	m.states[ctlHTMLMissing] = htmlState(m.html)
+	keyStates(m.states, m.rec, view.Ready)
+	startupStates(m.states, m.startup)
+	voices := speechStates(m.states, m.speech)
 	m.refuseAgents()
+	m.states[ctlPlugins] = ctlState{hidden: m.h.plugs == nil}
+	m.states[ctlConvs] = ctlState{hidden: m.h.convs == nil}
 	if m.h.opts.TakeoverRequired {
 		m.states[ctlTakeover] = ctlState{disabled: true, checked: true}
 		m.states[ctlTakeoverHint] = ctlState{setText: true, text: copybook.Text(copybook.SettingsTakeoverHint) + " " + copybook.Text(copybook.SettingsTakeoverRequired)}
 	}
+	had := ctlID(m.f.Focused())
 	var errs []error
 	for id, s := range m.states {
 		errs = append(errs, m.f.Set(int(id), cocoa.ControlState{
 			Text: s.text, SetText: s.setText, Hidden: s.hidden, Disabled: s.disabled, On: s.checked,
 		}))
 	}
-	next := modelsOf(view)
-	var rows []string
-	if !m.filled || !m.list.sameRows(next) {
-		rows = next.rows
+	for id, name := range keyNames(m.rec) {
+		errs = append(errs, m.f.Describe(int(id), name, ""))
 	}
-	errs = append(errs, m.f.SetRows(int(ctlModels), rows, next.selected))
-	m.list, m.filled = next, true
+	m.f.Record(m.rec.Recording())
+	next := listsOf(view, voices)
+	for id, l := range next {
+		var rows []string
+		if old, ok := m.lists[id]; !ok || !old.sameRows(l) {
+			rows = append([]string{}, l.rows...)
+		}
+		errs = append(errs, m.f.SetRows(int(id), rows, l.selected))
+	}
+	m.lists = next
 	errs = append(errs, m.place())
+	if heir := heirOf(had, m.states); heir != 0 {
+		m.f.Focus(int(heir))
+	}
 	if err := errors.Join(errs...); err != nil {
 		slog.Warn("winhud: update the settings window", "err", err)
 	}
@@ -294,14 +314,28 @@ func (m *macSettings) click(id int, on bool, by cocoa.Action) {
 			return
 		}
 		if c == ctlSetupRecheck {
+			m.h.keys.retry()
 			m.ctl.Recheck()
 			m.readPermissions()
+			return
+		}
+		if c == ctlPlugins && m.h.plugs != nil {
+			m.h.plugs.present()
+			return
+		}
+		if c == ctlConvs && m.h.convs != nil {
+			m.h.convs.present()
 			return
 		}
 		if m.states[c].disabled {
 			return // refused while the click was on its way
 		}
-		settingsClick(m.model, c, on)
+		if _, grants := voiceAct(c); grants && !by.Real {
+			return // as for a permission: only the user's own click
+		}
+		if !keyClick(m.rec, c) && !startupClick(m.startup, c, on) && !voiceClick(m.speech, c) {
+			settingsClick(m.model, c, on)
+		}
 	})
 }
 
@@ -315,13 +349,9 @@ func (m *macSettings) edit(id int, text string, by cocoa.Action) {
 	m.refresh()
 }
 
-func (m *macSettings) pick(_, row int, by cocoa.Action) {
-	ids := m.list.ids
-	m.act("pick a model", by, func() {
-		if row >= 0 && row < len(ids) {
-			m.model.SetModel(ids[row])
-		}
-	})
+func (m *macSettings) pick(id, row int, by cocoa.Action) {
+	from := m.lists[ctlID(id)]
+	m.act("pick from a list", by, func() { pickRow(m.model, m.speech, ctlID(id), from, row) })
 }
 
 // keyed is Return, which saves from a field and moves from the search to the list, or Esc, which
@@ -340,6 +370,31 @@ func (m *macSettings) keyed(id int, escape bool, by cocoa.Action) {
 			m.model.Save()
 		}
 	})
+}
+
+const macEscape = 0x35 // kVK_Escape
+
+// pressed is a key for the shortcut being recorded. Only a real one counts: no other means of using
+// a window presses keys.
+func (m *macSettings) pressed(code uint16, mods uint64, by cocoa.Action) bool {
+	if !m.rec.Recording() {
+		return false
+	}
+	if !by.Real || !m.allowed(by) {
+		return true
+	}
+	c := chordOf(shortcut.Mac, uint32(code), mods&cocoa.HeldControl != 0, mods&cocoa.HeldOption != 0, mods&cocoa.HeldShift != 0, mods&cocoa.HeldCommand != 0)
+	took := m.rec.Press(c, code == macEscape)
+	m.h.later("show the shortcut", m.refresh)
+	return took
+}
+
+// stopRecording is the window losing the keyboard, to another app or to a guard.
+func (m *macSettings) stopRecording() {
+	if m.rec.Recording() {
+		m.rec.Stop()
+		m.h.later("show the shortcut", m.refresh)
+	}
 }
 
 // request has macOS ask for a permission, on the user's click only.
@@ -361,6 +416,18 @@ func (m *macSettings) request(i int) {
 			m.readPermissions()
 		})
 	}()
+}
+
+// lookAgain reads what may have changed while the user was elsewhere.
+func (m *macSettings) lookAgain() {
+	if why := m.h.views.HTMLStatus(); why != m.html {
+		m.html = why
+		m.refresh()
+	}
+	if m.startup != nil {
+		m.startup.Look()
+	}
+	m.readPermissions()
 }
 
 // readPermissions reads whether each permission is granted, off the main thread since macOS may
@@ -419,6 +486,10 @@ func (m *macSettings) close() {
 		return
 	}
 	m.up = false
+	m.rec.Stop()
+	if m.speech != nil {
+		m.speech.Hush()
+	}
 	if err := m.ref.setIntended(false); err != nil {
 		slog.Warn("winhud: close the settings window", "err", err)
 	}
@@ -426,6 +497,12 @@ func (m *macSettings) close() {
 
 // free ends it, before the overlay closes.
 func (m *macSettings) free() {
+	if m.speech != nil {
+		m.speech.Close()
+	}
+	if m.startup != nil {
+		m.startup.Close()
+	}
 	if m.f == nil {
 		return
 	}
@@ -433,6 +510,7 @@ func (m *macSettings) free() {
 	if err := m.ref.unregister(); err != nil {
 		slog.Debug("winhud: unregister the settings window", "err", err)
 	}
+	m.h.unwear(m.f)
 	m.f.Close()
 	m.f = nil
 }

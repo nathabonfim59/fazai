@@ -6,20 +6,22 @@ import (
 	"time"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 	"github.com/nathabonfim59/fazai/internal/ui/hud/layout"
 	"github.com/nathabonfim59/fazai/internal/ui/hudmodel"
 )
 
 // Paging shows a decision too long for the capsule one page at a time. The composer owns the
 // pages: which one shows, which were seen, and when Allow may appear. The loop only brings it
-// input and tells it when a page was really on screen. Paging never answers: Allow stays a
-// deliberate click.
+// input and tells it when a page was really on screen. Paging never answers: loop_answer.go has the
+// keys that do.
 
 // Paging input arrives through a window's pointerSink like the mouse does. x carries the
 // shortcut (a pageKey) or the wheel's signed delta.
 const (
 	pointerPageKey pointerKind = pointerLeave + 1 + iota
 	pointerWheel
+	pointerAnswerKey // see loop_answer.go
 )
 
 // pageKey is one of the two paging shortcuts. They are system-wide, because the HUD never has
@@ -36,6 +38,8 @@ const (
 const (
 	modAlt      = 0x0001
 	modControl  = 0x0002
+	modShift    = 0x0004
+	modWin      = 0x0008
 	modNoRepeat = 0x4000 // a held key turns one page
 	vkPageUp    = 0x21
 	vkPageDown  = 0x22
@@ -85,6 +89,8 @@ type pagingInput struct {
 	tried  string // the decision registration was attempted for: a conflict is not retried in it
 	warned string // the decision whose conflict was logged
 	stuck  bool   // a failed release was logged
+	// refused at the last try: another app has the shortcut.
+	refused [pageKeys]bool
 
 	shown *Frame // the frame since belongs to
 	since uint64 // input stamped until then was meant for an earlier page or registration
@@ -133,14 +139,14 @@ func answerable(p *core.Approval, id string, now time.Time) bool {
 func samePayload(shown layout.Approval, v hudmodel.View, p *core.Approval) bool {
 	m := v.Approval
 	return v.HasApproval && !m.Answered && !m.Expired &&
-		shown.ID == m.ID && shown.Title == m.Title && shown.Detail == m.Detail && shown.Risk == m.Risk &&
-		p.ID == m.ID && p.StepID == m.StepID && p.Title == m.Title && p.Detail == m.Detail && p.Risk == m.Risk
+		shown.ID == m.ID && shown.Title == m.Title && shown.Detail == m.Detail && shown.Prose == m.Prose && shown.How == m.How && shown.Note == copybook.AgentNote(m.Note) && shown.Risk == m.Risk &&
+		p.ID == m.ID && p.StepID == m.StepID && p.Title == m.Title && p.Detail == m.Detail && p.Prose == m.Prose && p.How == m.How && p.Note == m.Note && p.Risk == m.Risk
 }
 
 // pagesOnScreen reports that a page and a button to turn it are visible with no guard, so
 // nothing pages text or presses a control the user cannot see.
 func (l *hudLoop) pagesOnScreen() bool {
-	if !livePages(l.frame) || !l.ov.inputAllowed() || !l.ov.onScreen(l.passive.ref) {
+	if !livePages(l.frame) || !l.motion.pose.Settled() || !l.ov.inputAllowed() || !l.ov.onScreen(l.passive.ref) {
 		return false
 	}
 	controls := false
@@ -159,7 +165,7 @@ func (l *hudLoop) pagesOnScreen() bool {
 // startPages connects paging to the capsule's window and to the guards.
 func (l *hudLoop) startPages() {
 	l.pages.keys, _ = l.passive.ops.(pageKeyOps)
-	l.ov.onGuard(l.releasePageKeys)
+	l.ov.onGuard(func() error { return errors.Join(l.releasePageKeys(), l.releaseAnswerKeys()) })
 }
 
 // pageInput records a shortcut or a wheel step. Like pointer it runs inside the window
@@ -171,6 +177,10 @@ func (l *hudLoop) pageInput(k pointerKind, x, _ int, at uint32) {
 	l.inside = true
 	defer func() { l.inside = false }()
 	l.checkGuard()
+	if k == pointerAnswerKey {
+		l.answerKeyInput(answerKey(x), at)
+		return
+	}
 	p := &l.pages
 	if when := stampTime(l.plat.inputClock(), at); when <= l.inputSince || when <= p.since || !l.pagesOnScreen() {
 		return
@@ -259,7 +269,9 @@ func (l *hudLoop) holdPageKeys(id string) {
 		if p.held[k] {
 			continue
 		}
-		if err := p.keys.registerPageKey(k); err != nil {
+		err := p.keys.registerPageKey(k)
+		p.refused[k] = err != nil
+		if err != nil {
 			if p.warned != id {
 				slog.Warn("winhud: paging shortcut unavailable, use the buttons", "keys", pageBindings[k].chord, "err", err)
 			}

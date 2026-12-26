@@ -87,6 +87,8 @@ type HUD struct {
 	region   layout.Rect
 	syncs    int // frames left to read the capsule's laid-out bounds into the input region
 
+	read reader // how much of a long question was on screen, see reading.go
+
 	timeout  coreglib.SourceHandle
 	deadline time.Time
 	closed   bool
@@ -98,6 +100,8 @@ type HUD struct {
 	// signal watch is connected to.
 	onPlaced func(Placement)
 	onMapped func()
+	onKeys   func(wants bool)
+	covered  bool // a full-screen view hides the windows
 	placed   Placement
 	mon      *gdk.Monitor
 	unplaced int
@@ -129,6 +133,7 @@ func New(app *gtk.Application, coord *capture.Coordinator, model *hudmodel.Model
 	}
 	// Until the host tracks the capsule, nobody is told.
 	h.Track(func(Placement) {}, func() {})
+	h.TrackKeyboard(func(bool) {})
 	win := h.w.win
 	win.SetApplication(app)
 	layershell.Init(win, namespace)
@@ -150,6 +155,7 @@ func New(app *gtk.Application, coord *capture.Coordinator, model *hudmodel.Model
 	h.w.field.SetDrawFunc(h.draw)
 	h.w.onAnswer = h.answer
 	h.connect()
+	h.watchReading()
 
 	surface, err := coord.RegisterSurface(h.setMapped)
 	if err != nil {
@@ -306,12 +312,25 @@ func (h *HUD) resize(prev layout.Scene, fresh bool) {
 	h.w.expand.SetVisible(s.Reply != "" && (h.expand || s.Expanded))
 	// Before the panel is measured: a short reply sets the card's height, not its scrollbar.
 	h.w.setReplyScrolls(h.expand)
+	box := 0
+	if s.Approval.Detail != "" {
+		box = h.w.fitDetail(inner-2*style.RowInset, detailMax)
+	} else {
+		h.w.detailLong = false
+	}
 
 	measured := 0
 	if s.Shape == layout.Panel {
 		_, measured, _, _ = h.w.content.Measure(gtk.OrientationVertical, inner)
 	}
 	height := layout.Height(s.Shape, measured, outH)
+	if box > detailMin && overflows(s.Shape, measured, height) {
+		// The box scrolls anyway: it gives way first, so that the answers stay in view.
+		over := measured + 2*layout.Border - height
+		h.w.fitDetail(inner-2*style.RowInset, max(detailMin, box-over))
+		_, measured, _, _ = h.w.content.Measure(gtk.OrientationVertical, inner)
+		height = layout.Height(s.Shape, measured, outH)
+	}
 	h.overflow = overflows(s.Shape, measured, height)
 	if !h.overflow {
 		// Before the capsule moves: the scrollbar's minimum would hold it open.
@@ -319,6 +338,7 @@ func (h *HUD) resize(prev layout.Scene, fresh bool) {
 	}
 	h.pose.Show(width, height, fresh)
 	h.present()
+	h.bindReading()
 }
 
 // outputChanged re-bounds a shown capsule once the compositor has put the surface on an
@@ -350,11 +370,9 @@ func (h *HUD) setKeyboard(k layout.Keyboard) {
 		return
 	}
 	h.keyboard = k
-	mode := layershell.KeyboardNone
-	if k == layout.KeyboardOnDemand {
-		mode = layershell.KeyboardOnDemand
-	}
-	layershell.SetKeyboard(h.w.win, mode)
+	// Whoever holds the keyboard lets go before the HUD asks for it.
+	h.onKeys(k != layout.KeyboardNone)
+	h.askKeyboard()
 	if k == layout.KeyboardNone {
 		h.held.Reset()
 	}

@@ -15,11 +15,13 @@ import (
 const fontCount = int(FontMono) + 1
 
 // Face preferences per role, best first: Windows 11's variable Segoe UI, then Segoe UI (every
-// Windows since Vista). The fixed-pitch role prefers Cascadia Mono, then Consolas. GDI's font
+// Windows since Vista). The fixed-pitch role prefers Cascadia Mono, then Consolas, then Courier New,
+// and asks GDI for a fixed pitch, so that whatever it finds instead still tells l, I and 1 or two
+// spaces apart. GDI's font
 // linking fills in scripts a face lacks (CJK, emoji) for both measuring and drawing.
 var (
 	uiFaces   = []string{"Segoe UI Variable Text", "Segoe UI"}
-	monoFaces = []string{"Cascadia Mono", "Consolas"}
+	monoFaces = []string{"Cascadia Mono", "Consolas", "Courier New"}
 )
 
 // gdiText is one DPI's fonts drawn with GDI. Text is drawn white on black with grayscale
@@ -55,7 +57,7 @@ func newGDIText(sc scale) (_ *gdiText, err error) {
 		if f.Monospace() {
 			faces = monoFaces
 		}
-		if t.fonts[f], t.faces[f], err = t.createFont(f, faces); err != nil {
+		if t.fonts[f], t.faces[f], err = t.createFont(f, faces, f.Monospace()); err != nil {
 			return nil, err
 		}
 	}
@@ -64,11 +66,20 @@ func newGDIText(sc scale) (_ *gdiText, err error) {
 
 // createFont makes f's font at the DPI from the first face installed. When none is, it keeps
 // what GDI substitutes for the last one rather than fail: text in another face beats no HUD.
-func (t *gdiText) createFont(f Font, faces []string) (uintptr, string, error) {
+func (t *gdiText) createFont(f Font, faces []string, fixed bool) (uintptr, string, error) {
 	spec := f.Spec()
-	px := max(1, (spec.Size*t.sc.dpi+baseDPI/2)/baseDPI)
+	return t.makeFont(spec.Size, spec.Weight, f.Italic(), faces, fixed)
+}
+
+// makeFont is createFont for any logical size and weight. The caller deletes the font.
+func (t *gdiText) makeFont(size, weight int, slanted bool, faces []string, fixed bool) (uintptr, string, error) {
+	px := max(1, (size*t.sc.dpi+baseDPI/2)/baseDPI)
+	pitch := uintptr(ffDontCare)
+	if fixed {
+		pitch = fixedPitch | ffModern
+	}
 	italic := uintptr(0)
-	if f.Italic() {
+	if slanted {
 		italic = 1
 	}
 	for i, face := range faces {
@@ -80,8 +91,8 @@ func (t *gdiText) createFont(f Font, faces []string) (uintptr, string, error) {
 		// width, escapement, orientation, weight, italic, underline, strikeout, charset,
 		// out precision, clip precision, quality, pitch and family, face name; it returns an
 		// HFONT freed by DeleteObject. name is Go memory kept alive for the call.
-		h, lastErr := call(procCreateFontW, uintptr(-px), 0, 0, 0, uintptr(spec.Weight), italic, 0, 0,
-			defaultCharset, outTTPrecis, clipDefaultPrecis, antialiasedQuality, ffDontCare, uintptr(unsafe.Pointer(name)))
+		h, lastErr := call(procCreateFontW, uintptr(-px), 0, 0, 0, uintptr(weight), italic, 0, 0,
+			defaultCharset, outTTPrecis, clipDefaultPrecis, antialiasedQuality, pitch, uintptr(unsafe.Pointer(name)))
 		runtime.KeepAlive(name)
 		if h == 0 {
 			return 0, "", failed("create font "+face, lastErr)
@@ -173,12 +184,12 @@ func utf16Of(s string) ([]uint16, error) {
 	return u[:len(u)-1], nil
 }
 
-// extent is s's size in device pixels at f.
-func (t *gdiText) extent(u []uint16, f Font) (_ size, err error) {
+// extent is u's size in device pixels in font.
+func (t *gdiText) extent(u []uint16, font uintptr) (_ size, err error) {
 	if len(u) == 0 {
 		return size{}, nil
 	}
-	restore, err := t.selectFont(t.fonts[f])
+	restore, err := t.selectFont(font)
 	if err != nil {
 		return size{}, err
 	}
@@ -204,7 +215,7 @@ func (t *gdiText) Advance(s string, f Font) int {
 	u, err := utf16Of(s)
 	if err == nil {
 		var sz size
-		if sz, err = t.extent(u, f); err == nil {
+		if sz, err = t.extent(u, t.fonts[f]); err == nil {
 			return int((int64(sz.cx)*baseDPI + int64(t.sc.dpi) - 1) / int64(t.sc.dpi))
 		}
 	}
@@ -214,7 +225,9 @@ func (t *gdiText) Advance(s string, f Font) int {
 
 // draw renders s white on black into the DIB and reads the green channel back as coverage:
 // grayscale antialiasing makes the channels equal.
-func (t *gdiText) draw(m mask, s string, f Font) (err error) {
+func (t *gdiText) draw(m mask, s string, f Font) error { return t.drawIn(m, s, t.fonts[f]) }
+
+func (t *gdiText) drawIn(m mask, s string, font uintptr) (err error) {
 	if m.w <= 0 || m.h <= 0 || len(m.cov) < m.w*m.h {
 		return fmt.Errorf("winhud: bad text mask %d×%d", m.w, m.h)
 	}
@@ -222,7 +235,7 @@ func (t *gdiText) draw(m mask, s string, f Font) (err error) {
 	if err != nil || len(u) == 0 {
 		return err
 	}
-	sz, err := t.extent(u, f)
+	sz, err := t.extent(u, font)
 	if err != nil {
 		return err
 	}
@@ -238,7 +251,7 @@ func (t *gdiText) draw(m mask, s string, f Font) (err error) {
 	for y := range m.h {
 		clear(pix[y*stride : y*stride+m.w*4])
 	}
-	restore, err := t.selectFont(t.fonts[f])
+	restore, err := t.selectFont(font)
 	if err != nil {
 		return err
 	}

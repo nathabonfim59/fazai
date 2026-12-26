@@ -29,10 +29,12 @@ extern void fz_ui_go_timer(void);
 extern void fz_ui_go_screens(void);
 extern void fz_ui_go_quit(void);
 extern void fz_ui_go_pointer(uint64_t panel, int kind, double x, double y, double wheel, uint64_t at, int own);
+// Something happened in a view: what and code as in view_darwin.m, mods an NSEventModifierFlags.
+extern void fz_ui_go_view(uint64_t view, int what, int code, char *text, uint64_t mods, int repeat, uint64_t at, int own);
 extern void fz_ui_go_menu_fill(uint64_t menu, uint64_t at, int own);
 extern void fz_ui_go_menu_up(uint64_t menu, int up);
 extern void fz_ui_go_menu_choose(uint64_t menu, int tag, int own);
-extern void fz_ui_go_hotkey(uint32_t id, uint64_t at, int own);
+extern void fz_ui_go_hotkey(uint32_t id, int up, uint64_t at, int own);
 // Whether a window that takes the keyboard may handle an event. secondary is a click that would
 // open a menu, which no guard covers.
 extern int fz_ui_go_input(uint64_t window, int secondary, uint64_t at, int own);
@@ -48,12 +50,24 @@ extern void fz_ui_go_form_click(uint64_t form, int ctl, int on, fz_ui_cause from
 extern void fz_ui_go_form_edit(uint64_t form, int ctl, char *text, fz_ui_cause from);
 extern void fz_ui_go_form_pick(uint64_t form, int ctl, int row, fz_ui_cause from);
 extern void fz_ui_go_form_key(uint64_t form, int ctl, int escape, fz_ui_cause from);
+// A field lost the keyboard, or sent its text.
+extern void fz_ui_go_form_left(uint64_t form, int ctl, fz_ui_cause from);
+// A key pressed while the form records one: nonzero when nothing else may see it.
+extern int fz_ui_go_form_press(uint64_t form, int code, uint64_t mods, fz_ui_cause from);
+enum { fz_ui_form_resized, fz_ui_form_closed, fz_ui_form_keyed, fz_ui_form_resigned, fz_ui_form_moved };
 extern void fz_ui_go_form_tell(uint64_t form, int what);
 
 // For a window that takes the keyboard: whether to drop an event before AppKit sees it, and
 // whether a key was one of the usual editing shortcuts, now done.
 BOOL fz_ui_drops(uint64_t window, NSEvent *e);
 BOOL fz_ui_edits(NSWindow *w, NSEvent *e);
+// Has a window look light (1) or dark (2), or as the system does (0), live.
+void fz_ui_dress(NSWindow *w, int theme);
+// A colour that is light on a light window and dark on a dark one: 0xRRGGBB each. With "Increase
+// contrast" on it is black or white.
+NSColor *fz_ui_ink(uint32_t light, uint32_t dark);
+// The same for what lies behind words, which keeps its colour with "Increase contrast".
+NSColor *fz_ui_ground(uint32_t light, uint32_t dark);
 // Draws a view that is on no screen into w x h premultiplied BGRA pixels.
 char *fz_ui_view_draw(NSView *v, uint8_t *bgra, int w, int h);
 

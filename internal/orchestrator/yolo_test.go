@@ -5,6 +5,7 @@ package orchestrator
 // the other modes.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/agent"
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/mcp"
 	"github.com/nathabonfim59/fazai/internal/takeover"
 )
 
@@ -432,4 +434,30 @@ func TestYoloStillRequiresWatcher(t *testing.T) {
 		t.Fatalf("screenshot %+v", r)
 	}
 	h.wantEffects("screenshot")
+}
+
+// What outlasts the request is asked about in every mode, yolo included, and a silent "no" holds.
+func TestAlwaysAskIsAskedInYolo(t *testing.T) {
+	for _, mode := range []core.ApprovalMode{core.ApproveYolo, core.ApproveNothing, core.ApproveConsequential} {
+		for _, allow := range []bool{true, false} {
+			h := newHarness(t, withSettings(func(s *core.Settings) { s.Approvals = mode }))
+			ran := make(chan struct{}, 1)
+			h.tools.plugin("install", toolSpec{mutates: true, mandatory: true, always: true}, func(context.Context) (mcp.CallResult, error) {
+				ran <- struct{}{}
+				return okResult("ok"), nil
+			})
+			// Also when a plugin's tool makes the call.
+			h.tools.plugin("outer", toolSpec{}, func(ctx context.Context) (mcp.CallResult, error) { return invoke(ctx, "install") })
+			a, _ := h.startTurn("q")
+			out := h.call(a, "r1", "outer")
+			ap := h.untilKind(core.EvApprovalRequested).Approval
+			if ap.Title != "Allow this for good?" || !ap.Prose || len(ran) != 0 {
+				t.Fatalf("%s: approval %+v, ran %d", mode, ap, len(ran))
+			}
+			h.c.Answer(ap.ID, allow)
+			if r := h.result(out); r.res.IsError == allow || (len(ran) == 1) != allow {
+				t.Fatalf("%s: allow %v gave %+v, ran %d", mode, allow, r, len(ran))
+			}
+		}
+	}
 }

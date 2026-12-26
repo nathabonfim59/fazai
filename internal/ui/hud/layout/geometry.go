@@ -40,6 +40,10 @@ const (
 	OutputInset = style.Space24
 	// MinWidth is the narrowest any capsule gets, even on a tiny output.
 	MinWidth = style.IslandH * 3
+	// ReplyLines is how much of a reply shows before Expand, and ReplyOpen the height it may
+	// take after it. The rest scrolls.
+	ReplyLines = 3
+	ReplyOpen  = 6 * style.CapsuleRowH
 	// maxHeightShare bounds a panel to this share of the output height.
 	maxHeightShare = 0.6
 )

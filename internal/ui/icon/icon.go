@@ -42,10 +42,16 @@ const (
 	Shield    Icon = "M 12 3 L 20 6 L 20 12 A 12 12 8 0 40 L 12 21 L 5.8 17.1 A 12 12 8 140 180 L 4 6 L 12 3 M 8.5 11.5 L 11 14 L 15.5 9"
 	Mouse     Icon = "R 6 3 12 18 6 M 12 7 L 12 11"
 	Mic       Icon = "R 9 3 6 11 3 M 5.5 11 L 5.5 11.5 A 12 11.5 6.5 180 0 M 12 18 L 12 21 M 8.5 21 L 15.5 21"
+	Sound     Icon = "M 4 9.5 L 7.5 9.5 L 12 5.5 L 12 18.5 L 7.5 14.5 L 4 14.5 L 4 9.5 M 15.06 9.43 A 12 12 4 320 400 M 17.3 6.7 A 12 12 7.5 315 405"
 	Clock     Icon = "C 12 12 9 M 12 7 L 12 12 L 15.5 14"
 	Pointer   Icon = "M 10 10 L 20.5 14 L 15.7 15.7 L 14 20.5 L 10 10 M 4 4 L 6 6 M 9 2.5 L 9 5 M 2.5 9 L 5 9"
 	Edge      Icon = "R 3 4 18 16 2 M 8 8 L 16 8"
 	Moon      Icon = "M 20.95 12.89 A 12 12 9 5.7 264.3 M 20.95 12.89 A 16.5 7.5 7 50.5 219.5"
+	Plug      Icon = "M 9 3 L 9 8 M 15 3 L 15 8 M 6 8 L 18 8 L 18 11 A 12 11 6 0 180 L 6 8 M 12 17 L 12 21"
+	Left      Icon = "M 14.5 5.5 L 8 12 L 14.5 18.5"
+	Right     Icon = "M 9.5 5.5 L 16 12 L 9.5 18.5"
+	Down      Icon = "M 5.5 9.5 L 12 16 L 18.5 9.5"
+	Picture   Icon = "R 3 5 18 14 2 C 8.5 10 1.5 M 4 17 L 10 13 L 13 15.5 L 16.5 12 L 20 15.5"
 )
 
 // All is every icon by name, for the tests.
@@ -55,6 +61,7 @@ var All = map[string]Icon{
 	"warn": Warn, "info": Info, "pause": Pause, "hand": Hand, "bolt": Bolt, "pencil": Pencil,
 	"agent": Agent, "effort": Effort, "shield": Shield, "mouse": Mouse, "mic": Mic,
 	"clock": Clock, "pointer": Pointer, "edge": Edge, "moon": Moon,
+	"plug": Plug, "left": Left, "right": Right, "down": Down, "picture": Picture,
 }
 
 // Pen takes an outline. A cairo context is one.

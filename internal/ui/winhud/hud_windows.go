@@ -12,14 +12,17 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/nathabonfim59/fazai/internal/autostart"
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/desktop/win32"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 	"github.com/nathabonfim59/fazai/internal/ui/tray"
+	"github.com/nathabonfim59/fazai/internal/ui/voice"
 )
 
 // HUD is fazai's face on Windows: the capsule on its own locked OS thread, with the overlay
-// that guards captures and pointer input, and the settings window. The Windows HUD has no text
-// entry, main window or history; those stay with `fazai ctl` and the tray.
+// that guards captures and pointer input, and the prompt, settings, conversations, plugins and Setup
+// windows.
 //
 // From PR #3 (4e23de0): the native layered-window HUD and its message loop, rebuilt on the
 // phase 2 model, overlay guards and controller contracts.
@@ -32,6 +35,9 @@ type HUD struct {
 	// UI-thread state; a sandbox test reads it through q.post.
 	plat *winPlatform
 	loop *hudLoop
+	talk talkKey
+	// talking is the talk shortcut's key being down.
+	talking bool
 
 	notif *winTray // nil without a tray; Run reads it once the UI thread ended
 
@@ -39,6 +45,17 @@ type HUD struct {
 	// prefsRef is the settings window's place among the guarded surfaces. UI-thread state.
 	prefsRef  *surfaceRef
 	prefsHWND uintptr
+	plugsRef  *surfaceRef // the same for the plugins window
+	plugsHWND uintptr
+	convsRef  *surfaceRef // and for the conversations window
+	convsHWND uintptr
+	setupRef  *surfaceRef // and for the Setup window
+	setupHWND uintptr
+	promptRef *surfaceRef // and for the prompt
+	promptWin *promptSurface
+
+	views *stageHost
+	esc   func(notify func()) handWatch // watches the user's own Esc
 }
 
 // New makes the HUD. It touches no window: the overlay exists at once, so the core can hold
@@ -46,6 +63,9 @@ type HUD struct {
 func New() *HUD {
 	h := &HUD{q: newUIQueue()}
 	h.prefs = newSettingsWindow(h.settingsHost())
+	h.addConvs()
+	h.addSetup()
+	h.addPrompt()
 	h.ov, h.ovErr = newOverlay(overlayDeps{
 		Post:       h.q.post,
 		Done:       h.q.done(),
@@ -53,13 +73,33 @@ func New() *HUD {
 		Platform:   win32OverlayPlatform{},
 		NewText:    newText,
 		Now:        time.Now,
+		Reduced:    animationsOff,
+		Linger:     pointerLinger,
 	})
 	if h.ovErr != nil {
 		h.ov = nil
 		h.q.stop()
 	}
+	h.views = newStageHost(h.q.post, h.ovErr, systemWeb{})
+	h.esc = func(notify func()) handWatch { return watchEsc(shortcut.Windows, notify) }
 	return h
 }
+
+// Stage draws plugins' views. It can be used before Run.
+func (h *HUD) Stage() core.Stage { return h.views }
+
+// SetPlugins gives the HUD the plugins for its Plugins window. Call it before Run.
+func (h *HUD) SetPlugins(p core.Plugins) {
+	if p != nil {
+		h.addPlugins(p)
+	}
+}
+
+// SetStartup gives the HUD the way to start fazai at login. Call it before Run.
+func (h *HUD) SetStartup(s autostart.Host) { h.prefs.login = s }
+
+// SetVoice gives the HUD the voices for its settings window. Call it before Run.
+func (h *HUD) SetVoice(v voice.Host) { h.prefs.voices = v }
 
 // Overlay is the HUD's overlay. When it could not be made, every guard fails and never runs
 // its function, so nothing is captured or clicked with the HUD unprotected; Run reports why.
@@ -70,12 +110,16 @@ func (h *HUD) Overlay() core.Overlay {
 	return h.ov
 }
 
-// Show opens the settings window for "window" (and "settings"), from any goroutine. There is
-// no text entry on Windows, so "hud" shows nothing.
+// Show opens the prompt for "hud", the settings window for "window" and "settings", and the
+// conversations window for "conversations", from any goroutine.
 func (h *HUD) Show(what string) {
 	switch what {
+	case "hud":
+		h.prefs.prompt.open()
 	case "window", "settings":
 		h.prefs.open()
+	case "conversations":
+		h.prefs.convs.open()
 	default:
 		slog.Debug("winhud: nothing to show on Windows", "what", what)
 	}
@@ -146,10 +190,11 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 			record(qerr)
 		}
 	}
-	plat := &winPlatform{t: t}
+	plat := &winPlatform{t: t, post: h.q.post, names: newAccNames()}
 	l := newHUDLoop(plat, overlayLink{h.ov}, ctl, time.Now, fail)
 	plat.changed = l.displaysChanged
 	h.plat, h.loop = plat, l
+	h.talk = talkKey{ctl: ctl, now: time.Now, say: h.say}
 
 	var (
 		unsub   func()
@@ -168,6 +213,7 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 		}
 		helpers.Wait()
 		errs := []error{err, l.close(), h.ov.close()}
+		plat.names.close()
 		h.q.stop()
 		errs = append(errs, t.close())
 		mu.Lock()
@@ -196,9 +242,11 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 	ch, stop := ctl.Subscribe()
 	unsub = stop
 	st := ctl.Status()
+	l.answers.watch(shortcut.Windows, watchHands(shortcut.Windows, h.q.nudge))
 	if err := l.start(st); err != nil {
 		return err
 	}
+	h.startViews(t)
 	h.notif = h.startTray(ctl, st, func() {
 		if qerr := t.signalQuit(); qerr != nil {
 			record(qerr)
@@ -227,6 +275,10 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 // startTray puts fazai in the notification area, on the UI thread. The HUD works the same
 // without it, so a failure is only logged. quit runs on the UI thread.
 func (h *HUD) startTray(ctl core.Controller, st core.Status, quit func()) *winTray {
+	var plugs func()
+	if h.prefs.plugs != nil {
+		plugs = h.prefs.plugs.open
+	}
 	m, err := newTrayModel(trayModelDeps{
 		Ctl: ctl,
 		Quit: func() {
@@ -239,7 +291,10 @@ func (h *HUD) startTray(ctl core.Controller, st core.Status, quit func()) *winTr
 			h.loop.apply(ev)
 			h.prefs.event(ev)
 		}),
-		Open: func() { h.Show("window") },
+		Open:    func() { h.Show("window") },
+		Convs:   func() { h.Show("conversations") },
+		Type:    func() { h.Show("hud") },
+		Plugins: plugs,
 	}, st)
 	if err != nil {
 		slog.Warn("winhud: tray unavailable", "err", err)
@@ -261,7 +316,11 @@ func (h *HUD) newPassive() (surfaceOps, error) {
 	if h.plat == nil {
 		return nil, errors.New("winhud: the HUD thread is not running")
 	}
-	return h.plat.newSurface(rolePassive, nil)
+	s, err := h.plat.newSurface(rolePassive, nil)
+	if w, ok := s.(*hudWindow); ok && err == nil {
+		w.surf.large = true
+	}
+	return s, err
 }
 
 // overlayLink adapts the overlay's registration to the loop's view of it.
@@ -280,6 +339,9 @@ func (o overlayLink) register(role surfaceRole, ops surfaceOps) (intent, error) 
 type winPlatform struct {
 	t       *uiThread
 	changed func()
+	post    func(func()) error
+	copying atomic.Bool
+	names   *accNames // for screen readers
 }
 
 func (p *winPlatform) screens() ([]screen, error) {
@@ -307,6 +369,7 @@ func (p *winPlatform) newSurface(role surfaceRole, in pointerSink) (surfaceOps, 
 	if err != nil {
 		return nil, err
 	}
+	w.names = p.names
 	return w, nil
 }
 

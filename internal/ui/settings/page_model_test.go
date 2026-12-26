@@ -57,7 +57,7 @@ func (c *stubCtl) Status() core.Status {
 func (c *stubCtl) Recheck() { c.rechecks++ }
 
 // seeded is a fully populated snapshot that differs from the defaults in every field the
-// form edits, with the reserved SpeakReplies set.
+// form edits, except the voice's.
 func seeded() core.Settings {
 	return core.Settings{
 		Model:          "claude-opus-4-7",
@@ -452,11 +452,17 @@ func TestSettingsCopy(t *testing.T) {
 		copybook.SettingsTakeover, copybook.SettingsTakeoverHint, copybook.SettingsGroupDictation,
 		copybook.SettingsLanguage, copybook.SettingsLanguageHint, copybook.SettingsLanguagePlaceholder,
 		copybook.SettingsFollowUp, copybook.SettingsFollowUpHint, copybook.SettingsGroupScreen,
-		copybook.SettingsOverlay, copybook.SettingsOverlayHint, copybook.SettingsHUDEdge,
+		copybook.SettingsHTML, copybook.SettingsHTMLHint, copybook.SettingsOverlay, copybook.SettingsOverlayHint, copybook.SettingsHUDEdge,
 		copybook.SettingsHUDEdgeHint, copybook.SettingsEdgeTop, copybook.SettingsEdgeBottom,
 		copybook.SettingsTheme, copybook.SettingsThemeHint, copybook.SettingsThemeSystem,
 		copybook.SettingsThemeLight, copybook.SettingsThemeDark,
 		copybook.SettingsSetupLink, copybook.SettingsSetupLinkHint, copybook.SettingsDismiss,
+		copybook.SettingsGroupVoice, copybook.SettingsSpeakSteps, copybook.SettingsSpeakStepsHint,
+		copybook.SettingsSpeakReplies, copybook.SettingsSpeakRepliesHint, copybook.SettingsSpeakEngine,
+		copybook.SettingsSpeakEngineHint, copybook.SettingsSpeakSystemMeans, copybook.SettingsSpeakNotChosen,
+		copybook.SettingsSpeakNone, copybook.SettingsSpeakInstall, copybook.SettingsSpeakReady,
+		copybook.SettingsSpeakNativeHint, copybook.SettingsVoiceNoneEnglish, copybook.SettingsVoiceNonePort, copybook.SettingsVoiceNoEnglish, copybook.SettingsVoiceNoPort,
+		copybook.SettingsVoiceGone, copybook.SettingsTestEnglish, copybook.SettingsTestPortuguese,
 	}
 	for _, k := range keys {
 		s := copybook.Text(k)

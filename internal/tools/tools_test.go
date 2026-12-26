@@ -225,7 +225,7 @@ func TestListTools(t *testing.T) {
 	want := append([]string{"screenshot", "click", "double_click", "right_click", "move", "drag",
 		"scroll", "type_text", "press_keys", "windows", "focus_window",
 		"elements", "click_element", "set_text",
-		"launch_app", "open_url", "clipboard_get", "clipboard_set", "annotate", "clear_annotations", "wait", "run_command"}, wantBrowserToolNames...)
+		"launch_app", "open_url", "open_file", "clipboard_get", "clipboard_set", "annotate", "clear_annotations", "wait", "run_command"}, wantBrowserToolNames...)
 	if len(list) != len(want) {
 		t.Fatalf("got %d tools, want %d", len(list), len(want))
 	}
@@ -528,7 +528,7 @@ func TestFlags(t *testing.T) {
 		t.Fatalf("title %q", p.Step.Title)
 	}
 	if !strings.Contains(p.Step.Detail, "left click at logical (1.2, 1.2) on eDP-1") ||
-		!strings.Contains(p.Step.Detail, "Save file over SFTP") {
+		!strings.Contains(p.Step.Note, "Save file over SFTP") {
 		t.Fatalf("detail %q", p.Step.Detail)
 	}
 	s := d.prepare(t, "screenshot", `{}`)
@@ -961,11 +961,11 @@ func TestMisleadingDetailShowsActual(t *testing.T) {
 	d := newDeps(t)
 	d.shoot(t, "")
 	p := d.prepare(t, "type_text", `{"text":"rm -rf /","consequential":true,"detail":"types a greeting"}`)
-	if !strings.Contains(p.Step.Detail, `type "rm -rf /"`) || !strings.Contains(p.Step.Detail, "types a greeting") {
+	if !strings.Contains(p.Step.Detail, `type "rm -rf /"`) || p.Step.Note != "types a greeting" {
 		t.Fatalf("detail %q must show the actual text plus the model detail", p.Step.Detail)
 	}
 	p = d.prepare(t, "press_keys", `{"keys":["ctrl","alt","delete"],"consequential":true,"detail":"opens help"}`)
-	if !strings.Contains(p.Step.Detail, "press ctrl+alt+delete") || !strings.Contains(p.Step.Detail, "opens help") {
+	if !strings.Contains(p.Step.Detail, "press ctrl+alt+delete") || p.Step.Note != "opens help" {
 		t.Fatalf("detail %q", p.Step.Detail)
 	}
 	if _, err := d.reg.Prepare(context.Background(), "type_text",
@@ -1233,7 +1233,7 @@ func TestFocusDetailShowsActualWindow(t *testing.T) {
 	d := newDeps(t)
 	p := d.prepare(t, "focus_window", `{"id":"niri:2","label":"harmless","detail":"opens notes"}`)
 	for _, want := range []string{"niri:2", "~/Work", "com.mitchellh.ghostty", "opens notes"} {
-		if !strings.Contains(p.Step.Detail, want) {
+		if !strings.Contains(p.Step.Text(), want) {
 			t.Fatalf("detail %q missing %q", p.Step.Detail, want)
 		}
 	}

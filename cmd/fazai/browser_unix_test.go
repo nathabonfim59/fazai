@@ -79,6 +79,7 @@ func TestRunBrowserCommandInstallsSingleBrowser(t *testing.T) {
 	}{
 		{name: "chrome", dir: chromeDir, args: []string{"install", "--browser", "chrome"}},
 		{name: "chromium", dir: chromiumDir, args: []string{"install", "--browser=chromium"}},
+		{name: "edge", dir: edgeDir, args: []string{"install", "--browser", "edge"}},
 		{name: "helium", dir: "net.imput.helium", args: []string{"install", "--browser", "helium"}},
 		{name: "brave", dir: braveDir, args: []string{"install", "--browser", "brave"}},
 	}

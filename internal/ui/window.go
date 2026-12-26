@@ -6,8 +6,10 @@ import (
 	"log/slog"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/inputgroup"
 	"github.com/nathabonfim59/fazai/internal/ui/conversations"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
+	"github.com/nathabonfim59/fazai/internal/ui/plugins"
 	"github.com/nathabonfim59/fazai/internal/ui/settings"
 	"github.com/nathabonfim59/fazai/internal/ui/setup"
 	"github.com/nathabonfim59/fazai/internal/ui/window"
@@ -17,6 +19,8 @@ import (
 type mainWindow interface {
 	Present()
 	OpenSetup()
+	OpenConversations()
+	OpenSettings()
 	Apply(core.Event)
 	Close()
 }
@@ -40,13 +44,28 @@ var _ mainWindow = (*window.Window)(nil)
 // drops its work after shutdown.
 func (a *App) gtkWindow(ctl core.Controller, hooks windowHooks) (mainWindow, error) {
 	post := a.dispatch.Post
+	var pluginsPage window.Factory
+	if a.plugins != nil {
+		pluginsPage = func() window.Page { return plugins.New(a.plugins, post, a.choosePaths) }
+	}
 	w, err := window.New(a.gtkApp, a.surfaces.Coordinator(), window.Factories{
 		Conversations: func() window.Page { return conversations.New(ctl, post) },
-		Settings:      func() window.Page { return settings.New(ctl, post, hooks.applied, hooks.openSetup) },
-		Setup:         func() window.Page { return setup.New(ctl, post) },
-		Version:       a.version,
-		Agent:         func() string { return copybook.Text(copybook.AgentName(ctl.Settings().Agent)) },
-		Theme:         func() core.Theme { return ctl.Settings().Theme },
+		Settings: func() window.Page {
+			p := settings.New(ctl, post, hooks.applied, hooks.openSetup, a.stage.HTMLStatus, a.voices)
+			if a.startup != nil {
+				p.ShowStartup(a.startup)
+			}
+			return p
+		},
+		Plugins: pluginsPage,
+		Setup: func() window.Page {
+			p := setup.New(ctl, post)
+			p.OfferGroup(inputGroup{inputgroup.System()})
+			return p
+		},
+		Version: a.version,
+		Agent:   func() string { return copybook.Text(copybook.AgentName(ctl.Settings().Agent)) },
+		Theme:   func() core.Theme { return ctl.Settings().Theme },
 	})
 	if err != nil {
 		return nil, err // not a typed nil inside the interface
@@ -57,7 +76,9 @@ func (a *App) gtkWindow(ctl core.Controller, hooks windowHooks) (mainWindow, err
 // presentWindow is Show("window") on the GTK main thread: it builds the window on first use
 // and presents it. Before activation and after shutdown there is no controller, and it does
 // nothing. A window that fails to build is retried on the next show.
-func (a *App) presentWindow() {
+func (a *App) presentWindow() { a.showWindow(mainWindow.Present) }
+
+func (a *App) showWindow(show func(mainWindow)) {
 	if a.ctl == nil {
 		return
 	}
@@ -69,7 +90,7 @@ func (a *App) presentWindow() {
 		}
 		a.win = w
 	}
-	a.win.Present()
+	show(a.win)
 }
 
 // openSetup shows the Setup page in the window that asked for it; it never builds a window.
@@ -90,6 +111,7 @@ func (a *App) applySettings(s core.Settings) {
 	if a.ctl == nil || a.model == nil || a.hud == nil {
 		return
 	}
+	a.stage.applySettings(s)
 	change := a.settings.apply(s)
 	if change.edgeChanged {
 		a.hud.SetEdge(change.edge)

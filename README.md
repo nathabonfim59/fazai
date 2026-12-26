@@ -7,7 +7,7 @@ Say what you want; fazai does it on your Linux desktop. Hold a key, speak (trans
 subscription, looks at the screen and clicks, types and scrolls for you, showing each step
 in a small capsule at the top of the screen. Touch your mouse or keyboard and it stops.
 
-Wayland first, [niri](https://github.com/YaLTeR/niri) first (also sway, Hyprland, river).
+Wayland first, [niri](https://github.com/YaLTeR/niri) first (sway and Hyprland are tested too; river and others are untested, and the window list needs one of those three).
 
 **Docs:** https://nathabonfim59.github.io/fazai/
 
@@ -16,8 +16,9 @@ Wayland first, [niri](https://github.com/YaLTeR/niri) first (also sway, Hyprland
 
 ## Requirements
 
-- A Wayland compositor — niri first; sway, Hyprland and other wlroots compositors that
-  implement wlr-screencopy and the virtual pointer/keyboard protocols should work too.
+- A Wayland compositor: niri first, and sway and Hyprland (0.53 or newer; tested on 0.53.3
+  and 0.57.2). River and others that implement wlr-screencopy and the virtual
+  pointer/keyboard protocols should work, but fazai has not been tested on them.
   GNOME and KDE are not supported yet (screen capture needs a portal implementation and
   there is no virtual input).
 - [Hex](https://github.com/anomalyco/hex) installed (local dictation). fazai runs `hex start`
@@ -44,8 +45,8 @@ Build and install the package from this repository (`packaging/PKGBUILD`):
     cd packaging
     makepkg -si
 
-It installs the binary, a systemd user unit, a `.desktop` launcher and the niri key
-bindings snippet at `/usr/share/doc/fazai/niri-binds.kdl`. Nothing is enabled
+It installs the binary, a systemd user unit, a `.desktop` launcher and key
+bindings for niri, sway and Hyprland in `/usr/share/doc/fazai/`. Nothing is enabled
 system-wide; the user unit stays off until you enable it (below). An AUR package
 is planned once fazai is released.
 
@@ -81,7 +82,8 @@ These are suggested defaults — pick combinations that are unused in your own
 config. niri binds fire on key press only — there is no key-release action, so
 hold-to-talk isn't possible; the toggle is the niri-native way. Esc inside the
 HUD cancels the current turn (or bind `fazai ctl cancel` to a key, see
-`niri-binds.kdl`).
+`niri-binds.kdl`). The bindings for sway and Hyprland, where you can also hold the keys while
+you talk, are in [`packaging`](packaging) and on the Setup page.
 
 ## Command line
 
@@ -89,11 +91,13 @@ HUD cancels the current turn (or bind `fazai ctl cancel` to a key, see
     fazai ctl talk                       start listening, or stop and send if listening
     fazai ctl talk start|stop|cancel     explicit hold-style control
     fazai ctl ask <text>                 send a typed request
-    fazai ctl show [hud|window]          HUD in text mode / the main window
+    fazai ctl show [hud|window|settings] HUD in text mode / the main window / its Settings page
+    fazai ctl show conversations         the past conversations
     fazai ctl cancel | resume            cancel the turn / resume after a pause
     fazai ctl new                        start a new conversation
     fazai ctl approve | deny             answer a pending approval
     fazai ctl status                     print the daemon state as JSON
+    fazai plugin list|install|on|off     manage plugins, see docs/plugins.md
     fazai doctor                         check the setup, print fixes
     fazai mcp                            MCP stdio server (fazai starts it for claude)
     fazai version
@@ -105,6 +109,11 @@ Debug logs: GLib and GTK messages below warning level are hidden unless you set
 `G_MESSAGES_DEBUG=all` is set. For everything: `FAZAI_DEBUG=1 G_MESSAGES_DEBUG=all fazai daemon`,
 or `systemctl --user edit fazai` and add both as `Environment=` lines, then
 `journalctl --user -u fazai -f`.
+
+## Plugins
+
+Plugins add tools, phrases and screens. fazai comes with a few, and you can install others from
+a zip or write your own in Lua. See [docs/plugins.md](docs/plugins.md).
 
 ## Safety
 

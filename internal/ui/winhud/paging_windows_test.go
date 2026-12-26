@@ -39,7 +39,7 @@ func TestPageMessagesReachOnlyTheLoop(t *testing.T) {
 	notch := uintptr(wheelNotch) << 16
 
 	passive := &hudWindow{role: rolePassive, in: sink, through: true}
-	for _, id := range []uintptr{0, pageKeyBase, pageKeyBase + 1, pageKeyBase + 2} {
+	for _, id := range []uintptr{0, pageKeyBase, pageKeyBase + 1, answerKeyBase, answerKeyBase + 1, answerKeyBase + 2} {
 		if _, ok := passive.message(wmHotkey, id, 0); !ok {
 			t.Errorf("WM_HOTKEY %d went to DefWindowProc", id)
 		}
@@ -48,7 +48,8 @@ func TestPageMessagesReachOnlyTheLoop(t *testing.T) {
 	button.message(wmMouseWheel, notch, 0)
 	button.through = true
 	button.message(wmMouseWheel, notch, 0) // a pointer guard holds it
-	want := []input{{pointerPageKey, int(pageKeyPrevious)}, {pointerPageKey, int(pageKeyNext)}, {pointerWheel, wheelNotch}}
+	want := []input{{pointerPageKey, int(pageKeyPrevious)}, {pointerPageKey, int(pageKeyNext)},
+		{pointerAnswerKey, int(answerDeny)}, {pointerAnswerKey, int(answerAllow)}, {pointerWheel, wheelNotch}}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
@@ -124,6 +125,7 @@ func TestLivePaging(t *testing.T) {
 		}
 	})
 	st := pagedWaiting("live")
+	st.Pending.How, st.Pending.Note = "Runs with Windows PowerShell, stops after 30s, in C:\\Users\\me", "tidies the folder"
 	st.Pending.Expires = time.Now().Add(10 * time.Minute)
 	ctl := &pagedCtl{Controller: fake.New(), st: st, answers: make(chan loopAnswer, 8)}
 	h := New()

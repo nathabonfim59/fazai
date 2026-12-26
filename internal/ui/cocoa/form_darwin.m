@@ -3,8 +3,8 @@
 #import <QuartzCore/QuartzCore.h>
 #include "native.h"
 #include "form.h"
+#include "story.h"
 
-enum { fz_ui_form_resized, fz_ui_form_closed, fz_ui_form_keyed };
 
 static const CGFloat fz_ui_form_row = 22;
 
@@ -16,25 +16,84 @@ static const CGFloat fz_ui_form_row = 22;
 }
 @end
 
+// Holds one radio button: AppKit groups those that share a superview, however many choices there are.
+@interface FZUIAlone : FZUIFlipped
+@end
+@implementation FZUIAlone
+@end
+
+// A slider of whole steps. The wheel scrolls the page it is on, and the keys move it by one step.
+@interface FZUISlider : NSSlider
+@property(nonatomic) BOOL held;
+@end
+@implementation FZUISlider
+- (void)mouseDown:(NSEvent *)e {
+	self.held = YES;
+	@try {
+		[super mouseDown:e]; // returns when the button is up
+	} @finally {
+		self.held = NO;
+	}
+}
+- (void)scrollWheel:(NSEvent *)e {
+	[self.nextResponder scrollWheel:e];
+}
+- (void)keyDown:(NSEvent *)e {
+	double page = MAX(1, round(self.maxValue / 10)), to = round(self.doubleValue);
+	NSString *s = e.charactersIgnoringModifiers;
+	switch (s.length ? [s characterAtIndex:0] : 0) {
+	case NSLeftArrowFunctionKey:
+	case NSDownArrowFunctionKey:
+		to -= 1;
+		break;
+	case NSRightArrowFunctionKey:
+	case NSUpArrowFunctionKey:
+		to += 1;
+		break;
+	case NSPageDownFunctionKey:
+		to -= page;
+		break;
+	case NSPageUpFunctionKey:
+		to += page;
+		break;
+	case NSHomeFunctionKey:
+		to = 0;
+		break;
+	case NSEndFunctionKey:
+		to = self.maxValue;
+		break;
+	default:
+		[super keyDown:e];
+		return;
+	}
+	self.doubleValue = MIN(MAX(to, 0), self.maxValue);
+	[self sendAction:self.action to:self.target];
+}
+@end
+
 @interface FZUIForm : NSPanel <NSWindowDelegate, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate>
 @property(nonatomic) uint64_t ident;
 @property(nonatomic, strong) NSView *page;
 @property(nonatomic, strong) NSScrollView *scroll;
 @property(nonatomic, strong) NSView *body;
 @property(nonatomic) double top, content;
+@property(nonatomic) BOOL recording; // a shortcut: its keys are for Go
 @property(nonatomic) int quiet; // changes made by Go, which it is not told about
 @property(nonatomic, strong) NSMutableDictionary<NSNumber *, NSView *> *views;
 @property(nonatomic, strong) NSMutableDictionary<NSNumber *, NSArray<NSString *> *> *rows;
 @end
 
-static NSFont *fz_ui_form_font(BOOL heading) {
+NSFont *fz_ui_form_font(BOOL heading) {
 	return heading ? [NSFont boldSystemFontOfSize:NSFont.systemFontSize + 1] : [NSFont systemFontOfSize:NSFont.systemFontSize];
 }
+
+static BOOL fz_ui_bold(int kind) { return kind == fz_ui_ctl_heading || kind == fz_ui_ctl_row; }
 
 static NSString *fz_ui_string(const char *s) { return (s ? [NSString stringWithUTF8String:s] : nil) ?: @""; }
 
 // The view a control is changed through: the document of one that scrolls itself.
 static NSView *fz_ui_inner(NSView *v) {
+	if ([v isKindOfClass:FZUIAlone.class]) return v.subviews.firstObject;
 	return [v isKindOfClass:NSScrollView.class] ? ((NSScrollView *)v).documentView : v;
 }
 
@@ -46,12 +105,19 @@ static NSView *fz_ui_inner(NSView *v) {
 	return NO;
 }
 - (void)sendEvent:(NSEvent *)e {
-	if (!fz_ui_drops(self.ident, e)) [super sendEvent:e];
+	if (!fz_ui_drops(self.ident, e) && ![self records:e]) [super sendEvent:e];
 }
+// A chord with Command comes here before sendEvent:.
 - (BOOL)performKeyEquivalent:(NSEvent *)e {
-	return fz_ui_drops(self.ident, e) || fz_ui_edits(self, e) || [super performKeyEquivalent:e];
+	return fz_ui_drops(self.ident, e) || [self records:e] || fz_ui_edits(self, e) || [super performKeyEquivalent:e];
 }
 
+// Whether a key was for the shortcut being recorded and nothing else.
+- (BOOL)records:(NSEvent *)e {
+	if (!self.recording || e.type != NSEventTypeKeyDown) return NO;
+	if (e.isARepeat) return YES;
+	return fz_ui_go_form_press(self.ident, e.keyCode, e.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask, self.source) != 0;
+}
 // What input is behind an action. Tracking a click reads events without sendEvent:, and
 // assistive technology acts without one, so Go decides on each action too.
 - (fz_ui_cause)source {
@@ -86,6 +152,14 @@ static NSView *fz_ui_inner(NSView *v) {
 - (void)pick6:(NSButton *)b { [self used:b]; }
 - (void)pick7:(NSButton *)b { [self used:b]; }
 
+- (void)slid:(NSSlider *)s {
+	if (!self.quiet) fz_ui_go_form_pick(self.ident, (int)s.tag, (int)lround(s.doubleValue), self.source);
+}
+- (void)controlTextDidEndEditing:(NSNotification *)n {
+	NSTextField *f = n.object;
+	if (!self.quiet) fz_ui_go_form_left(self.ident, (int)f.tag, self.source);
+}
+
 - (void)controlTextDidChange:(NSNotification *)n {
 	NSTextField *f = n.object;
 	if (!self.quiet) fz_ui_go_form_edit(self.ident, (int)f.tag, (char *)f.stringValue.UTF8String, self.source);
@@ -103,6 +177,10 @@ static NSView *fz_ui_inner(NSView *v) {
 	return (NSInteger)self.rows[@(t.tag)].count;
 }
 - (NSView *)tableView:(NSTableView *)t viewForTableColumn:(NSTableColumn *)c row:(NSInteger)row {
+	if (fz_ui_is_items(t)) {
+		NSArray<NSString *> *items = self.rows[@(t.tag)];
+		return fz_ui_items_cell(t, row >= 0 && row < (NSInteger)items.count ? items[(NSUInteger)row] : @"");
+	}
 	NSTableCellView *cell = [t makeViewWithIdentifier:@"row" owner:self];
 	if (!cell) {
 		cell = [NSTableCellView new];
@@ -134,6 +212,9 @@ static NSView *fz_ui_inner(NSView *v) {
 - (void)windowDidBecomeKey:(NSNotification *)n {
 	fz_ui_go_form_tell(self.ident, fz_ui_form_keyed);
 }
+- (void)windowDidResignKey:(NSNotification *)n {
+	fz_ui_go_form_tell(self.ident, fz_ui_form_resigned);
+}
 - (void)windowDidResize:(NSNotification *)n {
 	[self fit];
 	fz_ui_go_form_tell(self.ident, fz_ui_form_resized);
@@ -154,6 +235,15 @@ static NSView *fz_ui_inner(NSView *v) {
 	self.body.frame = NSMakeRect(0, 0, s.width, MAX(view, self.content));
 }
 @end
+
+uint64_t fz_ui_form_id(NSWindow *w) { return [w isKindOfClass:FZUIForm.class] ? ((FZUIForm *)w).ident : 0; }
+
+fz_ui_cause fz_ui_form_cause(NSWindow *w) {
+	fz_ui_cause none = {0};
+	return [w isKindOfClass:FZUIForm.class] ? ((FZUIForm *)w).source : none;
+}
+
+NSView *fz_ui_form_inner(void *form, int ctl) { return fz_ui_inner(((__bridge FZUIForm *)form).views[@(ctl)]); }
 
 char *fz_ui_form_new(uint64_t id, const char *title, double w, double h, double minw, double minh, void **form) {
 	FZ_UI_TRY
@@ -204,7 +294,19 @@ static NSScrollView *fz_ui_scrolled(NSView *inside) {
 	return s;
 }
 
-char *fz_ui_form_add(void *form, int ctl, int kind, int body, int muted, int group, const char *text, const char *name) {
+// Has a control that goes away stop calling the form.
+static void fz_ui_let_go(NSView *in) {
+	if ([in isKindOfClass:NSTableView.class]) {
+		((NSTableView *)in).delegate = nil;
+		((NSTableView *)in).dataSource = nil;
+	} else if ([in isKindOfClass:NSTextField.class]) {
+		((NSTextField *)in).delegate = nil;
+	} else if ([in isKindOfClass:NSButton.class] || [in isKindOfClass:NSSlider.class]) {
+		((NSControl *)in).target = nil;
+	}
+}
+
+char *fz_ui_form_add(void *form, int ctl, int kind, int body, const fz_ui_pair *ink, int group, const char *text, const char *name) {
 	FZ_UI_TRY
 		FZ_UI_MAIN
 		FZUIForm *f = (__bridge FZUIForm *)form;
@@ -218,7 +320,7 @@ char *fz_ui_form_add(void *form, int ctl, int kind, int body, int muted, int gro
 			NSTextField *l = [NSTextField wrappingLabelWithString:title];
 			l.selectable = NO;
 			l.font = fz_ui_form_font(kind == fz_ui_ctl_heading);
-			if (muted) l.textColor = NSColor.secondaryLabelColor;
+			if (ink) l.textColor = fz_ui_ink(ink->light, ink->dark);
 			v = l;
 			break;
 		}
@@ -231,8 +333,8 @@ char *fz_ui_form_add(void *form, int ctl, int kind, int body, int muted, int gro
 			} else if (kind == fz_ui_ctl_check) {
 				b = [NSButton checkboxWithTitle:title target:f action:@selector(used:)];
 			} else {
-				if (group < 0 || group > 7) return fz_ui_error(@"no such radio group");
-				b = [NSButton radioButtonWithTitle:title target:f action:picks[group]];
+				if (group < -1 || group > 7) return fz_ui_error(@"no such radio group");
+				b = [NSButton radioButtonWithTitle:title target:f action:group < 0 ? @selector(used:) : picks[group]];
 			}
 			b.font = fz_ui_form_font(NO);
 			if (kind != fz_ui_ctl_button) {
@@ -241,14 +343,49 @@ char *fz_ui_form_add(void *form, int ctl, int kind, int body, int muted, int gro
 			}
 			b.tag = ctl;
 			v = b;
+			if (kind == fz_ui_ctl_radio && group < 0) {
+				v = [FZUIAlone new];
+				[v addSubview:b];
+			}
 			break;
 		}
+		case fz_ui_ctl_row:
+		case fz_ui_ctl_flat: {
+			NSButton *b = [NSButton buttonWithTitle:title target:f action:@selector(used:)];
+			b.bordered = NO;
+			b.font = fz_ui_form_font(kind == fz_ui_ctl_row);
+			b.alignment = kind == fz_ui_ctl_row ? NSTextAlignmentLeft : NSTextAlignmentCenter;
+			if (ink) b.contentTintColor = fz_ui_ink(ink->light, ink->dark);
+			b.tag = ctl;
+			v = b;
+			break;
+		}
+		case fz_ui_ctl_slider: {
+			FZUISlider *s = [FZUISlider new];
+			s.minValue = 0;
+			s.maxValue = 1;
+			s.continuous = YES;
+			s.target = f;
+			s.action = @selector(slid:);
+			s.tag = ctl;
+			v = s;
+			break;
+		}
+		case fz_ui_ctl_rule: {
+			NSBox *b = [NSBox new];
+			b.boxType = NSBoxSeparator;
+			v = b;
+			break;
+		}
+		case fz_ui_ctl_copy:
 		case fz_ui_ctl_edit: {
 			NSTextField *t = [NSTextField textFieldWithString:title];
 			t.font = fz_ui_form_font(NO);
 			t.automaticTextCompletionEnabled = NO;
 			t.cell.scrollable = YES;
 			t.usesSingleLineMode = YES;
+			t.editable = kind == fz_ui_ctl_edit;
+			t.selectable = YES;
 			t.delegate = f;
 			t.tag = ctl;
 			v = t;
@@ -289,6 +426,13 @@ char *fz_ui_form_add(void *form, int ctl, int kind, int body, int muted, int gro
 			v = s;
 			break;
 		}
+		case fz_ui_ctl_items:
+			v = fz_ui_items_new(ctl, ink, f);
+			break;
+		case fz_ui_ctl_story:
+		case fz_ui_ctl_note:
+			v = fz_ui_story_new(kind, ctl, ink, title);
+			break;
 		default:
 			return fz_ui_error(@"no such control");
 		}
@@ -338,7 +482,8 @@ char *fz_ui_form_rows(void *form, int ctl, const char *rows, int changed, int se
 		f.quiet++;
 		@try {
 			if (changed) {
-				f.rows[@(ctl)] = [fz_ui_string(rows) componentsSeparatedByString:@"\n"];
+				NSString *s = fz_ui_string(rows);
+				f.rows[@(ctl)] = s.length ? [s componentsSeparatedByString:@"\n"] : @[];
 				[t reloadData];
 			}
 			if (selected >= 0 && t.selectedRow != selected)
@@ -351,6 +496,71 @@ char *fz_ui_form_rows(void *form, int ctl, const char *rows, int changed, int se
 	FZ_UI_CATCH
 }
 
+char *fz_ui_form_remove(void *form, int ctl) {
+	FZ_UI_TRY
+		FZ_UI_MAIN
+		FZUIForm *f = (__bridge FZUIForm *)form;
+		NSView *v = f.views[@(ctl)], *in = fz_ui_inner(v);
+		if (!v) return fz_ui_error(@"no such control");
+		f.quiet++;
+		@try {
+			if ([in isKindOfClass:NSTextField.class]) [(NSTextField *)in abortEditing];
+			fz_ui_let_go(in);
+			[v removeFromSuperview];
+			[f.views removeObjectForKey:@(ctl)];
+			[f.rows removeObjectForKey:@(ctl)];
+		} @finally {
+			f.quiet--;
+		}
+	FZ_UI_CATCH
+}
+
+char *fz_ui_form_slide(void *form, int ctl, int max, int pos, const char *spoken) {
+	FZ_UI_TRY
+		FZ_UI_MAIN
+		FZUISlider *s = (FZUISlider *)((__bridge FZUIForm *)form).views[@(ctl)];
+		if (![s isKindOfClass:FZUISlider.class]) return fz_ui_error(@"no such slider");
+		if (!s.held) {
+			if (s.maxValue != max) s.maxValue = max;
+			if (lround(s.doubleValue) != pos) s.doubleValue = pos;
+		}
+		s.accessibilityValueDescription = fz_ui_string(spoken);
+	FZ_UI_CATCH
+}
+
+char *fz_ui_form_describe(void *form, int ctl, const char *name, const char *hint) {
+	FZ_UI_TRY
+		FZ_UI_MAIN
+		FZUIForm *f = (__bridge FZUIForm *)form;
+		NSView *in = fz_ui_inner(f.views[@(ctl)]);
+		if (!in) return fz_ui_error(@"no such control");
+		NSString *n = fz_ui_string(name), *h = fz_ui_string(hint);
+		BOOL renamed = n.length && in.accessibilityLabel.length && ![n isEqualToString:in.accessibilityLabel];
+		if (n.length) in.accessibilityLabel = n;
+		// One that changes under the keyboard, such as "Show more" once pressed, is read again.
+		if (renamed && f.firstResponder == in) NSAccessibilityPostNotification(in, NSAccessibilityTitleChangedNotification);
+		if (h.length || in.accessibilityHelp.length) in.accessibilityHelp = h;
+	FZ_UI_CATCH
+}
+
+char *fz_ui_form_order(void *form, const int *ctls, int n) {
+	FZ_UI_TRY
+		FZ_UI_MAIN
+		FZUIForm *f = (__bridge FZUIForm *)form;
+		f.autorecalculatesKeyViewLoop = NO;
+		NSView *first = nil, *last = nil;
+		for (int i = 0; i < n; i++) {
+			NSView *in = fz_ui_inner(f.views[@(ctls[i])]);
+			if (!in) return fz_ui_error(@"no such control");
+			if (last) last.nextKeyView = in;
+			first = first ?: in;
+			last = in;
+		}
+		last.nextKeyView = first;
+		f.initialFirstResponder = first;
+	FZ_UI_CATCH
+}
+
 char *fz_ui_form_place(void *form, int ctl, double x, double y, double w, double h) {
 	FZ_UI_TRY
 		FZ_UI_MAIN
@@ -358,6 +568,7 @@ char *fz_ui_form_place(void *form, int ctl, double x, double y, double w, double
 		if (!v) return fz_ui_error(@"no such control");
 		v.frame = NSMakeRect(x, y, w, h);
 		NSView *in = fz_ui_inner(v);
+		if ([v isKindOfClass:FZUIAlone.class]) in.frame = v.bounds;
 		if ([in isKindOfClass:NSTableView.class]) [(NSTableView *)in sizeLastColumnToFit];
 	FZ_UI_CATCH
 }
@@ -414,6 +625,18 @@ double fz_ui_form_height(void *form, int ctl, double w) {
 	return h;
 }
 
+void fz_ui_form_measure(int kind, const char *text, double width, double *w, double *h) {
+	@autoreleasepool { @try {
+		// A label keeps 2 points free at each side of its text.
+		NSString *s = fz_ui_string(text);
+		NSRect r = [s.length ? s : @" " boundingRectWithSize:NSMakeSize(width > 0 ? MAX(1, width - 4) : CGFLOAT_MAX, CGFLOAT_MAX)
+							    options:NSStringDrawingUsesLineFragmentOrigin
+							 attributes:@{NSFontAttributeName : fz_ui_form_font(fz_ui_bold(kind))}];
+		*w = ceil(r.size.width) + 4;
+		*h = ceil(r.size.height);
+	FZ_UI_QUIET
+}
+
 void fz_ui_form_metrics(double *line, double *row) {
 	@autoreleasepool { @try {
 		NSFont *font = fz_ui_form_font(NO);
@@ -426,6 +649,33 @@ void fz_ui_form_focus(void *form, int ctl) {
 	@autoreleasepool { @try {
 		FZUIForm *f = (__bridge FZUIForm *)form;
 		[f makeFirstResponder:fz_ui_inner(f.views[@(ctl)])];
+	FZ_UI_QUIET
+}
+
+int fz_ui_form_focused(void *form) {
+	@autoreleasepool { @try {
+		FZUIForm *f = (__bridge FZUIForm *)form;
+		NSResponder *r = f.firstResponder;
+		for (NSNumber *n in f.views) {
+			NSView *in = fz_ui_inner(f.views[n]);
+			// A field being typed in has the window's editor hold the keyboard for it.
+			if (r == in || (r && [in isKindOfClass:NSTextField.class] && ((NSTextField *)in).currentEditor == r)) return n.intValue;
+		}
+	FZ_UI_QUIET
+	return 0;
+}
+
+void fz_ui_form_scroll(void *form, double to, double *y, double *h) {
+	@autoreleasepool { @try {
+		FZUIForm *f = (__bridge FZUIForm *)form;
+		NSClipView *clip = f.scroll.contentView;
+		if (to >= 0) {
+			double most = MAX(0, f.body.frame.size.height - clip.bounds.size.height);
+			[clip scrollToPoint:NSMakePoint(0, MIN(to, most))];
+			[f.scroll reflectScrolledClipView:clip];
+		}
+		*y = clip.bounds.origin.y;
+		*h = clip.bounds.size.height;
 	FZ_UI_QUIET
 }
 
@@ -449,6 +699,10 @@ char *fz_ui_form_show(void *form, int key, int center, int *visible, int *number
 	FZ_UI_CATCH
 }
 
+void fz_ui_form_record(void *form, int on) {
+	((__bridge FZUIForm *)form).recording = on != 0;
+}
+
 char *fz_ui_form_hide(void *form, int *visible, int *key) {
 	FZ_UI_TRY
 		FZ_UI_MAIN
@@ -457,6 +711,13 @@ char *fz_ui_form_hide(void *form, int *visible, int *key) {
 		[CATransaction flush];
 		*visible = f.visible;
 		*key = f.keyWindow;
+	FZ_UI_CATCH
+}
+
+char *fz_ui_form_theme(void *form, int theme) {
+	FZ_UI_TRY
+		FZ_UI_MAIN
+		fz_ui_dress((__bridge FZUIForm *)form, theme);
 	FZ_UI_CATCH
 }
 
@@ -469,15 +730,7 @@ void fz_ui_form_free(void *form) {
 		f.delegate = nil;
 		[f orderOut:nil];
 		for (NSView *v in f.views.allValues) {
-			NSView *in = fz_ui_inner(v);
-			if ([in isKindOfClass:NSTableView.class]) {
-				((NSTableView *)in).delegate = nil;
-				((NSTableView *)in).dataSource = nil;
-			} else if ([in isKindOfClass:NSTextField.class]) {
-				((NSTextField *)in).delegate = nil;
-			} else if ([in isKindOfClass:NSButton.class]) {
-				((NSButton *)in).target = nil;
-			}
+			fz_ui_let_go(fz_ui_inner(v));
 		}
 		[f close];
 	FZ_UI_QUIET
@@ -493,6 +746,10 @@ void fz_ui_form_act(void *form, int ctl, const char *text, int row) {
 			if (!b.enabled) return;
 			[b.cell setNextState];
 			[b sendAction:b.action to:b.target];
+		} else if ([in isKindOfClass:NSSlider.class]) {
+			NSSlider *s = (NSSlider *)in;
+			s.doubleValue = row;
+			[s sendAction:s.action to:s.target];
 		} else if ([in isKindOfClass:NSTableView.class]) {
 			[(NSTableView *)in selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)row] byExtendingSelection:NO];
 		} else if ([in isKindOfClass:NSTextField.class]) {
@@ -506,7 +763,7 @@ char *fz_ui_form_draw(void *form, double w, double h, int dark, uint8_t *bgra, i
 	FZ_UI_TRY
 		FZ_UI_MAIN
 		FZUIForm *f = (__bridge FZUIForm *)form;
-		f.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+		fz_ui_dress(f, dark ? 2 : 1);
 		[f setContentSize:NSMakeSize(w, h)];
 		[f.page layoutSubtreeIfNeeded];
 		return fz_ui_view_draw(f.page, bgra, pw, ph);

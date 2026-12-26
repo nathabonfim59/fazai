@@ -60,7 +60,15 @@ func runBrowserCommand(args []string, root, executable string, stdout io.Writer,
 			err = fmt.Errorf("browser install: print manifest path: %w", werr)
 		}
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	if dir := browser.ExtensionDir(executable); dir != "" {
+		if _, err := fmt.Fprintln(stdout, "\nNow load this folder on your browser's extensions page, with Developer mode on:\n"+dir); err != nil {
+			return fmt.Errorf("browser install: print the extension folder: %w", err)
+		}
+	}
+	return nil
 }
 
 // parseBrowserArgs parses `install [--browser <name>|all]` for the names browser.Install takes

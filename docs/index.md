@@ -26,7 +26,7 @@ install:
     note: Needs Go 1.27, GTK 4 and gtk4-layer-shell.
     link: { text: Full steps, link: /get-started }
   - name: Windows
-    download: { text: Download the .exe from Releases, link: https://github.com/nathabonfim59/fazai/releases }
+    download: { text: Download the .zip from Releases, link: https://github.com/nathabonfim59/fazai/releases }
     note: Early preview. You bind the talk key yourself.
     link: { text: Windows guide, link: /windows }
   - name: macOS
@@ -102,6 +102,7 @@ examples:
     - Find the tab with the invoice and download the PDF.
     - Turn on dark mode in the settings app.
     - What does this error mean?
+    - Show me the files in downloads.
   link: { text: Everything the agent can do, link: /tools }
 start:
   title: From install to first request
@@ -109,7 +110,7 @@ start:
   link: { text: Follow the full guide, link: /get-started }
   needs:
     - title: Desktop
-      details: niri first. sway, Hyprland, river and other wlroots compositors work too. GNOME and KDE don’t yet.
+      details: niri first, and sway and Hyprland. River and other wlroots compositors should work, but are untested. GNOME and KDE don’t yet.
     - title: Dictation
       details: Hex, which runs locally. fazai starts it for you.
     - title: Agent

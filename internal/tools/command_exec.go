@@ -24,6 +24,9 @@ func (execRunner) Run(ctx context.Context, c Cmd) (CmdResult, error) {
 	if err := ctx.Err(); err != nil {
 		return CmdResult{}, err
 	}
+	if b, _ := ctx.Value(behindKey{}).(*behind); b != nil && c.Lifetime == ReapAll {
+		return runBehind(ctx, c, b)
+	}
 	return runProcess(ctx, c)
 }
 

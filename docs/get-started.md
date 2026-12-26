@@ -6,7 +6,7 @@ This page takes you from nothing to your first request in about ten minutes.
 
 ## What you need
 
-- **A wlroots-style Wayland compositor.** fazai is built for [niri](https://github.com/YaLTeR/niri). sway, Hyprland, river and other compositors with screencopy and the virtual pointer and keyboard protocols work too. GNOME and KDE don't offer those protocols yet, so fazai can't run there.
+- **A wlroots-style Wayland compositor.** fazai is built for [niri](https://github.com/YaLTeR/niri). It is tested on sway 1.12 and on Hyprland 0.53.3 and 0.57.2 too; it needs Hyprland 0.53 or newer. River and other compositors with screencopy and the virtual pointer and keyboard protocols should work, but are untested. Only on niri, sway and Hyprland can fazai list your windows, switch between them and read what is in the focused one; elsewhere it works from screenshots. GNOME and KDE don't offer those protocols yet, so fazai can't run there.
 - **[Hex](https://github.com/anomalyco/hex)** for dictation. fazai starts it with `hex start` if it isn't running.
 - **An agent CLI.** Claude Code (the `claude` command), logged in with a Claude subscription, is the default. Codex and OpenCode are alternatives. Their exact login and version requirements are in [step 2](#_2-log-in-to-your-agent).
 - **GTK 4 and gtk4-layer-shell**, which draw the capsule.
@@ -41,7 +41,7 @@ cd fazai/packaging
 makepkg -si
 ```
 
-Either way you get `/usr/bin/fazai`, a systemd user unit, a launcher and the niri key bindings at `/usr/share/doc/fazai/niri-binds.kdl`. Nothing starts on its own.
+Either way you get `/usr/bin/fazai`, a systemd user unit, a launcher and the key bindings for niri, sway and Hyprland in `/usr/share/doc/fazai/`. Nothing starts on its own.
 
 ### Other distributions
 
@@ -98,7 +98,11 @@ If you plan to use Claude Code, no setting change is needed. If you set up Codex
 sudo usermod -aG input "$USER"
 ```
 
-Log out and back in. fazai only watches for activity on your mouse and keyboard so it can pause; it never records what you type. You can turn this requirement off in [Settings](./settings.md), but then fazai can't stop when you grab the mouse.
+Log out and back in.
+
+Or do it from fazai once the daemon runs: the Setup page (`fazai ctl show window`, then **Setup**) offers **Add me to the input group** while your user isn't in it. It shows the command it will run as administrator, and your system asks for your password. That needs polkit and a polkit agent, which most desktops start for you; on niri or sway you may have to start one yourself. The agent can't press the button: it only works while no request is running.
+
+The group applies to every program you run, not only to fazai: each of them can then read your keyboard, passwords included. fazai only watches for activity on your mouse and keyboard so it can pause; it never records what you type. You can turn this requirement off in [Settings](./settings.md), but then fazai can't stop when you grab the mouse.
 
 ## 4. Start the daemon
 
@@ -127,6 +131,24 @@ On sway, the same commands go in `bindsym` lines:
 bindsym Mod4+Mod1+space exec fazai ctl talk
 bindsym Mod4+Mod1+Return exec fazai ctl show hud
 ```
+
+On Hyprland, add these to `~/.config/hypr/hyprland.lua`:
+
+```lua
+hl.bind("SUPER + ALT + space", hl.dsp.exec_cmd("fazai ctl talk"))
+hl.bind("SUPER + ALT + Return", hl.dsp.exec_cmd("fazai ctl show hud"))
+```
+
+Up to version 0.56 Hyprland may still use `~/.config/hypr/hyprland.conf`. There they are:
+
+```
+bind = SUPER ALT, space, exec, fazai ctl talk
+bind = SUPER ALT, Return, exec, fazai ctl show hud
+```
+
+On sway and Hyprland you can also [hold the keys while you talk](./cli.md#hold-to-talk).
+
+If you turned on Hyprland's permissions (`ecosystem.enforce_permissions`, off by default), [let fazai see the screen](./troubleshooting.md#compositor) too.
 
 ## 6. Check the setup
 

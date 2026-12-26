@@ -418,3 +418,16 @@ func TestHealthWithoutChecker(t *testing.T) {
 		t.Fatal("Recheck was slow without probes")
 	}
 }
+
+// The failure is told a moment before its batch is done. A request in between retries as well.
+func TestReleaseRetriedRightAfterFailure(t *testing.T) {
+	h := newHarness(t)
+	prev := &releaseBatch{started: true, ended: true, done: make(chan struct{})}
+	h.c.mu.Lock()
+	h.c.rel = releaseStatus{batch: prev, failed: "stuck"}
+	h.c.health.Input = "stuck"
+	h.c.mu.Unlock()
+	h.c.Submit("one")
+	close(prev.done)
+	h.untilHealth(func(hl core.Health) bool { return hl.Input == "" })
+}

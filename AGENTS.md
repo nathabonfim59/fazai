@@ -1,9 +1,22 @@
 # fazai — agent guide
 
-fazai ("faz aí", pt-BR for "go on, do it") is a voice computer-use assistant for Linux/Wayland,
-niri first. Hex dictates; Claude Code (the user's subscription, headless `claude -p`) sees the
+fazai ("faz aí", pt-BR for "go on, do it") is a voice computer-use assistant for Linux (Wayland,
+niri first), Windows and macOS. Hex dictates; Claude Code (the user's subscription, headless `claude -p`) sees the
 screen through fazai's MCP tools and acts with Wayland virtual input. Go + GTK4 (gotk4) +
 gtk4-layer-shell. Plan: `/home/nathanael/.claude/plans/fazai.md`.
+
+## Always for every platform
+
+- Every feature works on Linux, Windows and macOS. A feature with a window or a screen needs all
+  three: GTK (`internal/ui`), Win32 (`internal/ui/winhud`) and Cocoa (`internal/ui/winhud`,
+  `internal/ui/cocoa`). It isn't done while one is missing.
+- Keep rules and state in Go code without a build tag, tested once, and only the drawing and system
+  calls per platform.
+- Feature parity is the rule, not a goal. "Not on this system yet", a hidden switch or a line in the
+  docs doesn't replace the feature: build it with what that system has, as safe as on the others.
+- Plan for the three from the start. If something really can't be done on one of them, show what was
+  tried and let the user decide, before building the rest.
+- Say which platforms a change was really run on, and which were only compiled or not even that.
 
 ## Commands
 

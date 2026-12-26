@@ -18,14 +18,13 @@ import (
 // Row metrics inside the open capsule, from the style tokens.
 const (
 	rowGap     = style.LabelGap
-	replyLines = 3
-	replyOpen  = 6 * style.CapsuleRowH
+	replyLines = layout.ReplyLines
+	replyOpen  = layout.ReplyOpen
 	detailMax  = 3 * style.CapsuleRowH
-	// A question's title and risk are prose; bounded, they leave the command and the
-	// answer row in view on any output. The full text stays in the tooltip.
-	titleLines = 3
-	riskLines  = 2
 )
+
+// detailMin is what is left of the box on an output too small for the panel around it.
+var detailMin = 3 * style.TypeMono.Line
 
 // replyClosed is the collapsed reply: three body lines.
 var replyClosed = replyLines * style.TypeBody.Line
@@ -68,12 +67,16 @@ type widgets struct {
 	approval      *gtk.Box
 	approvalTitle *gtk.Label
 	risk          *gtk.Label
+	how, note     *gtk.Label
 	detailScroll  *gtk.ScrolledWindow
 	detail        *gtk.Label
+	wrapMarks     *gtk.DrawingArea // beside detail, see drawContinued
+	detailLong    bool             // detail is taller than its box
 	answer        *gtk.Box
 	answerID      string
 	deny          *gtk.Button // nil until a question arrives
 	allow         *gtk.Button
+	unread        bool // allow waits for the rest of the question to be seen
 	onAnswer      func(id string, allow bool)
 
 	replyBox    *gtk.Box
@@ -106,13 +109,11 @@ func textLabel(classes ...string) *gtk.Label {
 	return l
 }
 
-// boundedLabel wraps to at most lines, then ellipsizes; it is for prose, never commands.
-func boundedLabel(lines int, classes ...string) *gtk.Label {
+// proseLabel wraps and is never cut: what it says is part of what the user agrees to.
+func proseLabel(classes ...string) *gtk.Label {
 	l := newLabel(classes...)
 	l.SetWrap(true)
 	l.SetWrapMode(pango.WrapWordChar)
-	l.SetLines(lines)
-	l.SetEllipsize(pango.EllipsizeEnd)
 	return l
 }
 
@@ -287,25 +288,39 @@ func (w *widgets) buildRows() {
 	w.paused.Append(answerRow(w.stop, w.resume))
 
 	w.approval = gtk.NewBox(gtk.OrientationVertical, rowGap)
-	w.approvalTitle = boundedLabel(titleLines, "fazai-approval-title")
-	w.risk = boundedLabel(riskLines, "fazai-approval-risk")
+	w.approvalTitle = proseLabel("fazai-approval-title")
+	w.risk = proseLabel("fazai-approval-risk")
+	// Outside the box with the command, which could otherwise imitate them.
+	w.how = proseLabel("fazai-approval-risk")
+	w.note = proseLabel("fazai-approval-risk")
 	// The command is shown exactly, except that characters which draw nothing or reorder text
-	// show as U+FFFD (layout.VisibleCommand). No wrapping, no ellipsis, selectable, scrolling
-	// both ways inside a bounded box.
+	// show as U+FFFD (layout.VisibleCommand). No ellipsis, selectable, scrolling down inside a
+	// bounded box. It wraps, since what runs off the side could be missed; a line that goes on
+	// from the one above has a mark beside it, except in fazai's own sentences (Approval.Prose).
 	w.detail = newLabel("fazai-approval-detail")
 	w.detail.SetSelectable(true)
-	w.detail.SetWrap(false)
+	w.detail.SetWrap(true)
+	w.detail.SetHExpand(true)
+	w.detail.SetWrapMode(pango.WrapWordChar)
 	w.detail.SetEllipsize(pango.EllipsizeNone)
 	w.detail.SetYAlign(0)
+	w.wrapMarks = gtk.NewDrawingArea()
+	w.wrapMarks.SetContentWidth(style.Space4)
+	w.wrapMarks.SetDrawFunc(w.drawContinued)
+	body := gtk.NewBox(gtk.OrientationHorizontal, 0)
+	body.Append(w.wrapMarks)
+	body.Append(w.detail)
 	w.detailScroll = gtk.NewScrolledWindow()
 	w.detailScroll.AddCSSClass("fazai-approval-box")
-	w.detailScroll.SetPolicy(gtk.PolicyAutomatic, gtk.PolicyAutomatic)
+	w.detailScroll.SetPolicy(gtk.PolicyNever, gtk.PolicyAutomatic)
 	w.detailScroll.SetPropagateNaturalHeight(true)
 	w.detailScroll.SetMaxContentHeight(detailMax)
-	w.detailScroll.SetChild(w.detail)
+	w.detailScroll.SetChild(body)
 	w.answer = answerRow()
 	w.approval.Append(w.approvalTitle)
 	w.approval.Append(w.detailScroll)
+	w.approval.Append(w.how)
+	w.approval.Append(w.note)
 	w.approval.Append(w.risk)
 	w.approval.Append(w.answer)
 
@@ -442,25 +457,31 @@ func (w *widgets) show(prev, s layout.Scene) {
 	pa, a := prev.Approval, s.Approval
 	setVisible(w.approval, prev.HasApproval, s.HasApproval)
 	if pa.Title != a.Title {
-		title := layout.VisibleProse(a.Title)
-		w.approvalTitle.SetText(title)
-		w.approvalTitle.SetTooltipText(title)
+		w.approvalTitle.SetText(layout.VisibleProse(a.Title))
 	}
 	setVisible(w.risk, pa.Risk != "", a.Risk != "")
 	if pa.Risk != a.Risk {
-		risk := layout.VisibleProse(a.Risk)
-		w.risk.SetText(risk)
-		w.risk.SetTooltipText(risk)
+		w.risk.SetText(layout.VisibleProse(a.Risk))
+	}
+	setVisible(w.how, pa.How != "", a.How != "")
+	if pa.How != a.How {
+		w.how.SetText(layout.VisibleProse(a.How))
+	}
+	setVisible(w.note, pa.Note != "", a.Note != "")
+	if pa.Note != a.Note {
+		w.note.SetText(layout.VisibleProse(a.Note))
 	}
 	setVisible(w.detailScroll, pa.Detail != "", a.Detail != "")
+	if pa.Prose != a.Prose {
+		w.wrapMarks.SetVisible(!a.Prose)
+	}
 	if pa.Detail != a.Detail {
 		w.detail.SetText(layout.VisibleCommand(a.Detail))
-		w.fitDetail()
+		w.wrapMarks.QueueDraw()
 	}
 	if pa.ID != a.ID {
 		w.rebuildAnswer(a.ID)
 		// A new question starts at the beginning of its command.
-		w.detailScroll.HAdjustment().SetValue(0)
 		w.detailScroll.VAdjustment().SetValue(0)
 		w.clip.VAdjustment().SetValue(0)
 	}
@@ -507,13 +528,25 @@ func (w *widgets) setLead(l layout.Lead) {
 
 // fitDetail lets the command's box show its vertical scrollbar only when the command is taller
 // than the box: like the reply's, the scrollbar would hold a short one open (setReplyScrolls).
-func (w *widgets) fitDetail() {
-	_, natural, _, _ := w.detail.Measure(gtk.OrientationVertical, -1)
+// width is the box's, its border included, and limit how tall it may be; it returns how tall it is.
+func (w *widgets) fitDetail(width, limit int) (height int) {
+	width -= 2 * layout.Border
+	if w.wrapMarks.Visible() {
+		width -= style.Space4
+	}
+	_, natural, _, _ := w.detail.Measure(gtk.OrientationVertical, max(1, width))
+	w.detailLong = natural > limit
 	policy := gtk.PolicyExternal
-	if natural > detailMax {
+	if w.detailLong {
 		policy = gtk.PolicyAutomatic
 	}
-	w.detailScroll.SetPolicy(gtk.PolicyAutomatic, policy)
+	w.detailScroll.SetPolicy(gtk.PolicyNever, policy)
+	// A panel that overflows would squeeze the box to a line or two.
+	// GTK takes no minimum above the maximum, nor the other way round.
+	w.detailScroll.SetMinContentHeight(-1)
+	w.detailScroll.SetMaxContentHeight(limit)
+	w.detailScroll.SetMinContentHeight(min(natural, limit))
+	return min(natural, limit)
 }
 
 // rebuildAnswer gives each question its own Deny and Allow, bound to its ID. A press that
@@ -527,18 +560,25 @@ func (w *widgets) rebuildAnswer(id string) {
 	if w.deny != nil {
 		w.answer.Remove(w.deny)
 		w.answer.Remove(w.allow)
-		w.deny, w.allow = nil, nil
+		w.deny, w.allow, w.unread = nil, nil, false
 	}
 	if id == "" {
 		return
 	}
 	w.deny = button(copybook.Text(copybook.HUDDeny), false)
-	w.allow = button(copybook.Text(copybook.HUDAllow), true)
+	w.allow = button(allowLabel(false), true)
 	w.deny.ConnectClicked(func() { w.onAnswer(id, false) })
 	w.allow.ConnectClicked(func() { w.onAnswer(id, true) })
 	appendAnswer(w.answer, w.deny)
 	appendAnswer(w.answer, w.allow)
 	w.dimEarly(w.allow)
+}
+
+func allowLabel(unread bool) string {
+	if unread {
+		return copybook.Text(copybook.HUDAllowUnread)
+	}
+	return copybook.Text(copybook.HUDAllow)
 }
 
 // dimEarly shows allow dimmed while the model still ignores an allow. It is only a look: the
@@ -565,7 +605,7 @@ func (w *widgets) setExpanded(expanded bool) {
 func (w *widgets) hideAll() {
 	for _, c := range []interface{ SetVisible(bool) }{
 		w.label, w.words, w.yolo, w.yoloIcon, w.count, w.halt, w.close, w.rows, w.notice, w.takeover, w.errText,
-		w.paused, w.approval, w.risk, w.detailScroll, w.answer, w.replyBox, w.expand, w.entry, w.hints,
+		w.paused, w.approval, w.risk, w.how, w.note, w.detailScroll, w.answer, w.replyBox, w.expand, w.entry, w.hints,
 	} {
 		c.SetVisible(false)
 	}

@@ -15,6 +15,7 @@ const (
 	// Navigation items, one per page.
 	WindowNavConversations Key = "Conversations"
 	WindowNavSettings      Key = "Settings"
+	WindowNavPlugins       Key = "Plugins"
 	WindowNavSetup         Key = "Setup"
 )
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -273,6 +274,7 @@ func sprintf(format string, args ...any) string {
 func newTestExecutor() *Input {
 	e := NewInput()
 	e.StepDelay = time.Microsecond
+	e.StepAside = false
 	e.GlobalPointer = false // tests pick the pointer path explicitly, whatever NIRI_SOCKET says
 	return e
 }
@@ -544,6 +546,32 @@ func TestGlobalPointerUsesBoundingBox(t *testing.T) {
 	}
 }
 
+// Under Hyprland every action moves the pointer, also one at the place where it already is, and at
+// the screen's edge.
+func TestStepAside(t *testing.T) {
+	fc := startFakeCompositor(t, 2)
+	e := newTestExecutor()
+	e.StepAside = true
+	for _, p := range []desktop.Point{{X: 10, Y: 10}, {X: 10, Y: 10}, {X: 0, Y: 10}, {X: 0, Y: 10}} {
+		before := len(filterEvents(fc.Events(), "abs "))
+		if err := e.Click(context.Background(), p, desktop.ButtonLeft, 1); err != nil {
+			t.Fatal(err)
+		}
+		abs := filterEvents(fc.Events(), "abs ")[before:]
+		if len(abs) < 2 || abs[len(abs)-1] == abs[len(abs)-2] {
+			t.Errorf("a click at %v moved the pointer by %q", p, abs)
+		}
+	}
+	e.StepAside = false
+	before := len(filterEvents(fc.Events(), "abs "))
+	if err := e.Move(context.Background(), desktop.Point{X: 0, Y: 10}); err != nil {
+		t.Fatal(err)
+	}
+	if abs := filterEvents(fc.Events(), "abs ")[before:]; len(abs) != 1 {
+		t.Errorf("without it: %q", abs)
+	}
+}
+
 // An output plugged in between two actions is usable by the very next action: its geometry is
 // collected on the reused connection, not only on a fresh session.
 func TestHotpluggedOutputUsableOnNextAction(t *testing.T) {
@@ -660,6 +688,25 @@ func TestCanceledDragReleasesTheButton(t *testing.T) {
 		if len(got) != 2 || !strings.HasSuffix(got[0], " 1") || !strings.HasSuffix(got[1], " 0") {
 			t.Fatalf("global %v: buttons %v, want one press and one release", global, got)
 		}
+	}
+}
+
+// A cancellation wakes blocked I/O by ending its time, and what is being sent then fails with that.
+func TestCanceledWhileSendingSaysCanceled(t *testing.T) {
+	startFakeCompositor(t, 1)
+	e := newTestExecutor()
+	ctx, cancel := context.WithCancel(context.Background())
+	err := e.run(ctx, func() error {
+		cancel()
+		for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+			if err := e.conn.Roundtrip(e.handleEvent); err != nil {
+				return err
+			}
+		}
+		return errors.New("nothing woke the connection")
+	})
+	if !errors.Is(err, context.Canceled) || !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("err %v, want canceled, and the timeout it came from", err)
 	}
 }
 

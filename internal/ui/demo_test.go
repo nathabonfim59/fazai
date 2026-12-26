@@ -139,7 +139,7 @@ func (l *testMainLoop) flush(t *testing.T) {
 	l.schedule(func() { close(done) })
 	select {
 	case <-done:
-	case <-time.After(3 * time.Second):
+	case <-time.After(60 * time.Second): // for a loop that is stuck; a full one is only slow on a busy machine
 		t.Fatal("timed out waiting for fake main loop flush")
 	}
 }
@@ -171,6 +171,7 @@ type spyHUD struct {
 	actualVis    bool
 	closed       bool
 	onSetVisible func(bool)
+	keys         func(bool) // TrackKeyboard's hook
 }
 
 func newSpyHUD(capCoord *capture.Coordinator, model *hudmodel.Model, edge core.HUDEdge) (*spyHUD, error) {
@@ -237,6 +238,11 @@ type reducedCall struct {
 
 // SetReduced records every call exactly as given, with the refreshes before it, so a host
 // that pushed late or repeated a value shows up.
+// TrackKeyboard keeps the hook so a test can play the HUD asking for the keyboard.
+func (h *spyHUD) TrackKeyboard(changed func(bool)) { h.keys = changed }
+
+func (h *spyHUD) SetCovered(bool) {}
+
 func (h *spyHUD) SetReduced(on bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

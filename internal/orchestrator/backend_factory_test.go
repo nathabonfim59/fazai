@@ -30,6 +30,7 @@ var wantRealToolInventory = []string{
 	"set_text",
 	"launch_app",
 	"open_url",
+	"open_file",
 	"clipboard_get",
 	"clipboard_set",
 	"annotate",
@@ -95,13 +96,13 @@ func finishInventoryTurn(h *harness, ft *fakeTurn) {
 	h.untilState(core.StateDone)
 }
 
-func TestRealRegistryInventorySnapshotIs36IncludingBrowser(t *testing.T) {
+func TestRealRegistryInventorySnapshotIs37IncludingBrowser(t *testing.T) {
 	names := realRegistryToolNames(t)
 	if !slices.Equal(names, wantRealToolInventory) {
 		t.Fatalf("real registry inventory\n got %q\nwant %q", names, wantRealToolInventory)
 	}
-	if len(names) != 36 {
-		t.Fatalf("real registry inventory has %d tools, want 36", len(names))
+	if len(names) != 37 {
+		t.Fatalf("real registry inventory has %d tools, want 37", len(names))
 	}
 	reg, err := tools.New(tools.Dependencies{})
 	if err != nil {
@@ -326,7 +327,7 @@ func TestNonClaudeInitAcceptsRealRegistryInventory(t *testing.T) {
 			ft := h.nextTurn(a)
 			h.untilState(core.StateThinking)
 			if err := a.opts.OnInit(inventoryInit(names, []string{"fazai"})); err != nil {
-				t.Fatalf("real 36-tool inventory rejected: %v", err)
+				t.Fatalf("real 37-tool inventory rejected: %v", err)
 			}
 			finishInventoryTurn(h, ft)
 		})

@@ -179,3 +179,15 @@ func TestRouterCloseClosesBuiltPagesOnce(t *testing.T) {
 		t.Fatal("a closed router reports shown")
 	}
 }
+
+// Without a Plugins factory the window has no such page, and a jump to it goes nowhere.
+func TestRouterWithoutPlugins(t *testing.T) {
+	g := newRig(t)
+	g.r.show()
+	g.take()
+	g.r.navigate(PagePlugins)
+	g.expect(t, "to a page that isn't there")
+	if g.r.current != PageConversations {
+		t.Errorf("current is %v", g.r.current)
+	}
+}

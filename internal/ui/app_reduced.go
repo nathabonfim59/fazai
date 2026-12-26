@@ -71,6 +71,7 @@ func (a *App) pushReduced() {
 	if a.surfaces.host != nil {
 		a.surfaces.host.setReduced(a.reduced)
 	}
+	a.stage.setReduced(a.reduced)
 }
 
 // stopAnimations disconnects the watch once; GTK shutdown calls it before the HUD and the

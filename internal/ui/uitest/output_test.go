@@ -327,6 +327,31 @@ func TestLiveOutputsRefusesForeignPaths(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
+	// A private Hyprland in sway's place, with a directory per instance.
+	inst := filepath.Join(xdg, "hypr", "abc_1_2")
+	if err := os.MkdirAll(inst, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if ln, err := net.Listen("unix", filepath.Join(inst, ".socket.sock")); err != nil {
+		t.Fatal(err)
+	} else {
+		defer ln.Close()
+	}
+	if err := os.MkdirAll(filepath.Join(xdg, "hypr", "dead"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(inst, filepath.Join(xdg, "hypr", "link")); err != nil {
+		t.Fatal(err)
+	}
+	for sig, ok := range map[string]bool{"abc_1_2": true, "": false, "dead": false, "gone": false, "link": false, "../hypr/abc_1_2": false, "..": false, "abc_1_2/": false} {
+		set(map[string]string{"SWAYSOCK": ""})
+		t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", sig)
+		if e, err := LiveOutputs(); (err == nil) != ok || ok && (e.Hyprland != sig || e.SwaySock != "") {
+			t.Errorf("Hyprland instance %q: %+v, %v", sig, e, err)
+		}
+	}
+	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+	set(nil)
 	// A captures dir that is a symlink to a real one is refused.
 	if err := os.Rename(caps, caps+".real"); err != nil {
 		t.Fatal(err)

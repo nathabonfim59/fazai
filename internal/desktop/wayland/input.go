@@ -87,7 +87,12 @@ type Input struct {
 	// output-bound (v2) pointer, so clicks mirror on flipped or rotated outputs; its global
 	// mapping has no such step. NewInput sets it under niri.
 	GlobalPointer bool
-	mu            sync.Mutex
+	// StepAside moves the pointer one pixel away from the target before it goes there. Hyprland
+	// looks for the surface under the pointer only when the pointer's pixel changes, so a click
+	// where it already rests would still reach the capsule that PassThrough took out of the way.
+	// NewInput sets it under Hyprland.
+	StepAside bool
+	mu        sync.Mutex
 
 	conn       *wire.Conn
 	registry   uint32
@@ -374,6 +379,14 @@ func (e *Input) moveTo(ctx context.Context, to desktop.Point) (uint32, error) {
 		stepDelay = e.StepDelay
 	}
 	var ptr uint32
+	if e.StepAside {
+		last := len(pts) - 1
+		aside := desktop.Point{X: to.X - 1, Y: to.Y}
+		if _, _, _, _, _, err := e.pointerFor(aside); err != nil {
+			aside.X = to.X + 1
+		}
+		pts = append(pts[:last:last], aside, to)
+	}
 	for i, pt := range pts {
 		if err := ctx.Err(); err != nil {
 			return 0, err

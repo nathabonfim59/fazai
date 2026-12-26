@@ -105,6 +105,13 @@ func TestMacFontRolesDiffer(t *testing.T) {
 	}
 }
 
+// A command is measured and paged in the font it is drawn with, to its last character.
+func TestMacCommandPages(t *testing.T) {
+	tx := newTestMacText(t, 2*baseDPI)
+	checkCommandFont(t, tx)
+	checkCommandPages(t, tx)
+}
+
 func TestMacTextAfterClose(t *testing.T) {
 	tx := newTestMacText(t, baseDPI)
 	tx.close()

@@ -133,7 +133,10 @@ type toolSpec struct {
 	err                               error
 	res                               *mcp.CallResult // returned instead of "<name> ok" (an IsError result, say)
 	draw                              func()          // called once Run got past block, cancelled or not (a late annotation)
-	stopErr                           error           // returned instead of ctx.Err() when cancelled while blocked
+	source                            bool            // a plugin's tool
+	always                            bool            // asks in yolo too
+	run                               func(ctx context.Context) (mcp.CallResult, error)
+	stopErr                           error // returned instead of ctx.Err() when cancelled while blocked
 }
 
 type fakeTools struct {
@@ -172,6 +175,14 @@ func (f *fakeTools) setBlock(name string, ch chan struct{}, ignoreCtx bool) {
 	defer f.mu.Unlock()
 	f.specs[name].block = ch
 	f.specs[name].ignoreCtx = ignoreCtx
+}
+
+// plugin adds a tool that runs fn, as one of a plugin.
+func (f *fakeTools) plugin(name string, sp toolSpec, fn func(ctx context.Context) (mcp.CallResult, error)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	sp.source, sp.run = true, fn
+	f.specs[name] = &sp
 }
 
 func (f *fakeTools) setErr(name string, err error) {
@@ -262,6 +273,13 @@ func (f *fakeTools) Prepare(ctx context.Context, name string, _ json.RawMessage)
 	}
 	f.mu.Lock()
 	block, runErr, ignore, runRes, draw, stopErr := sp.block, sp.err, sp.ignoreCtx, sp.res, sp.draw, sp.stopErr
+	if run := sp.run; run != nil {
+		p := tools.Prepared{Step: core.Step{Tool: name, Title: "Doing " + name, Detail: "exact " + name + " detail"},
+			Mutates: sp.mutates, Consequential: sp.consequential, MandatoryApproval: sp.mandatory,
+			RequiresTakeover: sp.mutates, FromSource: sp.source, AlwaysAsk: sp.always, Prose: sp.always, Run: run}
+		f.mu.Unlock()
+		return p, nil
+	}
 	f.mu.Unlock()
 	step := core.Step{Tool: name, Title: "Doing " + name, Detail: "exact " + name + " detail", Target: &desktop.Point{X: 10, Y: 20}}
 	return tools.Prepared{

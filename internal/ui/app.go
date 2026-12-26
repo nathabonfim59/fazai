@@ -17,21 +17,24 @@ import (
 	"github.com/diamondburned/gotk4/pkg/glib/v2"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 
+	"github.com/nathabonfim59/fazai/internal/autostart"
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/capture"
 	"github.com/nathabonfim59/fazai/internal/ui/gtkcss"
 	"github.com/nathabonfim59/fazai/internal/ui/hud"
 	"github.com/nathabonfim59/fazai/internal/ui/hudmodel"
 	"github.com/nathabonfim59/fazai/internal/ui/layershell"
+	"github.com/nathabonfim59/fazai/internal/ui/plugins"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 	"github.com/nathabonfim59/fazai/internal/ui/tray"
+	"github.com/nathabonfim59/fazai/internal/ui/voice"
 )
 
 const appID = "io.github.nathabonfim59.fazai"
 
 var (
 	// ErrLayerShellUnsupported reports that the compositor does not expose wlr-layer-shell.
-	ErrLayerShellUnsupported = errors.New("compositor doesn't support wlr-layer-shell (use niri or sway, or run with --headless)")
+	ErrLayerShellUnsupported = errors.New("compositor doesn't support wlr-layer-shell (use niri, sway or Hyprland, or run with --headless)")
 	// ErrNoDisplay reports that GTK could not open a graphical display.
 	ErrNoDisplay = errors.New("no graphical display available (check WAYLAND_DISPLAY or run with --headless)")
 )
@@ -45,6 +48,10 @@ type hudSurface interface {
 	Refresh()
 	SetEdge(edge core.HUDEdge)
 	SetReduced(on bool)
+	// TrackKeyboard reports when the HUD asks for the keyboard and gives it back.
+	TrackKeyboard(changed func(wants bool))
+	// SetCovered says whether a full-screen view hides the windows under the HUD.
+	SetCovered(on bool)
 	Close()
 }
 
@@ -62,9 +69,17 @@ type mainLoopRunner func(
 type App struct {
 	dispatch *dispatcher
 	surfaces *surfaceOverlay
+	stage    *stageHost
 	runLoop  mainLoopRunner
 
-	version string // shown in the main window; empty when the host didn't say
+	version string       // shown in the main window; empty when the host didn't say
+	plugins core.Plugins // what the Plugins page shows; nil leaves the page out
+
+	choosePaths plugins.Chooser // set by tests; nil is the desktop's dialog
+
+	voices voice.Host // what the Settings page's Voice group shows; nil leaves the group out
+
+	startup autostart.Host // the Settings page's switch to start at login; nil leaves it out
 
 	runMu   sync.Mutex
 	running bool
@@ -114,6 +129,26 @@ type Option func(*App)
 // WithVersion shows v at the foot of the main window's sidebar.
 func WithVersion(v string) Option { return func(a *App) { a.version = v } }
 
+// WithPlugins adds the Plugins page to the main window, showing and changing p. A nil p leaves
+// the page out.
+func WithPlugins(p core.Plugins) Option { return func(a *App) { a.SetPlugins(p) } }
+
+// SetPlugins is WithPlugins for a host that has its plugins only later. Call it before Run.
+func (a *App) SetPlugins(p core.Plugins) { a.plugins = p }
+
+// WithVoice adds the Voice group to the Settings page, working through h. A nil h leaves the group
+// out. Nothing is asked of h before the user turns on reading aloud, except its Model.
+func WithVoice(h voice.Host) Option { return func(a *App) { a.SetVoice(h) } }
+
+// SetVoice is WithVoice for a host that has its voices only later. Call it before Run.
+func (a *App) SetVoice(h voice.Host) { a.voices = h }
+
+// WithStartup adds the switch to start fazai at login to the Settings page.
+func WithStartup(h autostart.Host) Option { return func(a *App) { a.SetStartup(h) } }
+
+// SetStartup is WithStartup for a host made later. Call it before Run.
+func (a *App) SetStartup(h autostart.Host) { a.startup = h }
+
 func newApp(schedule mainLoopSchedule, displaySync capture.Sync, runLoop mainLoopRunner) *App {
 	d := newDispatcher(schedule)
 	var capDispatch capture.Dispatch
@@ -128,6 +163,8 @@ func newApp(schedule mainLoopSchedule, displaySync capture.Sync, runLoop mainLoo
 	if a.runLoop == nil {
 		a.runLoop = a.runGTKLoop
 	}
+	a.stage = newStageHost(d.Post, a.surfaces.Err())
+	a.stage.build = a.gtkStage
 	a.canvases = a.gtkCanvases
 	a.windows = a.gtkWindow
 	return a
@@ -137,7 +174,8 @@ func newApp(schedule mainLoopSchedule, displaySync capture.Sync, runLoop mainLoo
 func (a *App) Overlay() core.Overlay { return a.surfaces }
 
 // Show presents a named UI surface. "hud" opens the text entry when idle; "window"
-// presents the main window, built on its first show and reused after that. Calls before
+// presents the main window, built on its first show and reused after that, and "settings" and
+// "conversations" present it on those pages. Calls before
 // Run are buffered until activation; calls after shutdown do nothing.
 func (a *App) Show(what string) {
 	switch what {
@@ -152,6 +190,10 @@ func (a *App) Show(what string) {
 		})
 	case "window":
 		a.dispatch.Post(a.presentWindow)
+	case "conversations":
+		a.dispatch.Post(func() { a.showWindow(mainWindow.OpenConversations) })
+	case "settings":
+		a.dispatch.Post(func() { a.showWindow(mainWindow.OpenSettings) })
 	default:
 		slog.Debug("ui: ignoring unknown show target", "what", what)
 	}
@@ -198,12 +240,13 @@ func (a *App) Run(ctx context.Context, ctl core.Controller) error {
 				a.tray.stop()
 			}
 			a.dispatch.Close()
-			// The window unregisters from capture and closes its pages before the
+			// The window and the plugin views unregister from capture before the
 			// coordinator and the overlay go.
 			if a.win != nil {
 				a.win.Close()
 				a.win = nil
 			}
+			a.stage.close()
 			a.surfaces.Close()
 			if a.hud != nil {
 				a.hud.Close()
@@ -251,6 +294,8 @@ func (a *App) Run(ctx context.Context, ctl core.Controller) error {
 		// The overlay host must exist before buffered Annotate and Pulse calls drain.
 		a.surfaces.attach(a.canvases, status.Settings.ShowOverlay)
 		a.surfaces.bindHUD(h)
+		h.TrackKeyboard(a.stage.setHUDKeys)
+		a.stage.start(ctl, status.State)
 		// Motion is settled before the first frame of the HUD or a ring.
 		a.pushReduced()
 
@@ -263,8 +308,11 @@ func (a *App) Run(ctx context.Context, ctl core.Controller) error {
 				if ev.Kind == core.EvSettings && a.ctl != nil {
 					a.applySettings(a.ctl.Settings())
 				}
-				if ev.Kind == core.EvState && a.tray != nil {
-					a.tray.setState(ev.State)
+				if ev.Kind == core.EvState {
+					a.stage.setState(ev.State)
+					if a.tray != nil {
+						a.tray.setState(ev.State)
+					}
 				}
 				if a.model != nil {
 					a.model.Apply(ev)
@@ -364,6 +412,8 @@ func (a *App) runGTKLoop(
 		// One watch, connected before the HUD exists: the seed is read once and every later
 		// change arrives on this thread. Shutdown disconnects it, on every exit path.
 		a.reduced, a.unwatchAnimations = watchAnimations(gtk.SettingsGetDefault(), a.setReduced)
+		// A question that takes the keyboard focuses its text; GTK would then select all of it.
+		gtk.SettingsGetDefault().SetObjectProperty("gtk-label-select-on-focus", false)
 
 		err := onActivate(func(model *hudmodel.Model, edge core.HUDEdge) (hudSurface, error) {
 			return hud.New(gtkApp, a.surfaces.Coordinator(), model, edge)

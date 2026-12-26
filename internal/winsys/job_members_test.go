@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 // fakeMembers is a job whose processes are plain ids. A handle is the id plus fakeHandleBase.
@@ -178,6 +180,72 @@ func TestVerdictNotDrainedIsAlwaysErrJobNotDrained(t *testing.T) {
 	}
 }
 
+// The race of a command's console host that leaves just after it: the job counts a process it no
+// longer names. That alone is no failure, but the job is not empty before it has named everyone.
+func TestDrainWaitsForUnlistedProcesses(t *testing.T) {
+	boom := errors.New("boom")
+	for name, tc := range map[string]struct {
+		short   int // how many listings leave the process out
+		later   error
+		drained bool
+	}{
+		"it leaves":           {short: 3, drained: true},
+		"it never does":       {short: 1 << 30},
+		"another failure too": {short: 1, later: boom},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := &fakeMembers{total: 2, pids: []uint32{1}, exitedP: map[uint32]bool{1: true}}
+				m := f.members()
+				lists := 0
+				list := m.ops.list
+				m.ops.list = func() ([]uint32, error) {
+					pids, _ := list()
+					if lists++; lists <= tc.short {
+						return pids, &errUnlisted{1}
+					}
+					return nil, tc.later
+				}
+				observe := func() (jobState, error) {
+					fresh := m.capture()
+					return jobState{exiting: m.reap() + m.unlisted, fresh: fresh}, nil
+				}
+				drained, err := m.verdict(drainJob(observe, func() error { return nil }, time.Second, 10*time.Millisecond))
+				if drained != tc.drained || (err == nil) != tc.drained || errors.Is(err, ErrJobNotDrained) == tc.drained {
+					t.Fatalf("drained %v, %v", drained, err)
+				}
+				if short := (*errUnlisted)(nil); errors.As(err, &short) != (tc.short > 3) || tc.later != nil && !errors.Is(err, tc.later) {
+					t.Fatalf("the cause is lost: %v", err)
+				}
+				if tc.drained && lists != tc.short+1 {
+					t.Fatalf("%d listings, want one after the last short one", lists)
+				}
+				f.wantNoneOpen(t)
+			})
+		})
+	}
+}
+
+// A process that is only joining is named by the next listing, and then waited for like any other.
+func TestUnlistedProcessIsHeldOnceNamed(t *testing.T) {
+	f := &fakeMembers{total: 1, listErr: &errUnlisted{1}, exitedP: map[uint32]bool{}}
+	m := f.members()
+	m.capture()
+	if drained, _ := m.verdict(true, nil); drained {
+		t.Fatal("drained while the job counts a process it doesn't name")
+	}
+	f.pids, f.listErr = []uint32{7}, nil
+	if !m.capture() || m.unlisted != 0 || m.reap() != 1 {
+		t.Fatalf("held %v, unlisted %d", m.held, m.unlisted)
+	}
+	f.exitedP[7] = true
+	m.reap()
+	if drained, err := m.verdict(true, nil); !drained || err != nil {
+		t.Fatalf("verdict = %v, %v", drained, err)
+	}
+	f.wantNoneOpen(t)
+}
+
 func TestMembersPartialListIsStillCaptured(t *testing.T) {
 	f := &fakeMembers{total: 9, pids: []uint32{1}, listErr: errListIncomplete}
 	m := f.members()
@@ -290,20 +358,27 @@ func TestDecodeProcessIDs(t *testing.T) {
 		truncated        bool
 		want             []uint32
 		incomplete, bad  bool
+		unlisted         int
 	}{
 		{name: "empty", ids: make([]uintptr, 2), returned: 8},
 		{name: "two", assigned: 2, listed: 2, ids: []uintptr{5, 6, 0}, returned: 24, want: []uint32{5, 6}},
 		{name: "truncated", assigned: 3, listed: 2, ids: []uintptr{5, 6}, returned: 999, truncated: true, want: []uint32{5, 6}, incomplete: true},
-		{name: "fewer than assigned", assigned: 3, listed: 1, ids: []uintptr{5, 0}, returned: 16, want: []uint32{5}, incomplete: true},
+		{name: "full, fewer than assigned", assigned: 3, listed: 2, ids: []uintptr{5, 6}, returned: 24, want: []uint32{5, 6}, incomplete: true},
+		{name: "fewer than assigned", assigned: 3, listed: 1, ids: []uintptr{5, 0}, returned: 16, want: []uint32{5}, unlisted: 2},
+		{name: "counted but none listed", assigned: 1, ids: []uintptr{0, 0}, returned: 8, unlisted: 1},
 		{name: "more than room", assigned: 3, listed: 3, ids: []uintptr{5, 6}, returned: 24, bad: true},
 		{name: "more than assigned", assigned: 1, listed: 2, ids: []uintptr{5, 6}, returned: 24, bad: true},
 		{name: "too few bytes", assigned: 2, listed: 2, ids: []uintptr{5, 6}, returned: 16, bad: true},
 		{name: "too many bytes", assigned: 2, listed: 2, ids: []uintptr{5, 6}, returned: 25, bad: true},
-		{name: "zero id", assigned: 1, listed: 1, ids: []uintptr{0}, returned: 16, bad: true},
+		{name: "zero id", assigned: 2, listed: 2, ids: []uintptr{0, 5}, returned: 24, want: []uint32{5}, unlisted: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := decodeProcessIDs(tc.assigned, tc.listed, tc.ids, tc.returned, 8, 8, tc.truncated)
-			if errors.Is(err, errListIncomplete) != tc.incomplete || (err != nil) != (tc.incomplete || tc.bad) {
+			short, n := (*errUnlisted)(nil), 0
+			if errors.As(err, &short) {
+				n = short.n
+			}
+			if errors.Is(err, errListIncomplete) != tc.incomplete || n != tc.unlisted || (err != nil) != (tc.incomplete || tc.bad || n > 0) {
 				t.Fatalf("err = %v", err)
 			}
 			if !slices.Equal(got, tc.want) {

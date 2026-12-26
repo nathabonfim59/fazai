@@ -63,6 +63,14 @@ func (p *Pose) Hide() {
 	}
 }
 
+// Land ends whatever moves where it was heading.
+func (p *Pose) Land() {
+	p.W.Jump(p.W.Target)
+	p.H.Jump(p.H.Target)
+	p.Opacity = style.NewFade(p.Opacity.To, p.Opacity.To, 0)
+	p.restage()
+}
+
 // Shown reports the intended visibility.
 func (p *Pose) Shown() bool { return p.shown }
 

@@ -9,8 +9,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/nathabonfim59/fazai/internal/autostart"
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
+	"github.com/nathabonfim59/fazai/internal/ui/voice"
 )
 
 // HUD is fazai's face on macOS: the capsule and the overlay that guards captures and pointer
@@ -36,15 +39,23 @@ type HUD struct {
 	menu   *macTray // nil without a menu bar item
 	prompt *macPrompt
 	prefs  *macSettings
-	hotKey hotKeyOps // the shortcut that opens the prompt, nil when it is off or taken
-	busy   bool      // a pass runs: one that comes inside it waits for the next
+	plugs  *macPlugins  // nil without plugins
+	source core.Plugins // what it shows
+	convs  *macConvs
+	voices voice.Host     // for prefs; nil without voices
+	login  autostart.Host // for prefs; nil without a way to start at login
+	keys   userKeys       // the shortcuts to talk and to type
+	talk   talkKey
+	hands  func(wake func()) handWatch   // watches the user's own presses
+	esc    func(notify func()) handWatch // watches the user's own Esc
+	views  *stageHost
+	theme  core.Theme     // the saved one, as the windows have it; see wear
+	themed []themedWindow // what follows it
+	busy   bool           // a pass runs: one that comes inside it waits for the next
 }
 
 // Options are the HUD's choices that core.Settings has no field for.
 type Options struct {
-	// Shortcut opens the prompt from anywhere: a chord such as "ctrl+alt+space". "" is
-	// DefaultShortcut and NoShortcut takes none.
-	Shortcut string
 	// Permissions are shown in the settings window, which asks for one only when the user clicks
 	// its button.
 	Permissions []Permission
@@ -72,6 +83,8 @@ func newHUD(host macHost, o Options) *HUD {
 		Platform:   h.plat.shown,
 		NewText:    newText,
 		Now:        time.Now,
+		Reduced:    h.plat.reducedMotion,
+		Linger:     pointerLinger,
 	})
 	if err := host.available(); err != nil {
 		h.ovErr = errors.Join(h.ovErr, err)
@@ -80,8 +93,23 @@ func newHUD(host macHost, o Options) *HUD {
 		h.ov = nil
 		h.q.stop()
 	}
+	h.views = newStageHost(h.q.post, h.ovErr, systemWeb{})
+	h.hands = func(wake func()) handWatch { return watchHands(shortcut.Mac, wake) }
+	h.esc = macEsc
 	return h
 }
+
+// Stage draws plugins' views. It can be used before Run.
+func (h *HUD) Stage() core.Stage { return h.views }
+
+// SetPlugins gives the HUD the plugins for its Plugins window. Call it before Run.
+func (h *HUD) SetPlugins(p core.Plugins) { h.source = p }
+
+// SetStartup gives the HUD the way to start fazai at login. Call it before Run.
+func (h *HUD) SetStartup(s autostart.Host) { h.login = s }
+
+// SetVoice gives the HUD the voices for its settings window. Call it before Run.
+func (h *HUD) SetVoice(v voice.Host) { h.voices = v }
 
 // Overlay is the HUD's overlay. When it could not be made, every guard fails and never runs
 // its function, so nothing is captured or clicked with the HUD unprotected; Run reports why.
@@ -92,8 +120,8 @@ func (h *HUD) Overlay() core.Overlay {
 	return h.ov
 }
 
-// Show opens the prompt for "hud" and the settings for "window" or "settings", from any
-// goroutine. Before Run it waits for the HUD.
+// Show opens the prompt for "hud", the settings for "window" or "settings" and the conversations
+// for "conversations", from any goroutine. Before Run it waits for the HUD.
 func (h *HUD) Show(what string) {
 	switch what {
 	case "hud":
@@ -106,6 +134,12 @@ func (h *HUD) Show(what string) {
 		h.later("open the settings", func() {
 			if h.prefs != nil {
 				h.prefs.open()
+			}
+		})
+	case "conversations":
+		h.later("open the conversations", func() {
+			if h.convs != nil {
+				h.convs.present()
 			}
 		})
 	default:
@@ -199,15 +233,20 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 	l := newHUDLoop(h.plat, overlayLink{h.ov}, ctl, time.Now, fail)
 	h.loop = l
 	h.prompt = newMacPrompt(h, ctl)
+	h.keys.ops = &macChords{h: h, held: map[int]hotKeyOps{}}
+	h.talk = talkKey{ctl: ctl, now: time.Now, say: h.say}
+	h.theme = ctl.Settings().Theme
 	defer func() {
-		if h.hotKey != nil {
-			if e := h.hotKey.Close(); e != nil {
-				slog.Warn("winhud: release the shortcut", "err", e)
-			}
-		}
+		h.keys.close()
 		h.prompt.free()
 		if h.prefs != nil {
 			h.prefs.free()
+		}
+		if h.plugs != nil {
+			h.plugs.free()
+		}
+		if h.convs != nil {
+			h.convs.free()
 		}
 		if h.menu != nil {
 			h.menu.close()
@@ -256,12 +295,18 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 	ch, stop := ctl.Subscribe()
 	unsub = stop
 	st := ctl.Status()
+	l.answers.watch(shortcut.Mac, h.hands(h.q.nudge))
 	if err := l.start(st); err != nil {
 		return err
 	}
+	l.startViews(h.views, macStage{h})
 	h.prefs = newMacSettings(h, ctl, st)
+	if h.source != nil {
+		h.plugs = newMacPlugins(h, h.source, ctl)
+	}
+	h.convs = newMacConvs(h, ctl)
 	h.startMenu(ctl, st)
-	h.startShortcut()
+	h.startShortcuts()
 	pump := &eventPump{post: h.q.post, apply: h.apply, fail: fail, ended: func() {
 		// A stream that closes as the daemon shuts down, or as the user quits, is expected;
 		// otherwise the HUD would sit on stale state, so it stops.
@@ -279,6 +324,10 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 // startMenu puts fazai in the menu bar. The HUD works the same without it, so a failure is only
 // logged.
 func (h *HUD) startMenu(ctl core.Controller, st core.Status) {
+	var plugs func()
+	if h.plugs != nil {
+		plugs = func() { h.later("open the plugins", h.plugs.present) }
+	}
 	m, err := newTrayModel(trayModelDeps{
 		Ctl:     ctl,
 		Quit:    h.quit,
@@ -286,6 +335,8 @@ func (h *HUD) startMenu(ctl core.Controller, st core.Status) {
 		Refused: refusalNotice(h.q.post, h.apply),
 		Open:    func() { h.Show("window") },
 		Type:    func() { h.Show("hud") },
+		Convs:   func() { h.Show("conversations") },
+		Plugins: plugs,
 	}, st)
 	if err == nil {
 		h.menu, err = newMacTray(h.host, m, h.q.post)
@@ -301,8 +352,13 @@ func (h *HUD) startMenu(ctl core.Controller, st core.Status) {
 // apply takes one controller event. Main thread.
 func (h *HUD) apply(ev core.Event) {
 	h.loop.apply(ev)
+	if ev.Kind == core.EvSettings {
+		h.retheme(h.prefs.ctl.Settings().Theme)
+		h.keys.follow(h.prefs.ctl.Settings())
+	}
 	h.prompt.follow(ev)
 	h.prefs.follow(ev)
+	h.convs.follow(ev)
 }
 
 // overlayLink adapts the overlay's registration to the loop's view of it.
@@ -344,6 +400,20 @@ func (p *macPlatform) screens() ([]screen, error) {
 	return ss, nil
 }
 
+// reducedMotion is "Reduce motion" in macOS's accessibility settings.
+func (p *macPlatform) reducedMotion() bool {
+	_, reduced, _ := p.host.looks()
+	return reduced
+}
+
+// inUse is the display with the keyboard focus. ss is in the order of the host's list.
+func (p *macPlatform) inUse(ss []screen) int {
+	if i := p.host.mainScreen(); i < len(ss) {
+		return i
+	}
+	return -1
+}
+
 func (p *macPlatform) newSurface(role surfaceRole, in pointerSink) (surfaceOps, error) {
 	m, err := newMacPanel(p, role, in)
 	if err != nil {
@@ -357,5 +427,7 @@ func (p *macPlatform) newText(sc scale) (textRaster, func() error, error) { retu
 func (p *macPlatform) setTimer(d time.Duration) error { return p.host.setTimer(d) }
 
 func (p *macPlatform) stopTimer() error { return p.host.stopTimer() }
+
+func (p *macPlatform) copyText(text string, done func(error)) { done(p.host.copyText(text)) }
 
 func (p *macPlatform) inputClock() uint64 { return p.host.uptime() }

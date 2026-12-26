@@ -21,6 +21,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/health"
 	"github.com/nathabonfim59/fazai/internal/ipc"
+	"github.com/nathabonfim59/fazai/internal/speech/local"
 	"github.com/nathabonfim59/fazai/internal/takeover"
 )
 
@@ -72,7 +73,37 @@ func doctorChecker(s core.Settings, w health.Watcher) *health.Checker {
 	}
 	probes = append(probes, desktopProbes()...)
 	probes = append(probes, browserStatusProbe(""))
+	if s.SpeakSteps || s.SpeakReplies {
+		probes = append(probes, speechProbe(s.SpeakEngine, newSpeechEngine))
+	}
 	return &health.Checker{Probes: probes}
+}
+
+// speechProbe asks the chosen voice engine whether it could speak. It is only run while speech is
+// on, says nothing aloud and is a warning at most: everything fazai says is on the screen too.
+func speechProbe(kind core.SpeakEngine, engines speechEngines) health.Probe {
+	return health.Probe{Checks: []health.Check{health.Speech}, Run: func(ctx context.Context) []health.Result {
+		r := health.Result{Check: health.Speech, Status: health.Failed, Fix: "Optional: choose a voice engine in Settings, or turn speech off."}
+		if kind == core.SpeakNone {
+			r.Summary = "No voice engine is chosen"
+			return []health.Result{r}
+		}
+		e := engines(kind)
+		if e == nil {
+			r.Summary = "The chosen voice engine isn't available in this build"
+			return []health.Result{r}
+		}
+		defer e.Close()
+		switch err := e.Status(ctx); {
+		case err == nil:
+			r.Status, r.Summary, r.Fix = health.OK, "Ready to speak", ""
+		case errors.Is(err, local.ErrNotDownloaded):
+			r.Summary, r.Fix = "Can't speak: "+err.Error(), `Optional: run "fazai voice download", or turn speech off.`
+		default:
+			r.Summary = "Can't speak: " + err.Error()
+		}
+		return []health.Result{r}
+	}}
 }
 
 // browserStatusProbe asks the running daemon whether its extension session is live. The browser

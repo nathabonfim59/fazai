@@ -11,6 +11,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 	"github.com/nathabonfim59/fazai/internal/ui/icon"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
+	"github.com/nathabonfim59/fazai/internal/ui/voice"
 )
 
 // hintChars bounds the natural width of wrapped descriptions so a row never asks for more
@@ -32,6 +33,7 @@ const stripsMaxH = 2 * style.RowHDescribed
 // GTK thread.
 type Page struct {
 	st        state
+	post      func(func()) bool
 	openSetup func()
 	syncing   bool // widgets are being set from the form: their signals are not edits
 
@@ -49,7 +51,12 @@ type Page struct {
 
 	language, followUp                    *gtk.Entry
 	agent, effort, approvals, edge, theme *choice
-	takeover, overlay                     *gtk.Switch
+	takeover, overlay, html               *gtk.Switch
+	htmlMissing                           *gtk.Label
+	htmlStatus                            func() string // nil leaves the switch out
+	speak                                 *speakGroup   // nil without a voice host
+	startup                               *startupGroup // nil without ShowStartup
+	setupCard                             *gtk.Box
 	picker                                *modelPicker
 	approvalWarning                       *gtk.Label
 	approvalWarningShown                  bool // cached by refresh: the draft is Yolo
@@ -63,10 +70,17 @@ type Page struct {
 // New builds the page on the GTK thread without reading or writing anything; Open hydrates
 // it. applied runs once per successful save with exactly the saved settings (the HUD edge and
 // overlay follow it); openSetup navigates to the Setup page. post is the window's main-loop
-// dispatch, part of the shared page constructor: this page never needs it, because every
-// Controller call it makes answers from memory.
-func New(ctl core.Controller, post func(func()) bool, applied func(core.Settings), openSetup func()) *Page {
-	p := &Page{st: state{ctl: ctl, applied: applied}, openSetup: openSetup}
+// dispatch; only the look for WebKitGTK and the voices need it, because every Controller call
+// answers from memory.
+//
+// htmlStatus says why plugins' own pages can't be shown here, "" when they can; it may look at
+// the disk. Without it the page has no switch for them. voices is what reads aloud; nil leaves the
+// Voice group out.
+func New(ctl core.Controller, post func(func()) bool, applied func(core.Settings), openSetup func(), htmlStatus func() string, voices voice.Host) *Page {
+	p := &Page{st: state{ctl: ctl, applied: applied}, post: post, openSetup: openSetup, htmlStatus: htmlStatus}
+	if voices != nil {
+		p.speak = newSpeakGroup(p, voices)
+	}
 	p.build()
 	p.render()
 	return p
@@ -83,6 +97,10 @@ func (p *Page) Open() {
 		return
 	}
 	p.content.SetSensitive(true)
+	p.lookForHTML()
+	if p.startup != nil {
+		p.startup.Look()
+	}
 	p.load()
 	p.requestModelsForDraft()
 	p.refresh()
@@ -116,6 +134,12 @@ func (p *Page) Apply(ev core.Event) {
 func (p *Page) Close() {
 	p.st.close()
 	p.openSetup = nil
+	if p.speak != nil {
+		p.speak.panel.Close()
+	}
+	if p.startup != nil {
+		p.startup.Close()
+	}
 	p.root.SetSensitive(false)
 }
 
@@ -137,8 +161,13 @@ func (p *Page) build() {
 	p.content.Append(p.buildAgent())
 	p.content.Append(p.buildApprovals())
 	p.content.Append(p.buildDictation())
+	p.content.Append(p.buildShortcuts())
+	if p.speak != nil {
+		p.content.Append(p.speak.box)
+	}
 	p.content.Append(p.buildScreen())
-	p.content.Append(p.buildSetup())
+	p.setupCard = p.buildSetup()
+	p.content.Append(p.setupCard)
 
 	p.scroll = gtk.NewScrolledWindow()
 	p.scroll.SetPolicy(gtk.PolicyNever, gtk.PolicyAutomatic)
@@ -271,10 +300,52 @@ func (p *Page) buildScreen() *gtk.Box {
 		func(f *Form, v string) { f.HUDEdge = core.HUDEdge(v) })
 	p.theme = p.newChoice(copybook.SettingsTheme, copybook.SettingsThemeHint, ThemeOptions(),
 		func(f *Form, v string) { f.Theme = core.Theme(v) })
-	return group(copybook.SettingsGroupScreen,
+	rows := []gtk.Widgetter{
 		inlineRow(icon.Pointer, copybook.SettingsOverlay, copybook.SettingsOverlayHint, p.overlay),
 		inlineRow(icon.Edge, copybook.SettingsHUDEdge, copybook.SettingsHUDEdgeHint, p.edge.box),
-		inlineRow(icon.Moon, copybook.SettingsTheme, copybook.SettingsThemeHint, p.theme.box))
+		inlineRow(icon.Moon, copybook.SettingsTheme, copybook.SettingsThemeHint, p.theme.box),
+	}
+	if p.htmlStatus != nil {
+		rows = append(rows, p.buildHTML())
+	}
+	return group(copybook.SettingsGroupScreen, rows...)
+}
+
+func (p *Page) buildHTML() *gtk.Box {
+	p.html = p.newSwitch(copybook.SettingsHTML, copybook.SettingsHTMLHint,
+		func(f *Form, on bool) { f.AllowHTML = on })
+	p.htmlMissing = newWrapped("", style.ClassDescription)
+	p.htmlMissing.AddCSSClass(style.ClassWarn)
+	p.htmlMissing.SetVisible(false)
+	text := rowText(copybook.SettingsHTML, copybook.SettingsHTMLHint)
+	text.Append(p.htmlMissing)
+	left := withIcon(icon.Picture, text)
+	left.SetHExpand(true)
+	left.SetVAlign(gtk.AlignCenter)
+	r := gtk.NewBox(gtk.OrientationHorizontal, style.Space16)
+	r.AddCSSClass(style.ClassRow)
+	r.Append(left)
+	r.Append(p.html)
+	return r
+}
+
+// lookForHTML asks off the GTK thread what is installed, each time the page is opened.
+func (p *Page) lookForHTML() {
+	if p.htmlStatus == nil {
+		return
+	}
+	go func() {
+		why := p.htmlStatus()
+		p.post(func() {
+			if p.st.closed {
+				return
+			}
+			if why != "" {
+				p.htmlMissing.SetText(copybook.SettingsHTMLMissing(why))
+			}
+			p.htmlMissing.SetVisible(why != "")
+		})
+	}()
 }
 
 // buildSetup is the link to the Setup page, where Hex, start at login and the key bindings
@@ -355,11 +426,8 @@ func (p *Page) newChoice(title, hint copybook.Key, opts []Option, set func(*Form
 		if i > 0 {
 			b.SetGroup(c.buttons[0])
 		}
-		// Ellipsized, so a narrow window shrinks the segments instead of widening the
-		// page; the accessible name stays whole.
-		text := newLabel(copybook.Text(o.Label))
-		text.SetEllipsize(pango.EllipsizeEnd)
-		b.SetChild(text)
+		// Never cut: beside them, the row's title and description wrap instead.
+		b.SetChild(newLabel(copybook.Text(o.Label)))
 		optionAbout := about
 		if o.Detail != "" {
 			optionAbout += " " + copybook.Text(o.Detail)
@@ -479,6 +547,12 @@ func (p *Page) load() {
 	p.theme.set(string(f.Theme))
 	p.takeover.SetActive(f.NeedTakeover)
 	p.overlay.SetActive(f.ShowOverlay)
+	if p.html != nil {
+		p.html.SetActive(f.AllowHTML)
+	}
+	if p.speak != nil {
+		p.speak.load(f)
+	}
 }
 
 func setText(e *gtk.Entry, v string) {
@@ -507,6 +581,9 @@ func (p *Page) render() {
 		describe(p.setup, copybook.Text(copybook.SettingsSetupLink), hint)
 	}
 	p.renderAgent()
+	if p.speak != nil {
+		p.speak.render()
+	}
 }
 
 // renderStrips applies the failure line, the notice text and the one rule for strip
@@ -533,6 +610,9 @@ func (p *Page) refresh() {
 	}
 	p.approvalWarningShown = p.st.form != nil && p.st.form.Approvals == core.ApproveYolo
 	p.effortShown = p.st.effortVisible()
+	if p.speak != nil {
+		p.speak.refresh()
+	}
 	if !p.effortShown {
 		for _, b := range p.effort.buttons {
 			if b.IsFocus() && len(p.agent.buttons) > 0 {

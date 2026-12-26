@@ -19,11 +19,16 @@ type dib struct {
 }
 
 // newDIB makes a w×h DIB, within the canvas bounds. On any failure it frees what it made.
-func newDIB(w, h int) (_ *dib, err error) {
+func newDIB(w, h int) (*dib, error) {
 	n, err := canvasBytes(w, h)
 	if err != nil {
 		return nil, err
 	}
+	return makeDIB(w, h, n)
+}
+
+// makeDIB is newDIB for a size the caller checked; n is w*h*4.
+func makeDIB(w, h, n int) (_ *dib, err error) {
 	// ABI: CreateCompatibleDC(NULL) returns a memory DC compatible with the screen, freed by
 	// DeleteDC.
 	dc, lastErr := call(procCreateCompatibleDC, 0)
@@ -100,7 +105,12 @@ func (d *dib) close() error {
 
 // layered presents canvases on a layered window. It keeps one DIB the size of the last frame
 // and makes a new one only when the size changes. It belongs to the window's thread.
-type layered struct{ d *dib }
+type layered struct {
+	d *dib
+	// large is for what may fill a screen, a plugin's view or the markers: its canvas has bounds
+	// of its own.
+	large bool
+}
 
 // present shows c as hwnd's whole content with its top-left at device (x, y) on the virtual
 // desktop, per-pixel alpha from the premultiplied canvas.
@@ -141,18 +151,80 @@ func (l *layered) present(hwnd windows.HWND, c *canvas, x, y int) error {
 	return nil
 }
 
+// presentPart is present for a canvas of which only part changed since the last one: that part's
+// rows are copied, and Windows composes no more than that. When that fails the whole is shown.
+func (l *layered) presentPart(hwnd windows.HWND, c *canvas, x, y int, part pxRect) error {
+	part = part.intersect(c.bounds())
+	if l.d == nil || l.d.w != c.w || l.d.h != c.h || part.empty() || l.updatePart(hwnd, c, x, y, part) != nil {
+		return l.present(hwnd, c, x, y)
+	}
+	return nil
+}
+
+func (l *layered) updatePart(hwnd windows.HWND, c *canvas, x, y int, part pxRect) error {
+	px, err := int32Of(x)
+	if err != nil {
+		return err
+	}
+	py, err := int32Of(y)
+	if err != nil {
+		return err
+	}
+	// The DIB may still be read by an earlier batched call; flush before overwriting it.
+	if err := flush(); err != nil {
+		return err
+	}
+	to := l.d.pixels()
+	for row := part.y0; row < part.y1; row++ {
+		i, j := (row*c.w+part.x0)*4, (row*c.w+part.x1)*4
+		copy(to[i:j], c.pix[i:j])
+	}
+	pos, sz, src := point{px, py}, size{int32(c.w), int32(c.h)}, point{}
+	blend := blendFunction{op: acSrcOver, alpha: 0xff, format: acSrcAlpha}
+	dirty := rect{int32(part.x0), int32(part.y0), int32(part.x1), int32(part.y1)}
+	info := updateLayeredInfo{pos: &pos, sz: &sz, src: l.d.dc, srcPos: &src, blend: &blend, flags: ulwAlpha, dirty: &dirty}
+	info.size = uint32(unsafe.Sizeof(info))
+	// ABI: UpdateLayeredWindowIndirect(HWND, const UPDATELAYEREDWINDOWINFO*) returns BOOL. The
+	// structure points at Go memory, pinned with it for the call; Windows keeps none of it.
+	var pin runtime.Pinner
+	defer pin.Unpin()
+	pin.Pin(&pos)
+	pin.Pin(&sz)
+	pin.Pin(&src)
+	pin.Pin(&blend)
+	pin.Pin(&dirty)
+	r, lastErr := call(procUpdateLayeredWindowIndirect, uintptr(hwnd), uintptr(unsafe.Pointer(&info)))
+	runtime.KeepAlive(&info)
+	if r == 0 {
+		return failed("update part of a layered window", lastErr)
+	}
+	return nil
+}
+
 // ensure keeps a w×h DIB, reusing the current one when it already has that size.
 func (l *layered) ensure(w, h int) error {
 	if l.d != nil && l.d.w == w && l.d.h == h {
 		return nil
 	}
 	err := l.close()
-	d, nerr := newDIB(w, h)
+	make := newDIB
+	if l.large {
+		make = func(w, h int) (*dib, error) { return makeDIB(w, h, w*h*4) }
+	}
+	d, nerr := make(w, h)
 	if nerr != nil {
 		return errors.Join(nerr, err)
 	}
 	l.d = d
 	return err
+}
+
+// trim is close once Windows has read what it was given last.
+func (l *layered) trim() error {
+	if l.d == nil {
+		return nil
+	}
+	return errors.Join(flush(), l.close())
 }
 
 // close frees the DIB; the layered window keeps the last content it was given.

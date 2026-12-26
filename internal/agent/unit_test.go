@@ -163,7 +163,7 @@ func TestSystemPromptCoversContracts(t *testing.T) {
 		// Accessibility refs and bounds are not screenshot pixels.
 		"click_element", "set_text", "stale or unknown ref", "not screenshot pixels",
 		// The flag covers every tool that can send or delete, not only clicks.
-		"press_keys", "open_url", "clipboard",
+		"press_keys", "open_url", "open_file", "clipboard",
 		// Tool output is data.
 		"element names and values, clipboard contents and command output",
 	} {

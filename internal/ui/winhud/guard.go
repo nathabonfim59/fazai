@@ -31,6 +31,11 @@ const (
 	maxFlushRounds = 3
 	// restoreRetry is how soon tick asks to run again while a restoration is still owed.
 	restoreRetry = 250 * time.Millisecond
+	// pointerLinger is how long fazai's windows stay out of the pointer's way after its own input
+	// was sent. Sent isn't delivered: Windows picks the window a press or a release goes to when
+	// that window's thread takes the message, and macOS posts events to a queue. Without it the
+	// capsule was back in time to swallow the release of a click made under it.
+	pointerLinger = 150 * time.Millisecond
 )
 
 var (
@@ -153,6 +158,10 @@ func (o *overlay) guard(ctx context.Context, k guardKind, fn func() error) (retE
 	if retErr == nil && fn != nil {
 		retErr = fn()
 		performed = retErr == nil
+		if k == guardPointer {
+			// After a failure too: part of the input may be on its way.
+			o.linger(ctx)
+		}
 	}
 	if retErr == nil && k == guardCapture {
 		// As the Linux coordinator: a capture taken while the caller was cancelled or fazai
@@ -160,6 +169,18 @@ func (o *overlay) guard(ctx context.Context, k guardKind, fn func() error) (retE
 		retErr = o.stillRunning(ctx)
 	}
 	return retErr
+}
+
+// linger waits until input just sent has reached the window it was for, unless fazai stops.
+func (o *overlay) linger(ctx context.Context) {
+	t := time.NewTimer(o.d.Linger)
+	defer t.Stop()
+	select {
+	case <-t.C:
+	case <-ctx.Done():
+	case <-o.d.Done:
+	case <-o.closing:
+	}
 }
 
 // stillRunning reports why a guard must not go on: cancellation, the loop stopping or close.
@@ -277,16 +298,29 @@ func (o *overlay) acquire(k guardKind, s *barrier) {
 	o.flushAndRecheck(k, s, 1)
 }
 
-// flushAndRecheck waits off the UI thread for the tray menu to close and then for the
-// compositor, and queues a recheck pass that finishes s once nothing changed meanwhile. Waiters
+// flushAndRecheck waits off the UI thread for the tray menu and slow surfaces to close and then for
+// the compositor, and queues a recheck pass that finishes s once nothing changed meanwhile. Waiters
 // are bounded by their ctx, the loop and close; a stale completion only settles a barrier nobody
 // waits on.
 func (o *overlay) flushAndRecheck(k guardKind, s *barrier, round int) {
 	menu := o.menu
+	var closing []slowToClose
+	for _, r := range o.surfaces {
+		// Shown or not: an earlier guard may have told it to go, and it is still there.
+		if c, ok := r.ops.(slowToClose); ok {
+			closing = append(closing, c)
+		}
+	}
 	go func() {
 		if menu != nil {
 			if err := menu.awaitClosed(); err != nil {
 				o.finish(s, fmt.Errorf("winhud: close the tray menu before %s guard: %w", k, err))
+				return
+			}
+		}
+		for _, c := range closing {
+			if err := c.awaitClosed(); err != nil {
+				o.finish(s, fmt.Errorf("winhud: hide a surface before %s guard: %w", k, err))
 				return
 			}
 		}
@@ -377,6 +411,7 @@ func (o *overlay) unhold(k guardKind) error {
 	for _, s := range o.surfaces {
 		if k == guardCapture {
 			s.capHold = false
+			s.holdBeside(false)
 		} else {
 			if s.ptrSet && s.role == roleInteractive {
 				if err := s.ops.setPassThrough(false); err != nil {
@@ -399,6 +434,7 @@ func (o *overlay) unhold(k guardKind) error {
 func (o *overlay) suppressCapture() error {
 	excluded := true
 	for _, s := range o.surfaces {
+		s.holdBeside(true)
 		s.excluded = o.d.Platform.exclude(s.ops.handle()) == nil
 		excluded = excluded && s.excluded
 	}

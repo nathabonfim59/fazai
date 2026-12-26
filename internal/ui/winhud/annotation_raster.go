@@ -66,7 +66,7 @@ func strokeShape[S centreLine](c *canvas, s S, lw float64, p premul) {
 // clampInt converts a pixel coordinate already rounded to a whole number, clamping it far past
 // any canvas first so the conversion cannot overflow; NaN becomes 0.
 func clampInt(v float64) int {
-	const lim = maxSide + 2
+	const lim = maxViewSide + 2
 	if !(v > -lim) {
 		if math.IsNaN(v) {
 			return 0

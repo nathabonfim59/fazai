@@ -7,8 +7,8 @@ pkgdesc="Voice computer-use assistant for Wayland (niri first): dictate with Hex
 arch=('x86_64' 'aarch64')
 url="https://github.com/nathabonfim59/fazai"
 license=('MIT')
-depends=('gtk4' 'gtk4-layer-shell')
-makedepends=('go' 'git' 'pkgconf' 'gobject-introspection')
+depends=('gtk4' 'gtk4-layer-shell' 'alsa-lib')
+makedepends=('go' 'cargo' 'git' 'pkgconf' 'gobject-introspection')
 # Hex (dictation) and the claude CLI (your Claude Code subscription) are not
 # Arch packages; install and log in to both separately before using fazai.
 optdepends=(
@@ -17,6 +17,10 @@ optdepends=(
   'gtk3: launching .desktop apps via gtk-launch'
   'at-spi2-core: accessibility tree tools (AT-SPI bus)'
   'inter-font: recommended HUD font (falls back to system sans)'
+  'webkitgtk-6.0: custom HTML screens (off by default)'
+  'speech-dispatcher: reading steps aloud with a system voice (off by default)'
+  'espeak-ng: a basic system voice, English and Portuguese'
+  'rhvoice-voice-leticia-f123: a better Portuguese system voice'
 )
 provides=('fazai')
 conflicts=('fazai')
@@ -41,6 +45,12 @@ build() {
   go build -buildmode=pie -trimpath -mod=readonly -modcacherw \
     -ldflags "-linkmode=external -s -w -X main.version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)" \
     -o "$srcdir/fazai-bin" ./cmd/fazai
+  # Runs every command; static, so that it starts at once.
+  CGO_ENABLED=0 go build -trimpath -mod=readonly -modcacherw -ldflags "-s -w" \
+    -o "$srcdir/fazai-keeper" ./cmd/fazai-keeper
+  # The local voice model's program. Its flags come from the Makefile and not from makepkg's
+  # RUSTFLAGS, which would replace those the model needs.
+  env -u RUSTFLAGS CARGO_TARGET_DIR="$srcdir/voice-target" make voice
 }
 
 check() {
@@ -51,12 +61,16 @@ check() {
 
 package() {
   install -Dm755 "$srcdir/fazai-bin" "$pkgdir/usr/bin/fazai"
+  install -Dm755 "$srcdir/fazai-keeper" "$pkgdir/usr/lib/fazai/fazai-keeper"
+  install -Dm755 "$srcdir/fazai/bin/fazai-voice" "$pkgdir/usr/lib/fazai/fazai-voice"
   install -Dm644 "$srcdir/fazai/packaging/fazai.service" "$pkgdir/usr/lib/systemd/user/fazai.service"
   install -Dm644 "$srcdir/fazai/packaging/fazai.desktop" "$pkgdir/usr/share/applications/fazai.desktop"
-  install -Dm644 "$srcdir/fazai/packaging/niri-binds.kdl" "$pkgdir/usr/share/doc/fazai/niri-binds.kdl"
+  install -Dm644 -t "$pkgdir/usr/share/doc/fazai" "$srcdir/fazai/packaging/niri-binds.kdl" \
+    "$srcdir/fazai/packaging/sway-binds.conf" "$srcdir/fazai/packaging/hyprland-binds.lua" "$srcdir/fazai/packaging/hyprland-binds.conf"
   install -Dm644 "$srcdir/fazai/docs/browser.md" "$pkgdir/usr/share/doc/fazai/browser.md"
   for f in manifest.json worker.js worker-transport.js commands.js snapshot.js content.js; do
     install -Dm644 "$srcdir/fazai/extension/$f" "$pkgdir/usr/share/fazai/extension/$f"
   done
   install -Dm644 "$srcdir/fazai/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$srcdir/fazai/voice/THIRD-PARTY-NOTICES.txt" "$pkgdir/usr/share/licenses/$pkgname/THIRD-PARTY-NOTICES-fazai-voice.txt"
 }

@@ -44,6 +44,41 @@ func TestCaptureWithExclusionKeepsSurfacesUp(t *testing.T) {
 	}
 }
 
+// withList is a surface like a page's view, which can open a window no exclusion covers.
+type withList struct {
+	*fakeSurface
+	held bool
+}
+
+func (s *withList) holdBeside(on bool) { s.held = on }
+
+func TestCaptureHoldsWhatOpensBesideASurface(t *testing.T) {
+	r := newRig(t)
+	add := func() *withList {
+		t.Helper()
+		s := &withList{fakeSurface: r.surface()}
+		ref, err := r.o.register(roleInteractive, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := ref.setIntended(true); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	early := add()
+	g := r.held(t, context.Background(), guardCapture, nil)
+	if late := add(); !early.held || !late.held || !early.visible {
+		t.Errorf("during a capture: held %t, one made meanwhile %t, the view up %t", early.held, late.held, early.visible)
+	}
+	if err := g.finish(t, r.loop); err != nil {
+		t.Fatal(err)
+	}
+	if early.held {
+		t.Error("held after the capture")
+	}
+}
+
 func TestCaptureHidesEverythingWhenAnyExclusionFails(t *testing.T) {
 	r := newRig(t)
 	a, _ := r.shown(t, roleInteractive)
@@ -86,6 +121,60 @@ func TestFlushRunsOffTheUIThreadBeforeFn(t *testing.T) {
 			if _, f := r.plat.counts(); f != 1 {
 				t.Fatalf("flushes = %d, want 1", f)
 			}
+			if err := g.finish(t, r.loop); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// slowSurface goes some time after it was told to, like the system's file chooser.
+type slowSurface struct {
+	*fakeSurface
+	gone chan struct{}
+	wait time.Duration
+}
+
+func (s *slowSurface) awaitClosed() error {
+	select {
+	case <-s.gone:
+		return nil
+	case <-time.After(s.wait):
+		return errFake
+	}
+}
+
+func TestGuardsWaitForASlowSurface(t *testing.T) {
+	for k := range guardKinds {
+		t.Run(k.String(), func(t *testing.T) {
+			r := newRig(t)
+			s := &slowSurface{fakeSurface: r.surface(), gone: make(chan struct{}), wait: 30 * time.Millisecond}
+			s.passErr = errWindowTakesInput
+			r.plat.failExcluding(s.h, errFake)
+			ref, err := r.o.register(roleWindow, s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := ref.setIntended(true); err != nil {
+				t.Fatal(err)
+			}
+			g := startGuard(r.o, context.Background(), k, nil)
+			if err := g.wait(t, r.loop); !errors.Is(err, errFake) || g.ran.Load() {
+				t.Fatalf("a surface that stays: %v, fn ran %t", err, g.ran.Load())
+			}
+
+			// The next one finds it still going, waits off the UI thread, and gets through.
+			s.wait = testWait
+			g = startGuard(r.o, context.Background(), k, nil)
+			r.loop.waitQueued(t, 1)
+			r.loop.pump()
+			time.Sleep(20 * time.Millisecond)
+			r.loop.pump()
+			if _, flushes := r.plat.counts(); g.ran.Load() || flushes != 0 {
+				t.Fatalf("fn ran %t and %d flushes with the surface still there", g.ran.Load(), flushes)
+			}
+			close(s.gone)
+			g.enter(t, r.loop)
 			if err := g.finish(t, r.loop); err != nil {
 				t.Fatal(err)
 			}
@@ -780,5 +869,42 @@ func TestLostExclusionAtRecheckHidesEverything(t *testing.T) {
 	}
 	if !a.visible || !b.visible {
 		t.Fatal("not restored")
+	}
+}
+
+// Input just sent may not have reached the window under the capsule: Windows picks the window when
+// that window's thread takes the message. The capsule comes back only after a while.
+func TestThePointerGuardOutlastsTheInputSent(t *testing.T) {
+	for _, fnErr := range []error{nil, errFake} {
+		r := newRig(t)
+		s, _ := r.shown(t, roleInteractive)
+		r.o.d.Linger = time.Hour
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		g := r.held(t, ctx, guardPointer, fnErr)
+		close(g.proceed)
+		for range 20 {
+			r.loop.pump()
+			time.Sleep(time.Millisecond)
+		}
+		if !s.pass || r.o.inputAllowed() {
+			t.Errorf("fn returned %v: the capsule takes the mouse again at once", fnErr)
+		}
+		cancel()
+		if err := g.wait(t, r.loop); !errors.Is(err, fnErr) || fnErr == nil && err != nil {
+			t.Errorf("fn returned %v: the guard ended with %v", fnErr, err)
+		}
+		r.loop.pump()
+		if s.pass {
+			t.Errorf("fn returned %v: the capsule never takes the mouse again", fnErr)
+		}
+	}
+	// Nothing is on its way after a capture.
+	r := newRig(t)
+	r.o.d.Linger = time.Hour
+	g := r.held(t, context.Background(), guardCapture, nil)
+	close(g.proceed)
+	if err := g.wait(t, r.loop); err != nil {
+		t.Error(err)
 	}
 }

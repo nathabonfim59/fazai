@@ -264,8 +264,9 @@ type screencopyBuffer struct {
 }
 
 // captureOutput copies one output's pixels via zwlr_screencopy_v1 into an RGBA image in the output's
-// displayed orientation (wl_output.transform and y-invert applied). The cursor is never drawn.
-func (s *waylandSession) captureOutput(o *waylandOutput) (*image.RGBA, error) {
+// displayed orientation (wl_output.transform and y-invert applied; upright means that the compositor
+// has applied the transform already). The cursor is never drawn.
+func (s *waylandSession) captureOutput(o *waylandOutput, upright bool) (*image.RGBA, error) {
 	if s.screencopy == 0 || s.shm == 0 {
 		return nil, errScreencopyUnsupported
 	}
@@ -372,6 +373,9 @@ func (s *waylandSession) captureOutput(o *waylandOutput) (*image.RGBA, error) {
 		return nil, err
 	}
 	img := shmToRGBA(raw, *chosen, flags&1 != 0)
+	if upright {
+		return img, nil
+	}
 	return orientImage(img, o.Transform), nil
 }
 

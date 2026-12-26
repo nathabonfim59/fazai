@@ -64,6 +64,9 @@ type Approval struct {
 	StepID   string
 	Title    string
 	Detail   string
+	Prose    bool
+	How      string
+	Note     string
 	Risk     string
 	Expires  time.Time
 	Answered bool

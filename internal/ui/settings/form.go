@@ -1,8 +1,7 @@
 // Package settings is the settings window's editable state (B-M3): a GTK-free value form the
 // page binds its widgets to. newForm hydrates plain fields from a core.Settings snapshot;
 // edits are plain field writes, so nothing is validated or sent until an explicit save.
-// Fields the form does not edit — SpeakReplies now, future additions later — ride through
-// untouched.
+// Fields the form does not edit ride through untouched.
 package settings
 
 import (
@@ -34,6 +33,17 @@ type Form struct {
 	ShowOverlay    bool
 	HUDEdge        core.HUDEdge
 	Theme          core.Theme
+	AllowHTML      bool
+
+	// The system-wide shortcuts as stored; see Shortcuts, which edits them.
+	TalkShortcut, TypeShortcut string
+
+	// Reading aloud: see speak.go for the engine, whose voices go with it, and for speed and
+	// volume, where 0 is the default.
+	SpeakSteps, SpeakReplies   bool
+	SpeakEngine                core.SpeakEngine
+	SpeakVoiceEN, SpeakVoicePT string
+	SpeakSpeed, SpeakVolume    int
 
 	base core.Settings
 }
@@ -75,6 +85,12 @@ func (f *Form) Reset() {
 	f.ShowOverlay = f.base.ShowOverlay
 	f.HUDEdge = f.base.HUDEdge
 	f.Theme = f.base.Theme
+	f.AllowHTML = f.base.AllowHTML
+	f.TalkShortcut, f.TypeShortcut = f.base.TalkShortcut, f.base.TypeShortcut
+	f.SpeakSteps, f.SpeakReplies = f.base.SpeakSteps, f.base.SpeakReplies
+	f.SpeakEngine = f.base.SpeakEngine
+	f.SpeakVoiceEN, f.SpeakVoicePT = f.base.SpeakVoiceEN, f.base.SpeakVoicePT
+	f.SpeakSpeed, f.SpeakVolume = f.base.SpeakSpeed, f.base.SpeakVolume
 }
 
 // SetAgent selects agent and clears Model on a real switch: a model ID belongs to the agent
@@ -99,8 +115,7 @@ func (f *Form) Dirty() bool {
 	return err != nil || set != f.base
 }
 
-// settings folds the fields over the snapshot, preserving SpeakReplies and any other field
-// the form does not edit.
+// settings folds the fields over the snapshot, preserving any field the form does not edit.
 func (f *Form) settings() (core.Settings, error) {
 	d, err := time.ParseDuration(f.ContinueWithin)
 	if err != nil {
@@ -122,6 +137,12 @@ func (f *Form) settings() (core.Settings, error) {
 	set.ShowOverlay = f.ShowOverlay
 	set.HUDEdge = f.HUDEdge
 	set.Theme = f.Theme
+	set.AllowHTML = f.AllowHTML
+	set.TalkShortcut, set.TypeShortcut = f.TalkShortcut, f.TypeShortcut
+	set.SpeakSteps, set.SpeakReplies = f.SpeakSteps, f.SpeakReplies
+	set.SpeakEngine = f.SpeakEngine
+	set.SpeakVoiceEN, set.SpeakVoicePT = f.SpeakVoiceEN, f.SpeakVoicePT
+	set.SpeakSpeed, set.SpeakVolume = f.SpeakSpeed, f.SpeakVolume
 	return set, nil
 }
 

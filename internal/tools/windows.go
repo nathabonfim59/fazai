@@ -103,7 +103,7 @@ func focusWindowDef() *toolDef {
 			}
 			gen := r.generation()
 			step := core.Step{Tool: "focus_window", Title: fmt.Sprintf("Focusing “%s”", label),
-				Detail: stepDetail(actual, args)}
+				Detail: actual, Note: agentNote(args)}
 			return Prepared{Step: step, Run: func(ctx context.Context) (mcp.CallResult, error) {
 				if err := ctx.Err(); err != nil {
 					return mcp.CallResult{}, err

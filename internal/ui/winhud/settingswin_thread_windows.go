@@ -14,8 +14,11 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"github.com/nathabonfim59/fazai/internal/autostart"
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 	"github.com/nathabonfim59/fazai/internal/ui/settings"
+	"github.com/nathabonfim59/fazai/internal/ui/voice"
 )
 
 // The settings window lives on a thread of its own, as the tray does: moving, resizing and
@@ -47,6 +50,8 @@ type settingsHost struct {
 	guarded func() bool
 	// applied runs once per successful save.
 	applied func(core.Settings)
+	// html is why plugins' HTML pages can't be shown here, "" when they can.
+	html func() string
 }
 
 // settingsWindow is the settings thread, its window and the model behind it.
@@ -66,6 +71,22 @@ type settingsWindow struct {
 	// Settings-thread state.
 	model *settings.Model
 	view  settingsView
+	html  string // host.html's last answer
+	real  bool   // a click or key of the user's is being handled
+
+	login   autostart.Host    // set before start; nil without a way to start at login
+	startup *settings.Startup // works through login
+
+	voices voice.Host       // set before start; nil without voices
+	speech *settings.Speech // works through voices
+
+	rec *settings.Recorder // of the shortcuts; nil without a prompt, which holds them
+
+	plugs *pluginsWindow // on the same thread; nil without plugins. Set before start.
+	convs *convsWindow   // the same for the conversations
+	// More windows of this thread, set before start; nil only in tests.
+	setup  *setupWindow
+	prompt *promptWindow
 }
 
 func newSettingsWindow(host settingsHost) *settingsWindow {
@@ -94,13 +115,41 @@ func (w *settingsWindow) open() { w.post("open", w.present) }
 
 // event hands the model the events the page shows; the rest never wake the thread.
 func (w *settingsWindow) event(ev core.Event) {
+	if w.convs != nil {
+		w.convs.event(ev)
+	}
+	if w.prompt != nil {
+		w.prompt.follow(ev)
+	}
+	if w.setup != nil {
+		w.setup.follow(ev)
+	}
 	switch ev.Kind {
 	case core.EvNotice, core.EvHealth, core.EvModels, core.EvSettings:
 		w.post(string(ev.Kind), func() {
-			if w.model.Apply(ev) {
+			if ev.Kind == core.EvSettings {
+				w.retheme(w.ctl.Settings().Theme)
+			}
+			if w.model.Apply(ev) || ev.Kind == core.EvSettings { // a new shortcut may not work
 				w.refresh()
 			}
 		})
+	}
+}
+
+// retheme gives the thread's windows a saved theme. Settings thread.
+func (w *settingsWindow) retheme(t core.Theme) {
+	if w.view.skin != nil {
+		w.view.skin.choose(t)
+	}
+	if w.plugs != nil && w.plugs.skin != nil {
+		w.plugs.skin.choose(t)
+	}
+	if w.convs != nil && w.convs.skin != nil {
+		w.convs.skin.choose(t)
+	}
+	if w.setup != nil && w.setup.skin != nil {
+		w.setup.skin.choose(t)
 	}
 }
 
@@ -128,12 +177,38 @@ func (w *settingsWindow) loop() (err error) {
 		w.mu.Lock()
 		w.t = nil
 		w.mu.Unlock()
+		if w.plugs != nil {
+			err = errors.Join(err, w.plugs.destroy())
+		}
+		if w.convs != nil {
+			err = errors.Join(err, w.convs.destroy())
+		}
+		if w.setup != nil {
+			err = errors.Join(err, w.setup.destroy())
+		}
+		if w.prompt != nil {
+			err = errors.Join(err, w.prompt.destroy())
+		}
 		err = errors.Join(err, w.destroy())
 		release()
 		err = errors.Join(err, t.close())
 	}()
 	w.model = settings.NewModel(w.ctl, w.host.applied)
-	t.filter = w.filter
+	if w.prompt != nil {
+		w.rec = settings.NewRecorder(w.model, &w.prompt.keys, shortcut.Windows)
+	}
+	if w.login != nil {
+		w.startup = settings.NewStartup(w.login, func(fn func()) bool { return w.q.post(fn) == nil }, w.refresh)
+		defer w.startup.Close()
+	}
+	if w.voices != nil {
+		w.speech = settings.NewSpeech(w.model, w.voices, func(fn func()) bool { return w.q.post(fn) == nil }, w.refresh)
+		defer w.speech.Close()
+	}
+	t.filter = func(m *msg) bool {
+		return (w.prompt != nil && w.prompt.filter(m)) || (w.plugs != nil && w.plugs.filter(m)) ||
+			(w.convs != nil && w.convs.filter(m)) || (w.setup != nil && w.setup.filter(m)) || w.filter(m)
+	}
 	w.mu.Lock()
 	w.t = t
 	halt := w.halt
@@ -143,6 +218,9 @@ func (w *settingsWindow) loop() (err error) {
 	}
 	if err := w.q.attach(t.signalWake); err != nil {
 		return err
+	}
+	if w.prompt != nil {
+		w.prompt.start()
 	}
 	return t.run(w.q.drain, func() {}, func() {})
 }

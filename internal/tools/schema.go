@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strings"
 )
 
 // argSpec declares one tool argument. It is the single source for both the published JSON schema
@@ -221,11 +222,8 @@ func metaArgs() []argSpec {
 	}
 }
 
-// stepDetail builds the step's detail line: the actual payload first (the user must see the real
-// effect), then the model's consequential detail appended.
-func stepDetail(actual string, args map[string]any) string {
-	if d := argStr(args, "detail"); d != "" {
-		return actual + " — " + d
-	}
-	return actual
+// agentNote is what the model says about a step (Step.Note), on one line: a line break in it would
+// let it start a line that looks like fazai's.
+func agentNote(args map[string]any) string {
+	return strings.Join(strings.Fields(argStr(args, "detail")), " ")
 }

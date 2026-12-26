@@ -30,8 +30,8 @@ const (
 // winDesktop is everything the Windows app and clipboard tools ask of the OS. Tests replace winOS.
 type winDesktop interface {
 	programLocator
-	// shellOpen asks the shell to open file (an absolute .exe, a shell:AppsFolder ID or an http(s)
-	// URL) with dir as the working directory of what it starts. It checks ctx last thing before
+	// shellOpen asks the shell to open file (an absolute .exe, a shell:AppsFolder ID, an http(s)
+	// URL or a document open_file checked) with dir as the working directory of what it starts. It checks ctx last thing before
 	// ShellExecute, which itself cannot be interrupted.
 	shellOpen(ctx context.Context, file, dir string) error
 	readClipboard() (text string, dropped int64, err error)

@@ -73,7 +73,7 @@ func TestLiveSettings(t *testing.T) {
 	ctl := newPickerCtl(t, base)
 	var log appliedLog
 	setups := 0
-	p := New(ctl, w.Post, log.fn, func() { setups++ })
+	p := New(ctl, w.Post, log.fn, func() { setups++ }, nil, nil)
 	t.Cleanup(p.Close)
 	p.Open()
 	if len(ctl.requests) != 1 || ctl.requests[0] != core.AgentClaude {
@@ -420,13 +420,7 @@ func TestLiveSettings(t *testing.T) {
 	if p.root.Width() != maxPageMinW {
 		t.Fatalf("page is %d wide, want %d", p.root.Width(), maxPageMinW)
 	}
-	for _, ch := range []*choice{p.effort, p.approvals, p.edge} {
-		for i, b := range ch.buttons {
-			if segmentText(t, b).Layout().IsEllipsized() {
-				t.Errorf("segment %q is cut short at %d wide", ch.values[i], maxPageMinW)
-			}
-		}
-	}
+	requireUncut(t, p, p.agent, p.effort, p.approvals, p.edge, p.theme)
 	requireApprovalWidths(t, p, maxPageMinW)
 	if h := p.strips.Height(); h > stripsMaxH {
 		t.Errorf("feedback strips %d tall, want at most %d", h, stripsMaxH)
@@ -451,6 +445,8 @@ func TestLiveSettings(t *testing.T) {
 	c = w.Capture("settings-narrow-light")
 	requireFill(t, c, "panel margin", panelPoint(p), style.Light.Panel)
 	requireSegment(t, c, p, p.effort, "max", style.Light)
+	scrollIntoView(t, w, p, p.edge.box, p.theme.box)
+	w.Capture("settings-theme-540-light")
 	activate(t, w, "dismiss the long notice", p.dismiss)
 	p.root.SetMarginEnd(0)
 
@@ -521,7 +517,7 @@ func TestLiveSettingsPicker(t *testing.T) {
 	base.Effort = "high"
 	ctl := newPickerCtl(t, base)
 	ctl.health = core.Health{Claude: "Claude Code isn't logged in"}
-	p := New(ctl, w.Post, nil, nil)
+	p := New(ctl, w.Post, nil, nil, nil, nil)
 	t.Cleanup(p.Close)
 	p.Open()
 
@@ -1490,6 +1486,23 @@ func tabToSegment(t *testing.T, p *Page, c *choice, v string) *gtk.ToggleButton 
 	}
 	t.Fatalf("Tab focus did not reach segment %q of %v", v, c.values)
 	return nil
+}
+
+// requireUncut proves that every segment has the room its text asks for, inside the page.
+func requireUncut(t *testing.T, p *Page, choices ...*choice) {
+	t.Helper()
+	root := boundsIn(t, p, p.root)
+	for _, ch := range choices {
+		for i, b := range ch.buttons {
+			_, want, _, _ := segmentText(t, b).Measure(gtk.OrientationHorizontal, -1)
+			if got := segmentText(t, b).Width(); got < want || segmentText(t, b).Layout().IsEllipsized() {
+				t.Errorf("segment %q has %d for a text %d wide on a page of %d", ch.values[i], got, want, p.root.Width())
+			}
+			if r := boundsIn(t, p, b); r.X < root.X || r.X+r.W > root.X+root.W {
+				t.Errorf("segment %q %+v is outside the page %+v", ch.values[i], r, root)
+			}
+		}
+	}
 }
 
 // requireApprovalWidths proves the four approval segments keep their natural widths inside

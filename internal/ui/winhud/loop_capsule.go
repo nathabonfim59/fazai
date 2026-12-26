@@ -19,19 +19,31 @@ import (
 // cannot be prepared hides the capsule (never an older frame: a stale question, or one missing
 // its Yolo marker) and stops the HUD.
 func (l *hudLoop) syncCapsule() error {
+	v := l.model.View()
+	if err := l.followUser(v); err != nil {
+		return errors.Join(err, l.hideAll())
+	}
 	l.dirty = false
 	place := l.placeDirty
 	l.placeDirty = false
 	if l.painter == nil {
 		return l.hideAll()
 	}
-	changed, err := l.painter.prepare(l.model.View(), l.bounds)
+	if p := &l.motion.pose; place && !p.Shown() && !p.Gone() {
+		// On its way out where it no longer belongs: gone, so it can open in the new place.
+		p.Land()
+		l.motion.stop()
+		if err := l.passive.want(false); err != nil {
+			return errors.Join(err, l.hideAll())
+		}
+	}
+	changed, err := l.painter.prepare(v, l.bounds)
 	if err != nil {
 		return errors.Join(fmt.Errorf("winhud: prepare the HUD: %w", err), l.hideAll())
 	}
 	f := l.painter.current()
 	if f.Empty() {
-		return l.hideAll()
+		return errors.Join(l.dropTargets(), l.leave())
 	}
 	if !changed && !place && f == l.frame {
 		return nil
@@ -46,6 +58,7 @@ func (l *hudLoop) syncCapsule() error {
 	}
 	w, h := l.painter.size()
 	x, y := l.sc.place(l.scr.work, w, h, l.settings.edge)
+	l.aim(f, w, h, place && l.motion.pose.Shown())
 	if err := l.present(f, x, y); err != nil {
 		return errors.Join(err, l.hideAll())
 	}
@@ -76,7 +89,17 @@ func (l *hudLoop) paintFrame() error {
 	if err := l.painter.paint(&l.rest, Target{}); err != nil {
 		return err
 	}
+	opening := l.frame == nil
+	if opening {
+		l.motion.setReduced(l.plat.reducedMotion(), l.now())
+	}
+	l.motion.show(l.painter.current(), opening)
+	l.painter.drawMark(&l.rest, l.motion.field, l.motion.tint.Color())
 	for i := range l.painter.tiles {
+		if l.painter.tiles[i].target.Action == ActionBody {
+			l.cuts[i].touch() // the capsule's own window shows it
+			continue
+		}
 		if err := l.cuts[i].copyRect(&l.rest, l.painter.tiles[i].at); err != nil {
 			return err
 		}
@@ -104,15 +127,23 @@ func (l *hudLoop) present(f *Frame, x, y int) error {
 	moved := l.frame == nil || x != l.ox || y != l.oy
 	for i := range tiles {
 		tg, tile := l.targets[i], &tiles[i]
+		// Every pixel of the body is the same, so it is presented only to move or change size.
+		tg.still = !moved && tg.inUse && tg.t == tile.target && tg.at == tile.at && tile.target.Action == ActionBody
 		if moved || !tg.inUse || tg.t != tile.target || tg.at != tile.at {
 			l.rebind(tg, tile.target, tile.at)
 		}
 	}
-	if err := l.passive.ops.present(&l.rest, x, y); err != nil {
+	l.frame, l.ox, l.oy = f, x, y
+	if err := l.holdTargets(); err != nil {
 		return err
 	}
-	l.frame, l.ox, l.oy = f, x, y
+	if err := l.presentPose(); err != nil {
+		return err
+	}
 	for _, tg := range l.targets[:len(tiles)] {
+		if tg.still {
+			continue
+		}
 		if err := l.presentTarget(tg); err != nil {
 			return err
 		}
@@ -120,12 +151,7 @@ func (l *hudLoop) present(f *Frame, x, y int) error {
 	if err := l.passive.want(true); err != nil {
 		return err
 	}
-	for _, tg := range l.targets[:len(tiles)] {
-		if err := tg.want(true); err != nil {
-			return err
-		}
-	}
-	return nil
+	return l.showTargets()
 }
 
 // presentTarget shows a button window's prepared pixels: its hover tile or its cut at rest.
@@ -138,8 +164,8 @@ func (l *hudLoop) presentTarget(tg *target) error {
 }
 
 // syncHover shows the hover the window procedures recorded: only the two button windows
-// involved are presented, from prepared pixels. Hovering holds the capsule's dwell like the
-// GTK HUD's hover.
+// involved are presented, from prepared pixels. Hovering anywhere on an open capsule holds its
+// dwell like the GTK HUD's hover.
 func (l *hudLoop) syncHover() error {
 	want := l.wantHover
 	if want != nil && (!want.inUse || !l.ov.inputAllowed()) {
@@ -150,7 +176,7 @@ func (l *hudLoop) syncHover() error {
 	}
 	if old := l.hover; old != nil {
 		old.hovered = false
-		if old.inUse {
+		if old.inUse && old.t.Action != ActionBody {
 			if err := l.presentTarget(old); err != nil {
 				return err
 			}
@@ -159,8 +185,10 @@ func (l *hudLoop) syncHover() error {
 	l.hover = want
 	if want != nil {
 		want.hovered = true
-		if err := l.presentTarget(want); err != nil {
-			return err
+		if want.t.Action != ActionBody {
+			if err := l.presentTarget(want); err != nil {
+				return err
+			}
 		}
 	}
 	l.model.Hover(want != nil)
@@ -179,8 +207,13 @@ func (l *hudLoop) addTarget() error {
 	return nil
 }
 
-// rebind points tg at button t in capsule rectangle at.
+// rebind points tg at button t in capsule rectangle at. The body takes no press that could land on
+// something else, so it only follows the capsule: the pointer that holds the answer still does.
 func (l *hudLoop) rebind(tg *target, t Target, at pxRect) {
+	if tg.inUse && t.Action == ActionBody && tg.t == t {
+		tg.at = at
+		return
+	}
 	l.retire(tg)
 	tg.t, tg.at, tg.inUse = t, at, true
 }
@@ -208,21 +241,28 @@ func (l *hudLoop) retire(tg *target) {
 	}
 }
 
-// hideAll hides the capsule and its buttons. When they already are hidden it costs a few
-// comparisons: no allocation, no OS call.
+// hideAll hides the capsule and its buttons at once.
 func (l *hudLoop) hideAll() error {
+	err := l.dropTargets()
+	l.motion.pose.Hide()
+	l.motion.pose.Land()
+	if l.passive != nil {
+		err = errors.Join(err, l.passive.want(false))
+	}
+	return err
+}
+
+// dropTargets hides the buttons and forgets the frame they belong to. When there is none it costs
+// a few comparisons: no allocation, no OS call.
+func (l *hudLoop) dropTargets() error {
 	l.dropPageKeys()
+	l.dropAnswerKeys()
 	var err error
 	for _, tg := range l.targets {
 		if tg.inUse {
 			l.retire(tg)
 		}
 		if e := tg.want(false); e != nil {
-			err = errors.Join(err, e)
-		}
-	}
-	if l.passive != nil {
-		if e := l.passive.want(false); e != nil {
 			err = errors.Join(err, e)
 		}
 	}

@@ -7,12 +7,13 @@ system and goldens (MIT); part B owns this file and may refine it.
 ## Surfaces
 
 - **HUD capsule** (layer-shell, overlay layer, top-center of the focused output, exclusive zone
-  -1, exactly 12 px from the output edge, bottom option 24 px). A bar on that edge sits under the
-  capsule. Always dark, whatever the theme. Never takes keyboard focus unless the user opens the
-  text field or an approval is pending (then on-demand). The capsule maps again whenever a canvas
-  maps after it, so it stays above the overlay canvas, and every canvas keeps the capsule and an
-  8 px margin around it free of dim, shapes and pulses. The capsule adjusts its width and height
-  limits when the output resizes.
+  -1, exactly 12 px from the output edge, bottom option 24 px). A bar on that edge sits under
+  the capsule. Always dark, whatever the theme. Never takes keyboard focus unless the user opens
+  the text field or an approval is pending (then on-demand, or exclusive while a full-screen
+  view covers the windows, since a compositor may otherwise leave the keys with the view). The
+  capsule maps again whenever a canvas maps after it, so it stays above the overlay canvas, and
+  every canvas keeps the capsule and an 8 px margin around it free of dim, shapes and pulses.
+  The capsule adjusts its width and height limits when the output resizes.
 - **Yolo marker**. While Yolo is on, the capsule carries the quiet text "Yolo mode" in every
   state. Whenever the HUD would otherwise hide, a compact idle island remains for the marker.
   Screenshots still hide it.
@@ -21,10 +22,14 @@ system and goldens (MIT); part B owns this file and may refine it.
   annotations.
 - **Main window**. The main window is a normal toplevel with a 200 px sidebar and a content
   panel. See Main window below.
+- **Plugin views**. What a plugin shows, over the whole screen, in a window or in a corner panel.
+  See Views below.
 - **Pointer pass-through**. Before a tool click, move, drag or scroll is sent, the HUD capsule
   and main window ignore pointer input. The overlay canvas already does. The surfaces stay
   visible. Any already-mapped GTK popups are dismissed once at the start, and the action waits
   for their unmap. Normal hit testing returns after the last simultaneous pass ends.
+  On Windows and macOS each pass lasts 150 ms longer, since input that was sent may not have
+  arrived yet.
 - **Screenshot hiding**. Every fazai surface unmaps before a screenshot is taken.
 
 ## Color
@@ -96,14 +101,21 @@ in place (timers, counts).
 - Radii: xs 2, sm 4, md 6 (buttons, fields), lg 8 (cards, panels), xl 10 (modals).
   Capsule 14 with concentric insides (chip 10, row 8, button 6).
 - Capsule grammar: island 40 high and as wide as its header, banner 44, expanded panel ~360–420
-  wide, header 36, rows 44, close box 28, answer buttons and the entry 32, status dot 8.
+  wide, header 36, rows 44, close box 28, answer buttons and the entry 32.
 
 ## Capsule
 
 - **Mark.** The dot field shows while fazai listens or works. States that hold still show a line
   icon in the state's color: a hand while waiting, bars in a circle when paused, a circled check
   when done and a circled exclamation after an error. The entry has a pencil and a lone notice an
-  "i". The idle Yolo marker is a bolt and its words, with nothing else.
+  "i". The idle Yolo marker is a bolt and its words, with nothing else. All systems draw the same
+  field and icons. Windows and macOS show about 32 pictures a second (`winhud/loop_motion.go`),
+  and no timer runs once the mark holds still, or while fazai captures the screen or clicks.
+- **Screen readers.** `layout.Spoken` is the capsule's whole text. On Windows and macOS each of its
+  windows has a name and a role (`winhud/speak.go`), and a question is announced once, when it is on
+  screen and can be answered. The announcement ends with the shortcuts that answer it, and only the
+  ones that work. A question of several pages says so first, with the shortcut for the next page.
+  Each page then says its number, how to go on and how to answer, not its text again. A reply is named only once it is complete. No press action is offered.
 - **Words.** The state's name, the step and the settled words use the label color. Words that may
   still change are muted, in the same upright type.
 - **Corner button.** One cross at the right end. At rest it is Close, which dismisses and never
@@ -113,6 +125,25 @@ in place (timers, counts).
 - **Approval.** The question, then the exact text in a box, then why fazai asks, then Deny and
   Allow sharing the width equally. The model ignores an allow for the first 500 ms, and Allow is
   dimmed that long. The dimming is only a look. A denial always counts.
+  A question can be allowed only after all of it was on screen (`hudmodel.Reading`, the rule of
+  every platform). Nothing in it is cut: the exact text wraps, with a mark beside each line that
+  goes on from the one above, and scrolls inside its box; a panel taller than its output scrolls
+  too. Until the end was reached, without skipping a part, Allow is a plain outlined button that
+  reads "Scroll to the end", and Enter does nothing. The arrow and page keys scroll. On Windows and
+  macOS the text comes in pages instead. fazai's own sentences (`Approval.Prose`) break between words
+  or after a slash and have no marks. A command keeps them, and every character. On a small output the
+  box gives way before Deny and Allow do.
+- **Folders in a question.** `permtext` writes them for every surface: up to three plain ones on a
+  line, else one on each, first those that lead elsewhere or hold other programs' settings. The
+  warning is a line of its own right under its folder and starts with "Careful". The Plugins page adds
+  its warning color, and on Linux its triangle. Screen readers hear it at Cancel, where the focus
+  starts. Turn on reads "Show the rest" and goes on with the list until all of it was
+  on screen. A part counts once the page stood still there, not while it scrolls past.
+- **Reply.** Three lines, then Expand up to 264 px of them (`hud/layout`). The rest scrolls. On
+  Windows and macOS (`winhud/reply.go`) the capsule never has the keyboard, so Copy beside Expand
+  takes the mouse's selection or the whole reply, and answers on its own label without changing
+  width. The scrollbar is 4 px in the right inset, so it moves no text. Under a question the reply
+  gets the room left, with its buttons at the left, clear of the columns of Deny and Allow.
 - **Entry.** "What should I do?", the field, and what Enter and Esc do in it.
 
 ## Icons
@@ -122,7 +153,8 @@ in place (timers, counts).
 
 ## Main window
 
-Open it with `fazai ctl show window`.
+Open it with `fazai ctl show window`, or on its Conversations page with
+`fazai ctl show conversations`.
 
 - **Appearance.** The Theme setting picks light or dark; on System, the default, the window
   follows the desktop. The HUD is always dark. For the desktop, an explicit dark or light color
@@ -130,6 +162,13 @@ Open it with `fazai ctl show window`.
   or ":dark" means dark, and anything else means light. Each setting is read and watched only
   where this GTK provides it. Both stylesheets are parsed when the window is built, so a change
   while it is open swaps them without an unstyled frame.
+- **Appearance on Windows and macOS.** The same setting colours every native window. On Windows
+  the colours are by role in `winhud/looks.go`, and each window asks its `skin` for them. In the
+  dark look fazai draws the buttons, checks, sliders, edges and scroll bars, because Windows has
+  no documented dark mode for them. High contrast always wins, in the system's own colours; a plugin's window only turns light or dark with it. On
+  macOS, Increase contrast isn't a theme: the chosen look stays, words turn black or white, and a
+  plugin's window also gets outlines of at least 3:1 (`viewColors.stronger`). There the window's `NSAppearance` sets the look, and `cocoa/theme.go` has the few text colours that
+  the system's own don't make readable. Text has at least 4.5:1 in both looks; tests check it.
 - **Showing.** The window is built on the first show and reused. A page is built the first time
   it is shown. Conversations comes first, and later shows return to the page last shown. Opening
   from hidden puts keyboard focus on the current page's sidebar button.
@@ -155,7 +194,11 @@ Open it with `fazai ctl show window`.
   at a time, off the main thread. In the transcript each step starts with its mark: a check,
   a circled exclamation (failed), a barred circle (denied) or a small ring (didn't finish). A step
   that worked needs no word, and its outcome and time are in the tooltip. Delete asks for one
-  confirmation.
+  confirmation. Windows and macOS have the page as a window of native controls, with the same
+  rules, words and widths. There the transcript is one text to select from: the outcome and time
+  are written after a step, a long step ends in a "Show more" link (with a button for the step at the caret), and one checkbox opens them
+  all for the keyboard. It follows new messages only while its end is in view, and nothing that
+  arrives moves the text, the selection or the focus.
 - **Settings.** Controls edit a draft. The draft is saved only by Save or by Enter in the
   language or follow-up field. Save and Discard changes are enabled only while it differs from
   the saved settings. Before writing, untouched fields follow the current settings and deliberate
@@ -179,6 +222,28 @@ Open it with `fazai ctl show window`.
   activation. Hiding effort moves focus to the agent choice. Focus on Save, Discard changes
   or Dismiss moves on when they become unavailable. When activating a paging button disables
   it, focus moves to the first model row.
+- **Custom HTML screens.** A switch under Screen, off by default, lets plugins and the agent show
+  pages of their own. When WebKitGTK 6 or its sandbox can't be used, the row says why; the check
+  runs off the main thread each time the page opens. The Windows and macOS settings windows have the
+  switch too, and ask what is missing when they open or get the focus. The switch can be used
+  whatever the row says. Turning it off closes open pages.
+- **Voice.** Two switches, both off by default: "Say what fazai is doing" and "Read the start of the
+  answer". The first one's description is the privacy promise, so it is always in sight: names of
+  buttons and windows are said, typed text and commands never are, and all of it stays on this
+  computer. The other rows show only while a switch is on. "Voice engine" says what the local model
+  and the system voice bring before either is chosen. Neither is pressed until the user chooses,
+  and the page never changes it, also when it fails: the reason shows beside it, with "Look again"
+  and, for the local model, "Use the system voice". The local model's row shows size, source and
+  licence, then Download with a progress bar and Cancel, then Test and "Remove the model". Nothing
+  is fetched before Download is pressed. The system voice has a list each for English and Portuguese,
+  "Default voice" first, four rows high at most, and says how many voices it leaves out because they
+  may not work offline. Switching engines clears the chosen voices, since they belong to an engine.
+  Test uses the draft and becomes Stop while it is heard. Downloading, removing and testing act at
+  once; the rest waits for Save. The engine is asked off the main thread, and never while both
+  switches are off. The Windows and macOS settings
+  windows have all of this in native controls: progress is text, "Test the English voice" names what
+  it tests, and Download reads Retry after a failure. There the system voice is the suggested one.
+  When `fazai-voice` is missing, as in a build without Rust, the window says so and offers no download.
 - **Approvals.** The choices are "Important steps", "Every change", "Commands only" and "Yolo".
   Commands only still asks before shell commands. Yolo asks for nothing and warns that even
   shell commands run without asking. "Require takeover detection" means fazai acts only while
@@ -187,20 +252,117 @@ Open it with `fazai ctl show window`.
   approval. Esc dismisses an open entry. Without an open entry, it denies a live approval,
   cancels a busy turn, or closes the resting HUD. Key repeats do nothing. Closing the resting
   HUD leaves the Yolo idle marker while Yolo is on.
-- **Setup.** A card on top says whether anything needs fixing. Then seven checks in fixed order,
+- **Plugins.** Between Settings and Setup, and absent when fazai runs without plugins. One row
+  per plugin: name, a line about it and the switch. Pressing the row opens, in this order, its
+  settings, its folders, what it may do, what one can say, its version and author ("Comes with
+  fazai" for the built-in ones) and Remove: what one uses comes before what one reads. Turning on a
+  plugin that asks for anything opens a question under its row with the full list, and only
+  "Turn on" there does it. If the list changed meanwhile, the row asks again. Turning off never
+  asks. Remove asks once, and built-in plugins have no Remove. A plugin that is on but failed shows
+  its error, open or not. With none installed the page shows `fazai plugin install file.zip`. Every
+  call to the plugin host runs off the main thread, and text from a plugin has its hidden characters
+  made visible.
+- **A plugin's settings.** The plugin declares them. A toggle is a switch, a number an entry with
+  its unit, a slider a slider with its value beside it, a text an entry, and a choice a segmented
+  control. When its labels don't fit side by side it is a menu instead: one line high like the other
+  controls, long labels cut with "…" and whole in the tooltip, a check mark on the chosen line of the
+  open list. Changes apply at once,
+  without Save: an entry sends on Enter or when the focus leaves, a slider when it has rested for
+  300 ms. A refusal shows under its control in the host's words, and the control goes back to the
+  true value. "Reset" is there only while a value differs from its default. The list is read again
+  every two seconds, which never touches a slider being held, text being typed or an open menu; a menu
+  shows what changed meanwhile once it closes. A control that waits for the host stays sensitive and
+  ignores presses, because GTK takes the focus off an insensitive one. The mouse wheel
+  scrolls the page and never turns a slider.
+- **Lists of paths.** A plugin's folders and its settings of paths look the same: a line that says
+  what being in the list allows, one line per path, and "Add folder…" or "Add file…". That line is a
+  warning when the plugin can also change and delete, and the chooser's title says it again, since
+  adding is the user's yes. Folders the plugin asks for have a switch, paths the user added have
+  Remove. Folders are added for reading only. Paths that aren't on this computer are still allowed,
+  so one quiet line always counts them, and opens to show them with their Remove. A list with more
+  than 6 others shows 5 and "Show all 9". A path the user just added and one with a warning or an
+  error never fold away, and folding changes nothing about what is stored. A long path loses its
+  start, not its end, and shows whole in its tooltip. Each change is applied to the list as it is
+  then, so of several quick ones a refused one takes nothing else with it. When the desktop's
+  chooser can't open, an entry takes its place.
+- **Setup.** A card on top says whether anything needs fixing. Then eight checks in fixed order,
   each with a mark: a circled check, a circled exclamation, a triangle for an optional check that
   fails, or a small ring while unchecked. The first six match `fazai doctor`. They are the saved
   agent, Hex, takeover detection, virtual input, screen capture and accessibility. Browser
-  extension follows. Accessibility and browser extension are optional and never count in the
-  problem summary. The first row uses the saved agent's name. When the saved agent changes, that
+  extension and speaking aloud follow. These two and accessibility are optional and never count in
+  the problem summary. Speaking aloud passes while it is off. The first row uses the saved agent's name. When the saved agent changes, that
   row is unchecked until the next report. The page shows the backend's text as written, and Check
   again asks the controller to run them again. It never probes or runs anything itself. Detail
   text is selectable and keyboard-focusable while shown. If hiding a detail or the browser link
   removes the focused control, focus moves to Check again. A disconnected browser extension shows
   "Install the browser extension", a keyboard-focusable link to
-  [the extension page](https://nathabonfim59.github.io/fazai/browser). The niri shortcuts have
-  a Copy button and mirror `packaging/niri-binds.kdl`, which is where the bindings are defined.
-  The start-at-login command is selectable text and is never run.
+  [the extension page](https://nathabonfim59.github.io/fazai/browser). The shortcuts for the
+  compositor fazai runs in (niri, sway or Hyprland) have a Copy button and mirror its file in
+  `packaging/`, which is where the bindings are defined.
+  On Windows and macOS the pane shows the chosen shortcuts instead.
+- **Start at login.** The last group of Settings on Linux and Windows, and in the setup part on
+  macOS. The switch acts at once, outside the draft, and shows what the system has: it looks again
+  when the window comes back to the front. It is disabled, with the reason, for anything the user
+  set up by hand, which fazai never changes.
+- **Answering by shortcut.** The native capsule never has the focus, so Deny and Allow name a
+  system-wide shortcut. A button keeps its size when its shortcut goes away.
+
+## Views
+
+`internal/ui/stage` draws what plugins show with GTK on Linux, and `internal/ui/winhud/stage_*.go`
+draws the same on Windows and macOS, in pixels of its own. What they share without a toolkit, such
+as columns, key names and image limits, is in `internal/ui/stage/kit`. [The plugin
+API](plugins-api.md) says what authors can put in a view; this is how it looks and behaves.
+
+- **Places.** Full screen is a layer surface under the capsule, on the monitor where it opened.
+  A window opens at 1100 × 760 px or what the monitor has room for. The panel is 360 px wide, as
+  high as its content, in the bottom right corner, or the top right one when the HUD is at the
+  bottom. Full screen and panel are always dark, like the HUD. A window follows the theme.
+- **Frame.** Title and quiet subtitle at the top left, a cross at the top right, the hint at the
+  bottom right. Nothing lies in the capsule's place, and the capsule stays on top.
+- **Slides.** One item, as large as fits. The next two and the one before are read ahead, and so
+  are the images a plugin names in `preload`.
+- **Grid.** Cards of 280 px or more with a 16:10 picture. Headings and dividers take a row. The
+  item in focus has the blue ring and is scrolled into sight.
+- **Stack.** One centered column, 760 px wide, or up to 1280 px when it has rows.
+- **Rows.** Parts with a weight share the width that the others leave. When a part would get less
+  than 140 px the row folds: its parts go below each other. Lines of text stay under 760 px.
+- **Buttons.** The accent tone is the white primary button. A view starts with no button focused,
+  so Space and Enter go to the plugin. Tab moves to the buttons, and from then on Space and Enter
+  press the focused one.
+- **Updates.** Showing a view again changes only what differs. Pictures stay until their
+  successors are ready, so nothing flickers. Reduced motion turns off the scrolling animation.
+- **Keyboard.** Esc always closes, before the content sees it. Full screen takes the keyboard,
+  except while fazai thinks or acts, when keys belong to the windows underneath, and while the
+  HUD asks for something. A panel never takes it. Where a system can leave the keyboard with a
+  window the full screen covers (Windows, macOS), the takeover watcher tells of the user's Esc. It
+  closes the full screen in front, once per press, and never one that also stopped a turn.
+- **Images.** PNG, JPEG and GIF always work; a GIF shows its first frame. WebP needs
+  webp-pixbuf-loader or glycin, and SVG needs librsvg or glycin. A file is known by its content,
+  not its name. Images are decoded on two workers at the size they are shown, up to 100
+  megapixels, and at most 160 MB of pixels are kept, except that the image on screen always is.
+  Small images grow four times at most. See-through ones lie on a gray checkerboard. A missing,
+  damaged or unsupported file is a plain sentence in the image's place. Windows and macOS decode
+  in Go, so WebP always works there, and an animated one shows its first frame. SVG is drawn there
+  by resvg, built to WebAssembly without any access to the system (`internal/ui/svg`): no scripts,
+  nothing loaded from outside the file, 512 MB and 20 seconds at most. On macOS a large SVG is
+  drawn at 1.6 megapixels and stretched.
+- **HTML pages.** With "Custom HTML screens" on, a view can be a page, drawn by WebKitGTK 6 below
+  the title bar. In a panel it is 270 px high. The library is opened the first time a page is
+  shown and is no dependency. A page has no network, no clipboard, no dialogs and no files but
+  its own folder. Only the user's own keys for copying put something of a page on the clipboard;
+  fazai refuses what a script writes, also on Linux to the one of the middle button. fazai's own
+  use of the pointer passes a page by. Its menus close and can't reopen while the HUD wants the keyboard. A page that
+  hangs, crashes or sends too much is covered or replaced by one plain sentence, and Esc closes
+  it as usual. Windows draws pages with WebView2 in a window inside the view's, and macOS with its
+  own WebKit, under the same rules (`webview/page`). Both change with the system, so each page
+  starts with a check of fazai's that looks for ways out; if it finds one, no page is shown until
+  fazai starts again. Where the engine lacks something the rules need, no page is shown either.
+
+Views take part in screenshot hiding and pointer pass-through like every surface.
+`fazai-stage.css` holds their rules on Linux, scoped under `.fazai-stage` with `.fz-dark` or
+`.fz-light`. The same colors for Windows and macOS are in `winhud/stage_type.go`; a test compares
+them with the stylesheet.
 
 ## System tray
 
@@ -225,8 +387,13 @@ fazai action.
 ## Motion
 
 - Morphs (size, scale): spring, 0.30 s, bounce 0.15. Opacity: same duration, no bounce.
+- Windows and macOS draw the capsule on its way themselves, with the same `layout.Pose`. The plate
+  grows around content that already stands in its final place. A button takes clicks once the plate
+  covers it and is opaque. A guard ends every animation where it was heading, so no capture and no
+  click of fazai's waits for one.
 - With reduced motion, fades take 0.16 s. It follows the desktop's animation setting live, for
-  the HUD and the overlay together, and applies from the first frame.
+  the HUD and the overlay together, and applies from the first frame. Windows and macOS read it
+  when the capsule opens, once a second while it moves, and for each click pulse.
   - The HUD jumps to its target size without a spring. The dot field’s braid stops and the
     working glint holds still. The exit fade and the state tint take 0.16 s.
   - A click pulse started in reduced mode stays at full radius, holds full opacity and fades

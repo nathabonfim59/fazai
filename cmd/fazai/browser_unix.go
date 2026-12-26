@@ -7,7 +7,7 @@ package main
 
 const browserInstallNote = ""
 
-const browserCommandsUsage = `  browser install [--browser chrome|chromium|helium|brave|all]
+const browserCommandsUsage = `  browser install [--browser chrome|chromium|edge|helium|brave|all]
                     let the fazai browser extension reach fazai (writes native host files)
   browser-host      native messaging host (the browser starts it)
 `

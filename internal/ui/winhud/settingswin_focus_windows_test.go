@@ -135,9 +135,45 @@ func TestSettingsWindowFieldsAreNamedByTheirLabels(t *testing.T) {
 			ctlLanguage: ctlLanguageLabel, ctlFollowUp: ctlFollowUpLabel,
 		} {
 			want := strings.ReplaceAll(windowTextOf(v.ctls[label]), "&", "")
-			if got := accessibleName(t, v.ctls[field]); got != want {
+			given := v.names.given[accKey{v.ctls[field], accName}]
+			if given != want {
+				t.Errorf("control %d was given the name %q, want %q", field, given, want)
+			}
+			got := accessibleName(t, v.ctls[field])
+			if got == "" && windows.NewLazySystemDLL("ntdll.dll").NewProc("wine_get_version").Find() == nil {
+				continue // Wine keeps no given names, and has none for a list
+			}
+			if got != want {
 				t.Errorf("control %d is named %q, want %q", field, got, want)
 			}
+		}
+	})
+}
+
+// A guard can leave the keyboard with a hidden window itself. The window still remembers the control
+// the user was at.
+func TestWindowsRememberTheControlAndNotThemselves(t *testing.T) {
+	r := newPrefsRig(t)
+	r.on(t, func() {
+		v := &r.w.view
+		was := v.ctls[ctlSave]
+		v.lastFocus = was
+		setFocus(v.hwnd)
+		if getFocus() != v.hwnd {
+			t.Fatalf("the hidden window doesn't take the focus itself: %#x has it", getFocus())
+		}
+		sendMsg(v.hwnd, wmActivate, 0, 0)
+		if v.lastFocus != was {
+			t.Errorf("when left it remembers %#x, not %#x", v.lastFocus, was)
+		}
+		guardShow(v.hwnd, false, &v.lastFocus)
+		if v.lastFocus != was {
+			t.Errorf("after a guard it remembers %#x, not %#x", v.lastFocus, was)
+		}
+		other := v.ctls[ctlApprove3]
+		setFocus(other)
+		if sendMsg(v.hwnd, wmActivate, 0, 0); v.lastFocus != other {
+			t.Errorf("it doesn't remember a control: %#x, not %#x", v.lastFocus, other)
 		}
 	})
 }

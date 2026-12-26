@@ -19,6 +19,7 @@ type loopSurface struct {
 	presents   int
 	x, y, w, h int
 	pix        []byte
+	seen       []pxRect // where it was presented while on screen
 	destroyed  bool
 	registered bool // with the overlay; unregistered once it let go
 	released   bool
@@ -27,8 +28,16 @@ type loopSurface struct {
 	keyErr     [pageKeys]error // refuses a registration
 	unkeyErr   error           // refuses every release
 	keyTries   int
+	answers    [answerKeys]bool  // answer shortcuts registered
+	answerErr  [answerKeys]error // refuses a registration
 	log        *[]string
+	said       spoken
+	names      int // times it was described
+	announced  []string
 }
+
+func (s *loopSurface) describe(d spoken) { s.said = d; s.names++ }
+func (s *loopSurface) announce()         { s.announced = append(s.announced, s.said.text) }
 
 func (s *loopSurface) handle() uintptr { return 1 }
 
@@ -54,6 +63,9 @@ func (s *loopSurface) present(c *canvas, x, y int) error {
 	}
 	s.presents++
 	s.x, s.y, s.w, s.h = x, y, c.w, c.h
+	if s.visible {
+		s.seen = append(s.seen, pxRect{x, y, x + c.w, y + c.h})
+	}
 	s.pix = append(s.pix[:0], c.pix...)
 	return nil
 }
@@ -74,6 +86,9 @@ func (s *loopSurface) destroy() error {
 type loopPlatformFake struct {
 	ss         []screen
 	ssErr      error
+	current    int // the monitor in use
+	reduced    bool
+	looks      int // times reduced was read
 	surfaces   []*loopSurface
 	surfaceErr error
 	texts      []*cells
@@ -82,10 +97,20 @@ type loopPlatformFake struct {
 	timer      time.Duration
 	timerSets  int
 	clock      uint64
+	copies     []string
+	copyDone   []func(error) // what the loop waits to hear of each
 	log        []string
 }
 
+func (p *loopPlatformFake) copyText(text string, done func(error)) {
+	p.copies, p.copyDone = append(p.copies, text), append(p.copyDone, done)
+}
+
 func (p *loopPlatformFake) screens() ([]screen, error) { return slices.Clone(p.ss), p.ssErr }
+
+func (p *loopPlatformFake) reducedMotion() bool { p.looks++; return p.reduced }
+
+func (p *loopPlatformFake) inUse([]screen) int { return p.current }
 
 func (p *loopPlatformFake) newSurface(role surfaceRole, in pointerSink) (surfaceOps, error) {
 	if p.surfaceErr != nil {
@@ -123,8 +148,10 @@ func (p *loopPlatformFake) stamp() uint32 {
 type loopOverlayFake struct {
 	refs        []*loopRef
 	allowed     bool
+	guardAfter  int // looks at inputAllowed until a guard starts by itself
 	gen         uint64
 	hidden      bool
+	late        bool // the buttons' windows aren't shown yet, the capsule is
 	displays    []display
 	show        []bool
 	endTurns    int
@@ -175,7 +202,15 @@ func (r *loopRef) unregister() error {
 	return nil
 }
 
-func (o *loopOverlayFake) inputAllowed() bool      { return o.allowed }
+func (o *loopOverlayFake) inputAllowed() bool {
+	was := o.allowed
+	if o.guardAfter > 0 {
+		if o.guardAfter--; o.guardAfter == 0 {
+			o.guard(true)
+		}
+	}
+	return was
+}
 func (o *loopOverlayFake) inputGeneration() uint64 { return o.gen }
 func (o *loopOverlayFake) setDisplays(ds []display) error {
 	o.displays = slices.Clone(ds)
@@ -230,6 +265,21 @@ type loopRig struct {
 	ctl   *loopCtl
 	clock *loopClock
 	fails []error
+	// slow leaves the capsule's opening, growing and fading to the clock. Otherwise the rig
+	// jumps to their end, for tests about something else.
+	slow bool
+}
+
+// land ends the capsule's way to its next size or out.
+func (r *loopRig) land() {
+	if r.slow || r.l.motion.pose.Settled() {
+		return
+	}
+	r.l.motion.pose.Land()
+	if err := r.l.showPose(); err != nil {
+		r.fails = append(r.fails, err)
+	}
+	r.l.settle()
 }
 
 func loopScreen(t testing.TB, dpi int) screen {
@@ -257,6 +307,7 @@ func newLoopRig(t testing.TB, st core.Status) *loopRig {
 			t.Errorf("window misuse: %v", r.plat.log)
 		}
 	})
+	r.land()
 	r.clock.advance(time.Second) // a question on screen from the start is past the allow delay
 	return r
 }
@@ -267,6 +318,7 @@ func (r *loopRig) event(evs ...core.Event) {
 		r.l.apply(ev)
 	}
 	r.l.settle()
+	r.land()
 }
 
 func (r *loopRig) passive() *loopSurface { return r.l.passive.ops.(*loopSurface) }
@@ -288,6 +340,7 @@ func (r *loopRig) button(t testing.TB, a Action) *target {
 func (r *loopRig) input(tg *target, k pointerKind, x, y int) {
 	tg.ops.(*loopSurface).in(k, x, y, r.plat.stamp())
 	r.l.settle()
+	r.land()
 }
 
 // click presses and releases inside tg's window.

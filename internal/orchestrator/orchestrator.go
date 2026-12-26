@@ -189,6 +189,7 @@ type Timing struct {
 	HealthTick      time.Duration // how often Run re-checks heartbeat age; 200 ms
 	CleanupTimeout  time.Duration // bound for ReleaseAll, dictation cancel; 2 s
 	CloseTimeout    time.Duration // how long Close waits for workers; 5 s
+	TurnContext     time.Duration // bound for Extensions.TurnContext; 1.5 s
 }
 
 func (t Timing) withDefaults() Timing {
@@ -202,6 +203,7 @@ func (t Timing) withDefaults() Timing {
 	def(&t.HealthTick, 200*time.Millisecond)
 	def(&t.CleanupTimeout, 2*time.Second)
 	def(&t.CloseTimeout, 5*time.Second)
+	def(&t.TurnContext, 1500*time.Millisecond)
 	return t
 }
 
@@ -214,6 +216,7 @@ type Dependencies struct {
 	Agent      agent.Options
 	StartVoice VoiceStarter
 	Tools      Registry
+	Extensions Extensions   // plugins' part in turns; nil means there are none
 	Input      Releaser     // ReleaseAll after cancel or pause; nil skips it
 	Overlay    core.Overlay // ClearAnnotations at turn end; nil skips it
 	// Store persists settings and history; nil keeps both in memory only. New reads the saved
@@ -313,6 +316,7 @@ type releaseStatus struct {
 type releaseBatch struct {
 	waits   []chan struct{} // effects (and the previous batch) to wait for; guarded by mu
 	started bool            // ReleaseAll began: later requests need a new batch
+	ended   bool            // its result is known; done closes a moment later, off the lock
 	done    chan struct{}
 }
 
@@ -482,6 +486,13 @@ func (c *Controller) bounded(fn func(ctx context.Context)) {
 func (c *Controller) releaseInputLocked() chan struct{} {
 	var waits []chan struct{}
 	for cl := range c.effects {
+		if cl.running && cl.ctx.Err() == nil {
+			// A tool that is still running and wasn't told to stop can only be the one whose
+			// nested call failed. It may be about to make another nested call, which waits for
+			// this release, so waiting for it here would deadlock. Its nested calls are effects
+			// of their own, so nothing it presses is missed.
+			continue
+		}
 		if !cl.covered {
 			cl.covered = true
 			waits = append(waits, cl.done)
@@ -523,6 +534,7 @@ func (c *Controller) releaseInputLocked() chan struct{} {
 		}
 		c.mu.Lock()
 		defer c.mu.Unlock()
+		b.ended = true
 		if c.rel.batch == b {
 			c.releaseResultLocked(err) // a newer batch reports for itself
 		}
@@ -580,7 +592,7 @@ func (c *Controller) releaseResultLocked(err error) {
 
 // retryReleaseLocked starts another ReleaseAll when the last one failed.
 func (c *Controller) retryReleaseLocked() {
-	if c.rel.failed != "" && !c.releasePendingLocked() {
+	if c.rel.failed != "" && (c.rel.batch.ended || !c.releasePendingLocked()) {
 		c.releaseInputLocked()
 	}
 }
@@ -651,7 +663,7 @@ func (c *Controller) settleOverlayLocked(cl *call, acts bool) (mcp.CallResult, b
 		if c.state == core.StateWaiting && c.pending == nil {
 			// Approved, but not acting yet: physical input is ignored only while an approval
 			// is actually pending, so the user can still take over during this wait.
-			c.setStateLocked(core.StateThinking, "")
+			c.setStateLocked(cl.restState(), "")
 		}
 		w := c.ovClear
 		c.mu.Unlock()

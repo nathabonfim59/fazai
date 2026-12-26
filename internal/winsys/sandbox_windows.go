@@ -58,7 +58,7 @@ func readMarker(path string) (markerFacts, error) {
 	}
 	m.attrs, m.links = info.FileAttributes, info.NumberOfLinks
 	if m.finalPath, err = finalPath(h); err != nil {
-		return markerFacts{}, err
+		return markerFacts{}, fmt.Errorf("marker: %w", err)
 	}
 	sd, err := windows.GetSecurityInfo(h, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
 	if err != nil {
@@ -91,19 +91,19 @@ func finalPath(h windows.Handle) (string, error) {
 		n, err := windows.GetFinalPathNameByHandle(h, &buf[0], uint32(len(buf)),
 			fileNameNormalized|volumeNameDOS)
 		if err != nil {
-			return "", fmt.Errorf("marker final path: %w", err)
+			return "", fmt.Errorf("final path: %w", err)
 		}
 		// On success n excludes the terminator; when the buffer is short it is the size needed,
 		// terminator included. Bound it before it becomes an int or an allocation.
 		if n >= maxFinalPath {
-			return "", fmt.Errorf("marker final path: %d characters is too long", n)
+			return "", fmt.Errorf("final path: %d characters is too long", n)
 		}
 		if n < uint32(len(buf)) {
 			return windows.UTF16ToString(buf[:n]), nil
 		}
 		buf = make([]uint16, n+1)
 	}
-	return "", fmt.Errorf("marker final path: the path keeps growing")
+	return "", fmt.Errorf("final path: the path keeps growing")
 }
 
 // currentAccount describes the user of the process token.

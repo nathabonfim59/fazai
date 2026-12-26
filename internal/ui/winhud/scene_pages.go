@@ -13,7 +13,8 @@ import (
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
-// A decision is shown whole, however long: its title, risk and exact command are one stream of
+// A decision is shown whole, however long: its title, risk, how it runs, the agent's
+// note and the exact command are one stream of
 // lines, cut into pages the height of the work area. Only the page on screen is laid out; the
 // pager remembers where each visited page starts, never its text. Allow is offered once every
 // page was on screen.
@@ -33,6 +34,8 @@ type segment uint8
 const (
 	segTitle segment = iota
 	segRisk
+	segHow  // fazai's words on how the command runs, outside its box
+	segNote // the agent's, said to be the agent's
 	segDetail
 	segDone
 )
@@ -41,7 +44,7 @@ func (s segment) font() Font {
 	switch s {
 	case segTitle:
 		return FontLabel
-	case segRisk:
+	case segRisk, segHow, segNote:
 		return FontMeta
 	}
 	return FontMono
@@ -49,9 +52,12 @@ func (s segment) font() Font {
 
 func (s segment) block() block {
 	b := block{font: s.font(), color: style.HUDLabel, boxed: s == segDetail}
-	if s == segRisk {
+	switch s {
+	case segRisk:
 		waiting, _ := style.Accent(core.StateWaiting)
 		b.color = waiting.Text
+	case segHow, segNote:
+		b.color = style.HUDMuted
 	}
 	return b
 }
@@ -78,9 +84,10 @@ type textCursor struct {
 
 // question is everything that makes a decision the same decision. Any change starts over.
 type question struct {
-	conv                          string
-	turn                          int
-	id, step, title, risk, detail string
+	conv                                     string
+	turn                                     int
+	id, step, title, risk, how, note, detail string
+	prose                                    bool // detail is fazai's own sentences
 }
 
 func (q *question) text(s segment) string {
@@ -89,6 +96,10 @@ func (q *question) text(s segment) string {
 		return q.title
 	case segRisk:
 		return q.risk
+	case segHow:
+		return q.how
+	case segNote:
+		return q.note
 	case segDetail:
 		return q.detail
 	}
@@ -110,14 +121,14 @@ type pager struct {
 	room         int // the room in use, one of the two
 	kept         int // the room set aside for a notice, already taken from the others
 
-	starts     []textCursor // where each visited page starts
-	next       textCursor   // where the page after the current one starts
-	at         int          // the current page
-	shown      int          // the pages before this were on screen, in order
-	paged      bool         // the decision takes more than one page
-	end        bool         // the last of starts is the final page
-	broken     bool         // a part cannot be shown at all in this room
-	undrawable bool         // a character wider than its line was drawn as "…"
+	starts     []textCursor     // where each visited page starts
+	next       textCursor       // where the page after the current one starts
+	at         int              // the current page
+	seen       hudmodel.Reading // the pages that were on screen, in order
+	paged      bool             // the decision takes more than one page
+	end        bool             // the last of starts is the final page
+	broken     bool             // a part cannot be shown at all in this room
+	undrawable bool             // a character wider than its line was drawn as "…"
 
 	serial uint64
 	win    runeWindow
@@ -133,7 +144,7 @@ func (p *pager) bind(v hudmodel.View, on bool) {
 		return
 	}
 	a := &v.Approval
-	q := question{conv: v.Conversation, turn: v.Turn, id: a.ID, step: a.StepID, title: a.Title, risk: a.Risk, detail: a.Detail}
+	q := question{conv: v.Conversation, turn: v.Turn, id: a.ID, step: a.StepID, title: a.Title, risk: a.Risk, how: a.How, note: copybook.AgentNote(a.Note), detail: a.Detail, prose: a.Prose}
 	if p.live && p.q == q {
 		return
 	}
@@ -154,7 +165,8 @@ func (p *pager) page(w, one, many int, m Measurer) []block {
 	}
 	p.w, p.one, p.many, p.room = w, one, many, one
 	p.starts = append(p.starts[:0], p.settle(textCursor{}))
-	p.at, p.shown = 0, 0
+	p.at = 0
+	p.seen.Restart()
 	p.paged, p.end, p.broken, p.undrawable = false, false, false, false
 	p.serial = serials.Add(1)
 	bs := p.layAt(m)
@@ -267,21 +279,37 @@ func (p *pager) layAt(m Measurer) []block {
 }
 
 // line fits one drawn line of w pixels at c with fitPrefix, and gives where the next starts.
-// Prose drops the spaces at a break; the command keeps every character.
+// Prose drops the spaces at a break; the command keeps every character. fazai's own sentences in
+// the box keep their lines, but break as prose, without the mark of a command that goes on: what
+// goes on from an indented line is indented too.
 func (p *pager) line(c textCursor, w int, m Measurer) (l line, next textCursor, ok bool) {
 	prose := c.seg != segDetail
+	own := !prose && p.q.prose
 	stop := p.win.fill(p.q.text(c.seg), c, prose)
-	piece, n, ok := fitPrefix(p.win.rs, c.seg.font(), w, prose, stop == stopFull, m)
+	rs := p.win.rs
+	piece, n, ok := fitPrefix(rs, c.seg.font(), w, prose || own, stop == stopFull, m)
+	indent := 0
+	if own {
+		for n < len(rs) && rs[n] == ' ' {
+			n++
+		}
+		for indent < len(rs) && rs[indent] == ' ' {
+			indent++
+		}
+		if indent >= n {
+			indent = 0
+		}
+	}
 	switch {
-	case n < len(p.win.rs) || stop == stopFull:
+	case n < len(rs) || stop == stopFull:
 		at := p.win.at[n-1]
-		next = textCursor{seg: c.seg, off: at.off, pad: at.pad, col: c.col + n, cont: true}
+		next = textCursor{seg: c.seg, off: at.off, pad: max(at.pad, indent), col: c.col + n, cont: true}
 	case stop == stopLine:
 		next = textCursor{seg: c.seg, off: p.win.after}
 	default:
 		next = textCursor{seg: c.seg + 1}
 	}
-	return line{s: piece, cont: c.cont}, p.settle(next), ok
+	return line{s: piece, cont: c.cont && !own}, p.settle(next), ok
 }
 
 // settle moves c past what draws nothing: spaces where a prose line starts, and empty parts.
@@ -305,7 +333,7 @@ func (p *pager) allowable() bool {
 }
 
 // read reports that every page was on screen.
-func (p *pager) read() bool { return p.end && p.shown == len(p.starts) }
+func (p *pager) read() bool { return p.end && p.seen.All(len(p.starts)) }
 
 func (p *pager) hasNext() bool { return p.at < len(p.starts)-1 || !p.end }
 
@@ -316,7 +344,7 @@ func (p *pager) turn(a Action) bool {
 		return false
 	case a == ActionPrevious && p.at > 0:
 		p.at--
-	case a == ActionNext && p.hasNext() && p.shown > p.at:
+	case a == ActionNext && p.hasNext() && p.seen.All(p.at+1):
 		if p.at == len(p.starts)-1 {
 			p.starts = append(p.starts, p.next)
 		}
@@ -329,7 +357,7 @@ func (p *pager) turn(a Action) bool {
 }
 
 // present records that the current page was on screen.
-func (p *pager) present() { p.shown = max(p.shown, p.at+1) }
+func (p *pager) present() { p.seen.Show(p.at, p.at+1) }
 
 // windowStop is why a runeWindow ends.
 type windowStop uint8
@@ -457,13 +485,14 @@ type pageControls struct {
 	rows                    int // 0 when not even one button a row fits
 }
 
-func newPageControls(id string, inner int, m Measurer) pageControls {
-	mk := func(a Action, k copybook.Key, primary bool) Button {
-		return *newButton(Target{Action: a, ApprovalID: id}, copybook.Text(k), primary, m)
+func newPageControls(id string, inner int, m Measurer, hints answerHints) pageControls {
+	mk := func(a Action, k copybook.Key) Button {
+		return *newButton(Target{Action: a, ApprovalID: id}, copybook.Text(k), false, m)
 	}
+	answers := hints.buttons(id, m)
 	c := pageControls{
-		prev: mk(ActionPrevious, copybook.HUDPrevious, false), next: mk(ActionNext, copybook.HUDNext, false),
-		deny: mk(ActionDeny, copybook.HUDDeny, false), allow: mk(ActionAllow, copybook.HUDAllow, true),
+		prev: mk(ActionPrevious, copybook.HUDPrevious), next: mk(ActionNext, copybook.HUDNext),
+		deny: answers[answerDeny], allow: answers[answerAllow],
 	}
 	turn, answer := c.prev.Box.W+gap+c.next.Box.W, c.deny.Box.W+gap+c.allow.Box.W
 	switch {
@@ -499,16 +528,17 @@ func (c *pageControls) place(x, right, y int) {
 
 // composePage lays out one page of a decision. The capsule takes the whole height limit; acts
 // are the buttons of a decision that is not live.
-func composePage(f *Frame, s layout.Scene, pg *pager, dec []block, ctl pageControls, acts []Button, top, limit int, m Measurer) {
+func composePage(f *Frame, s layout.Scene, pg *pager, dec []block, ctl pageControls, acts []Button, top, limit int, m Measurer, rd *replyReader) {
 	inner, right := f.W-2*padX, f.W-padX
 	f.H, f.Page = limit, pg.at+1
-	before, after := rows(s, inner, pg.room+pg.kept-blocksHeight(dec), m)
+	before, room := rows(s, inner, pg.room+pg.kept-blocksHeight(dec), m)
 	y := top
-	for _, bs := range [][]block{before, dec, after} {
+	for _, bs := range [][]block{before, dec} {
 		for i := range bs {
 			y = bs[i].place(f, padX, y, inner) + gap
 		}
 	}
+	rd.place(f, s, y, room, 0, true, m)
 	bottom := limit - padX - layout.Border
 	if !s.Answerable(s.Approval.ID) {
 		placeRight(acts, right, bottom-buttonH)

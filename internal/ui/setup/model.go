@@ -11,7 +11,7 @@ import (
 
 // CheckID names one setup check. The row order is fixed: the first six match `fazai
 // doctor` — agent, Hex, takeover, virtual input, screen capture, accessibility — and the
-// browser extension follows as the second optional check.
+// browser extension and reading aloud follow, optional like accessibility.
 type CheckID int
 
 const (
@@ -22,6 +22,7 @@ const (
 	CheckCapture
 	CheckA11y
 	CheckBrowser
+	CheckSpeech // passes while reading aloud is off
 
 	numChecks
 )
@@ -42,7 +43,7 @@ type Row struct {
 // View is the page's display state, recomputed from the latest health report. A failed
 // optional check leaves Healthy true: fazai works without it.
 type View struct {
-	// Rows are the seven checks in fixed order.
+	// Rows are the eight checks in fixed order.
 	Rows [numChecks]Row
 	// Problems counts failed required checks; an optional failure never counts.
 	Problems int
@@ -112,6 +113,7 @@ func (m *Model) View() View {
 	v.Rows[CheckCapture] = row(CheckCapture, m.health.Capture, copybook.SetupCheckCapture, false)
 	v.Rows[CheckA11y] = row(CheckA11y, m.health.A11y, copybook.SetupCheckA11y, true)
 	v.Rows[CheckBrowser] = row(CheckBrowser, m.health.Browser, copybook.SetupCheckBrowser, true)
+	v.Rows[CheckSpeech] = row(CheckSpeech, m.health.Speech, copybook.SetupCheckSpeech, true)
 	if m.pending {
 		r := &v.Rows[CheckClaude]
 		r.OK, r.Detail, r.Pending = false, "", true
@@ -134,6 +136,9 @@ func (m *Model) View() View {
 	return v
 }
 
+// TakeoverBroken reports that the last report couldn't watch the mouse and keyboard.
+func (m *Model) TakeoverBroken() bool { return m.health.Takeover != "" }
+
 func row(id CheckID, text string, title copybook.Key, optional bool) Row {
 	r := Row{ID: id, Title: title, Optional: optional, OK: text == ""}
 	if !r.OK {
@@ -141,10 +146,3 @@ func row(id CheckID, text string, title copybook.Key, optional bool) Row {
 	}
 	return r
 }
-
-// Binds is the niri keymap the Setup page offers for copying: it goes inside the binds {}
-// section of ~/.config/niri/config.kdl. Its lines are byte-identical to the active bindings
-// in packaging/niri-binds.kdl — the test pins that — and fazai never reads it back.
-const Binds = `Mod+Alt+Space hotkey-overlay-title="fazai: talk" { spawn "fazai" "ctl" "talk"; }
-Mod+Alt+Return hotkey-overlay-title="fazai: type" { spawn "fazai" "ctl" "show" "hud"; }
-`

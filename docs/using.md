@@ -23,7 +23,7 @@ The capsule sits at the top center of the screen you're working on (or the botto
 | <span class="fz-dot-inline fz-state-acting"></span> violet | acting | A step is happening: “Clicking “Send””, “Typing the reply”. |
 | <span class="fz-dot-inline fz-state-waiting"></span> amber | waiting | Claude wants to do something that needs your OK. See [Approvals](#approvals). |
 | <span class="fz-dot-inline fz-state-paused"></span> gray | paused | You touched the mouse or keyboard. Resume or stop. |
-| <span class="fz-dot-inline fz-state-done"></span> green | done | Finished. Claude's answer shows in a card under the capsule. |
+| <span class="fz-dot-inline fz-state-done"></span> green | done | Finished. Claude's answer shows in a card under the capsule. **Expand** shows more of a long one. |
 
 <div class="fz-strip">
 
@@ -41,7 +41,7 @@ A moment before every click, a ring grows on screen where the click will land, s
 
 ## Approvals
 
-Some steps wait for you. The capsule shows an amber hand, takes keyboard focus and shows exactly what will happen: the message to send, the file to delete, the command to run with its folder and time limit. Press Enter or **Allow** to let it happen, Esc or **Deny** to refuse. From a terminal: `fazai ctl approve` or `fazai ctl deny`.
+Some steps wait for you. The capsule shows an amber hand, takes keyboard focus and shows exactly what will happen: the message to send, the file to delete, the command to run with its folder and time limit. Press Enter or **Allow** to let it happen, Esc or **Deny** to refuse. What runs or is sent stands in a box of its own. What fazai says about it, such as the shell and the folder, and what the agent says, marked “The agent says”, stand outside the box: anything inside it is part of the command. A text too long for the capsule can only be allowed after you have seen all of it: until then the button says **Scroll to the end**. Scroll with the mouse, the arrow keys or Page Down. On Windows and macOS it comes in pages. From a terminal: `fazai ctl approve` or `fazai ctl deny`.
 
 ![An approval: Star this repository, the exact step, and the buttons Deny and Allow](./images/approval.webp "An approval in the demo, which runs with takeover detection off.")
 
@@ -53,7 +53,7 @@ How often it asks is up to you, under **Ask before** in Settings:
 | **Every change** | every step that changes something |
 | **Commands only** | only shell commands |
 
-Shell commands always ask, whatever the setting — unless you turn on [yolo](./cli.md#yolo) with `fazai ctl yolo on`, which asks for nothing at all.
+Shell commands always ask, whatever the setting — unless you turn on [yolo](./cli.md#yolo) with `fazai ctl yolo on`, which asks only before something that stays, such as installing a plugin.
 
 ## Taking over
 
@@ -69,7 +69,7 @@ The cross in the corner stops the whole turn, also while fazai is asking you som
 
 - **Conversations** lists past conversations with their steps and answers. You can delete them.
 - **Settings** edits what's described in [Settings](./settings.md). Changes apply when you press Save.
-- **Setup** runs the same checks as `fazai doctor`, shows the niri key bindings with a Copy button, and the command to start fazai at login.
+- **Setup** runs the same checks as `fazai doctor`, shows the key bindings for niri, sway or Hyprland with a Copy button, and the command to start fazai at login. The switch **Start fazai when I log in** in Settings does the same.
 
 ## Good requests
 

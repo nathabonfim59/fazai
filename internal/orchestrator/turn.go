@@ -9,6 +9,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/agent"
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/mcp"
 	"github.com/nathabonfim59/fazai/internal/tools"
 )
 
@@ -49,7 +50,8 @@ type turn struct {
 	dictDone   bool // finished or cancelled; nothing left to clean up
 
 	// agent
-	request   string // what the user asked; repeated in the Resume follow-up
+	request   string // what the user asked
+	ask       string // what the agent is asked: request, or a local action's Ask; repeated in the Resume follow-up
 	sub       *subturn
 	acc       strings.Builder // deltas of the assistant message being streamed
 	msgID     string          // ID of the last assistant message recorded
@@ -72,6 +74,15 @@ type turn struct {
 	calls       map[string]*call
 	gate        chan struct{} // one tool call between approval and effect at a time
 	noWatchNote bool          // the "takeover is off" notice was shown this turn
+	nested      int           // calls made by tools and local actions; names and bounds them
+
+	// plugins
+	local      *call  // the local action while it runs; nil in the agent's part of a turn
+	localActs  bool   // the local action tried to act: physical input now cancels it
+	localSteps int    // steps of a local action that then handed the turn to the agent
+	hist       int    // conversation messages before this turn
+	extDone    bool   // Extensions.TurnContext answered for this turn
+	extText    string // its answer
 }
 
 // subturn is one Claude Turn of a user turn: the request, then one per Resume.
@@ -128,6 +139,11 @@ type session struct {
 	browserConnected bool                // the connection boolean baked into this process's browser guidance
 	forbidden        bool                // a forbidden-tool event was already handled for this process
 	inventory        map[string]struct{} // frozen canonical inventory non-Claude init must match
+	tools            []mcp.Tool          // the tool list when it was started, served to its tools/list
+	browserHidden    bool                // no browser tool was listed, so its connection doesn't matter
+	extRevision      uint64              // Extensions.Revision its tools and guidance belong to
+	missed           []string            // what local turns did since its last message (see context.go)
+	extTurn          *turn               // the turn whose TurnContext text it was given
 }
 
 // closeAgent stops a process off the lock; a failure is reported without its diagnostics.
@@ -196,6 +212,7 @@ func (c *Controller) doneLocked(tr *turn) {
 	c.denyPendingLocked(true)
 	c.flushTextLocked(tr)
 	c.emitLocked(core.Event{Kind: core.EvTurnDone, Usage: c.usageLocked(tr, false)})
+	c.missedLocked(tr, "")
 	c.endTurnLocked(tr, false)
 	c.setStateLocked(core.StateDone, "")
 }
@@ -203,6 +220,7 @@ func (c *Controller) doneLocked(tr *turn) {
 func (c *Controller) failLocked(tr *turn, msg string) {
 	c.denyPendingLocked(true)
 	c.emitLocked(core.Event{Kind: core.EvError, Text: msg})
+	c.missedLocked(tr, "It failed: "+msg)
 	c.endTurnLocked(tr, true)
 	c.setStateLocked(core.StateError, msg)
 }
@@ -214,6 +232,7 @@ func (c *Controller) cancelLocked(reason string) {
 	}
 	c.denyPendingLocked(false)
 	c.emitLocked(core.Event{Kind: core.EvTurnDone, Usage: c.usageLocked(tr, true)})
+	c.missedLocked(tr, "The user stopped it before it finished.")
 	c.endTurnLocked(tr, true)
 	c.setStateLocked(core.StateIdle, reason)
 }
@@ -249,22 +268,34 @@ func (c *Controller) Submit(text string) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.submitLocked(text)
+}
+
+func (c *Controller) submitLocked(text string) bool {
 	if c.closed || c.state.Busy() {
-		return
+		return false
 	}
 	tr := c.beginTurnLocked(phaseAgent)
 	c.askLocked(tr, text)
+	return true
 }
 
-// askLocked records the user's request and starts Claude on it.
+// askLocked records the user's request and starts the agent on it, or the plugin action that
+// handles it without one.
 func (c *Controller) askLocked(tr *turn, text string) {
 	tr.phase = phaseAgent
-	tr.request = text
-	hist := len(c.conv.Messages)
+	tr.request, tr.ask = text, text
+	tr.hist = len(c.conv.Messages)
 	c.addMessageLocked(core.Message{Role: core.RoleUser, Text: text})
 	c.emitLocked(core.Event{Kind: core.EvUserMessage, Text: text})
 	c.setStateLocked(core.StateThinking, "")
-	c.startSubLocked(tr, text, hist)
+	if ext := c.deps.Extensions; ext != nil {
+		if act, ok := ext.Match(text); ok && act.Run != nil {
+			c.startLocalLocked(tr, act)
+			return
+		}
+	}
+	c.startSubLocked(tr, text, tr.hist)
 }
 
 // Cancel stops the current turn now: pending approval denied, in-flight calls cancelled, held
@@ -357,6 +388,7 @@ func (c *Controller) startSubLocked(tr *turn, text string, hist int) {
 }
 
 func (c *Controller) runSub(ctx context.Context, tr *turn, sub *subturn, text string, hist int) {
+	c.turnContext(ctx, tr)
 	for attempt := 0; ; attempt++ {
 		if sub.fallback != nil && !c.fallbackSelectionCurrent(sub.fallback) {
 			c.subEnded(tr, sub, &session{kind: sub.fallback.selection.kind}, agent.Result{}, sub.fallback.err)
@@ -429,9 +461,10 @@ func (c *Controller) runSub(ctx context.Context, tr *turn, sub *subturn, text st
 		firstTurn := s.turns == 0
 		s.turns++
 		s.active = tr
+		msg := c.agentTextLocked(tr, s, text)
 		c.mu.Unlock()
 
-		res, err := s.agent.Turn(ctx, text, func(ev agent.Event) { c.onAgentEvent(tr, sub, s, ev) })
+		res, err := s.agent.Turn(ctx, msg, func(ev agent.Event) { c.onAgentEvent(tr, sub, s, ev) })
 
 		c.mu.Lock()
 		if s.active == tr {
@@ -485,7 +518,9 @@ func (c *Controller) useModelFallback(tr *turn, sub *subturn, s *session, res ag
 		c.settings.Model != s.requested || c.settings.Effort != s.effort {
 		return false
 	}
-	if tr.agentText || tr.agentTool || tr.steps != 0 || tr.acted || len(tr.calls) != 0 || c.pending != nil {
+	// Steps of a local action that handed over to the agent are not the agent's: they aren't
+	// repeated with its message.
+	if tr.agentText || tr.agentTool || tr.steps != tr.localSteps || (tr.acted && tr.localSteps == 0) || len(tr.calls) != 0 || c.pending != nil {
 		return false
 	}
 	for cl := range c.effects {
@@ -571,33 +606,38 @@ func (c *Controller) sessionFor(tr *turn, hist int, retry *fallbackRetry) (*sess
 		}
 	}
 	browserConnected := c.browserStatus() == ""
+	browserHidden := c.browserHidden()
 	if s := c.sess; s != nil && s.agent != nil && !s.agent.Spent() &&
 		s.kind == kind && s.requested == requested && s.model == effective && s.effort == effort &&
-		s.browserConnected == browserConnected {
+		s.browserHidden == browserHidden && (browserHidden || s.browserConnected == browserConnected) &&
+		s.extRevision == c.extRevision() {
 		s.selectionGen = c.selectionGen
 		c.mu.Unlock()
 		return s, nil
 	}
+	list, guidance, revision := c.extSnapshot()
 	var inventory map[string]struct{}
 	var inventoryBare []string
 	if kind != core.AgentClaude {
 		var err error
-		inventoryBare, inventory, err = inventorySnapshot(c.deps.Tools.List())
+		inventoryBare, inventory, err = inventorySnapshot(list)
 		if err != nil {
 			c.revokeLocked()
 			c.mu.Unlock()
 			return nil, fmt.Errorf("capture fazai tool inventory: %w", err)
 		}
 	}
-	// No process, a dead one, the agent/model/effort changed, or the browser connection boolean
-	// baked into the system prompt changed: replace it (text-only continuity). Anything the old
-	// process already caused stays recorded under its revoked capability and is never replayed.
+	// No process, a dead one, the agent/model/effort changed, or the browser connection boolean,
+	// the tools or the plugin guidance baked into it changed: replace it (text-only continuity).
+	// Anything the old process already caused stays recorded under its revoked capability and is
+	// never replayed.
 	c.revokeLocked()
 	done := make(chan struct{})
 	close(done)
 	s := &session{capability: newCapability(), ids: map[string]idState{}, live: map[string]*call{}, last: done,
 		kind: kind, requested: requested, model: effective, effort: effort, selectionGen: c.selectionGen,
-		browserConnected: browserConnected, inventory: inventory}
+		browserConnected: browserConnected, browserHidden: browserHidden, inventory: inventory,
+		tools: list, extRevision: revision}
 	c.sess = s
 	c.deps.Tools.Reset() // a new process has seen no screenshot
 	opts := c.deps.Agent
@@ -608,7 +648,7 @@ func (c *Controller) sessionFor(tr *turn, hist int, retry *fallbackRetry) (*sess
 	if s.kind != core.AgentClaude {
 		opts.KnownTools = inventoryBare
 	}
-	opts.PromptSuffix = tools.BrowserGuidance(s.browserConnected)
+	opts.PromptSuffix = promptSuffix(s.browserHidden, s.browserConnected, guidance)
 	opts.Continuity = c.continuityLocked(hist)
 	opts.OnInit = func(in agent.Init) error { return c.onInit(s, in) }
 	c.mu.Unlock()
@@ -707,8 +747,8 @@ func (c *Controller) continuityLocked(hist int) []agent.Entry {
 
 func stepSummary(s *core.Step) string {
 	t := fmt.Sprintf("%s (%s)", s.Title, s.Status)
-	if s.Detail != "" {
-		t += ": " + s.Detail
+	if d := s.Text(); d != "" {
+		t += ": " + d
 	}
 	if s.Error != "" {
 		t += " — " + s.Error
@@ -959,7 +999,7 @@ func (c *Controller) resume(tr *turn, gen int, waits []chan struct{}, old *subtu
 	c.flushTextLocked(tr)
 	tr.msgID, tr.msgIdx = "", -1
 	c.deps.Tools.Reset()
-	c.startSubLocked(tr, followUpPrefix+tr.request, len(c.conv.Messages))
+	c.startSubLocked(tr, followUpPrefix+tr.ask, len(c.conv.Messages))
 }
 
 // pauseLocked stops acting the moment the user touches the mouse or keyboard: every admitted

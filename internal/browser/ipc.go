@@ -23,11 +23,26 @@ const (
 
 // Register exposes the bridge on the daemon IPC server. The host may use only these five methods.
 func (b *Bridge) Register(srv *ipc.Server) {
-	srv.Handle(ipcAttachMethod, b.handleAttach)
-	srv.Handle(ipcPollMethod, b.handlePoll)
-	srv.Handle(ipcReplyMethod, b.handleReply)
+	srv.Handle(ipcAttachMethod, notFromCommand(b.handleAttach))
+	srv.Handle(ipcPollMethod, notFromCommand(b.handlePoll))
+	srv.Handle(ipcReplyMethod, notFromCommand(b.handleReply))
+	// Free: it takes the session's token, and a host calls it while it exits, when it may be gone
+	// before anybody can tell whose it was.
 	srv.Handle(ipcDetachMethod, b.handleDetach)
 	srv.Handle(ipcStatusMethod, b.handleStatus)
+}
+
+var errFromCommand = errors.New("a command that fazai runs can't stand in for the browser")
+
+// notFromCommand refuses h to the commands fazai runs. One could otherwise show the agent a page it
+// made up, and read what is meant for the real browser, which starts its host itself.
+func notFromCommand(h ipc.Handler) ipc.Handler {
+	return func(ctx context.Context, raw json.RawMessage) (any, error) {
+		if ipc.Origin(ctx).Ours {
+			return nil, errFromCommand
+		}
+		return h(ctx, raw)
+	}
 }
 
 func (b *Bridge) handleAttach(_ context.Context, raw json.RawMessage) (any, error) {

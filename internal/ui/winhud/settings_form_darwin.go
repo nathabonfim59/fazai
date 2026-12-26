@@ -1,6 +1,7 @@
 package winhud
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
@@ -68,18 +69,9 @@ func macControls(perms []Permission) []ctlSpec {
 	}
 	add(ctlSetupSummary, kindText, "")
 	add(ctlSetupRecheck, kindButton, text(copybook.SetupRecheck))
-	return append(out, settings[at:]...)
-}
-
-// plainLabel is a label without its Alt mnemonic, which macOS does not have. A mnemonic's "&" is
-// right before its letter; one between spaces is text.
-func plainLabel(s string) string {
-	for i := 0; i+1 < len(s); i++ {
-		if s[i] == '&' && s[i+1] != ' ' {
-			return s[:i] + s[i+1:]
-		}
-	}
-	return s
+	addStartupControls(add)
+	// It came with the setup, where the Linux page says how to start at login.
+	return append(out, slices.DeleteFunc(settings[at:], func(s ctlSpec) bool { return s.id >= ctlStartHeading && s.id <= ctlStartNote })...)
 }
 
 // permState is what the window knows of one permission.

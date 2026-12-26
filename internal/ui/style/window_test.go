@@ -332,7 +332,7 @@ func TestWindowClassNamesMatchStylesheet(t *testing.T) {
 		ClassTitle, ClassStrong, ClassRowTitle, ClassDescription, ClassMeta, ClassMono, ClassMuted,
 		ClassTabular, ClassCard, ClassRow, ClassSelected, ClassPrimary, ClassSegment, ClassFocus,
 		ClassHairline, ClassSelectable, ClassFooter, ClassSegments, ClassIcon, ClassOK, ClassWarn,
-		ClassBad,
+		ClassBad, ClassMeter, ClassQuiet,
 	}
 	classRe := regexp.MustCompile(`\.(fz-[a-z-]+)`)
 	used := map[string]bool{}

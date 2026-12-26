@@ -55,15 +55,31 @@ func TestWaylandCompositorHints(t *testing.T) {
 	}{
 		{"niri socket", map[string]string{"NIRI_SOCKET": "/run/user/1000/niri.sock"}, "niri session"},
 		{"niri desktop", map[string]string{"XDG_CURRENT_DESKTOP": "niri"}, "niri session"},
+		{"Hyprland", map[string]string{"XDG_CURRENT_DESKTOP": "Hyprland"}, "Hyprland session"},
+		{"Hyprland inside niri", map[string]string{"XDG_CURRENT_DESKTOP": "Hyprland", "NIRI_SOCKET": "/run/user/1000/niri.sock"}, "Hyprland session"},
 		{"gnome", map[string]string{"XDG_CURRENT_DESKTOP": "ubuntu:GNOME"}, "GNOME and KDE"},
 		{"kde", map[string]string{"XDG_CURRENT_DESKTOP": "KDE"}, "GNOME and KDE"},
-		{"other", map[string]string{"XDG_CURRENT_DESKTOP": "river"}, "such as niri or sway"},
-		{"unknown", nil, "such as niri or sway"},
+		{"other", map[string]string{"XDG_CURRENT_DESKTOP": "river"}, "such as niri, sway or Hyprland"},
+		{"unknown", nil, "such as niri, sway or Hyprland"},
 	}
 	for _, c := range cases {
 		i, cp := runWayland(t, context.Background(), wayland.ErrInputUnavailable, desktop.ErrUnsupported, c.env)
 		if !strings.Contains(i.Fix, c.want) || !strings.Contains(cp.Fix, c.want) {
 			t.Errorf("%s: input fix %q, capture fix %q, want %q", c.name, i.Fix, cp.Fix, c.want)
+		}
+	}
+}
+
+func TestWaylandCaptureThatAsks(t *testing.T) {
+	for asks, want := range map[bool]string{true: "allow fazai", false: "offers screen capture"} {
+		p := WaylandProbe(WaylandOptions{
+			Capabilities: func(context.Context) (error, error) { return nil, nil },
+			Getenv:       env(nil),
+			CaptureAsks:  func(context.Context) bool { return asks },
+		})
+		rep := (&Checker{Probes: []Probe{p}}).Run(context.Background())
+		if c, _ := rep.Result(Capture); c.Status != OK || !strings.Contains(c.Summary, want) || strings.Contains(c.Summary, "allow") != asks {
+			t.Errorf("asks %v: %+v", asks, c)
 		}
 	}
 }

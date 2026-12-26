@@ -56,6 +56,11 @@ type jobMembers struct {
 	// no longer be reported as drained. closing are failed handle closes, which prove nothing
 	// about the processes.
 	missed, closing errorSet
+
+	// unlisted is how many processes the last listing counted without naming them. They are just
+	// joining or leaving, so it is no failure yet: the job isn't empty until a later listing names
+	// every process it counts.
+	unlisted int
 }
 
 func newJobMembers(ops memberOps) jobMembers {
@@ -67,6 +72,8 @@ func newJobMembers(ops memberOps) jobMembers {
 // the listing; if they still do on the last try, one may have gone unseen and that is a failure.
 // Failures are kept in missed, never returned, so they cannot stop a termination.
 //
+// A process the job counts but doesn't name is not a failure either, see unlisted.
+//
 // What it cannot see is a process that both joined and left the job between two captures, or
 // one that exited by itself before the first: neither is listed, so no handle to it exists.
 func (m *jobMembers) capture() (fresh bool) {
@@ -76,7 +83,10 @@ func (m *jobMembers) capture() (fresh bool) {
 			m.missed.add(fmt.Errorf("count job processes: %w", err))
 		}
 		pids, lerr := m.ops.list()
-		if lerr != nil {
+		m.unlisted = 0
+		if short := (*errUnlisted)(nil); errors.As(lerr, &short) {
+			m.unlisted = short.n
+		} else if lerr != nil {
 			m.missed.add(fmt.Errorf("list job processes: %w", lerr))
 		}
 		for _, pid := range pids {
@@ -175,10 +185,14 @@ func (m *jobMembers) releaseAll() error {
 // job is not drained the error is ErrJobNotDrained, whatever else it is, so callers can refuse to
 // touch the job's files on that one check.
 func (m *jobMembers) verdict(drained bool, err error) (bool, error) {
-	if m.missed.any() {
+	var short error
+	if m.unlisted > 0 {
+		short = &errUnlisted{m.unlisted}
+	}
+	if m.missed.any() || short != nil {
 		drained = false
 	}
-	err = errors.Join(err, m.missed.all(), m.closing.unreported())
+	err = errors.Join(err, m.missed.all(), short, m.closing.unreported())
 	if !drained && !errors.Is(err, ErrJobNotDrained) {
 		err = errors.Join(ErrJobNotDrained, err)
 	}
@@ -225,14 +239,22 @@ func (s *errorSet) unreported() error {
 	return errors.Join(errs...)
 }
 
-// errListIncomplete means a query returned fewer ids than the job has processes.
+// errListIncomplete means there was no room for the ids of all the job's processes.
 var errListIncomplete = errors.New("incomplete process id list")
+
+// errUnlisted means a job counts n processes more than it names, though there was room for them.
+type errUnlisted struct{ n int }
+
+func (e *errUnlisted) Error() string {
+	return fmt.Sprintf("the job counts %d processes it doesn't name", e.n)
+}
 
 // decodeProcessIDs checks one answer to a process id list query before any of it is used.
 // assigned and listed are the header's counts, ids the whole id area of the buffer, returned the
 // byte count the call reported and header the size of the two counts. A list that did not fit
 // comes back as far as it goes with errListIncomplete; returned is not checked then, since a
-// truncated answer may report the size it wanted.
+// truncated answer may report the size it wanted. One with room left that names fewer processes than
+// it counts, or has a zero for one, comes back with errUnlisted.
 func decodeProcessIDs(assigned, listed uint32, ids []uintptr, returned, header, idSize uint32, truncated bool) ([]uint32, error) {
 	if uint64(listed) > uint64(len(ids)) {
 		return nil, fmt.Errorf("process id list claims %d ids in room for %d", listed, len(ids))
@@ -249,13 +271,18 @@ func decodeProcessIDs(assigned, listed uint32, ids []uintptr, returned, header, 
 	}
 	pids := make([]uint32, 0, listed)
 	for _, id := range ids[:listed] {
-		if id == 0 || uint64(id) > math.MaxUint32 {
+		if uint64(id) > math.MaxUint32 {
 			return nil, fmt.Errorf("process id list holds invalid id %d", id)
 		}
-		pids = append(pids, uint32(id))
+		if id != 0 {
+			pids = append(pids, uint32(id))
+		}
 	}
-	if truncated || listed < assigned {
+	if truncated || listed < assigned && uint64(listed) == uint64(len(ids)) {
 		return pids, fmt.Errorf("%w: %d of %d", errListIncomplete, listed, assigned)
+	}
+	if n := int64(assigned) - int64(len(pids)); n > 0 {
+		return pids, &errUnlisted{int(min(n, math.MaxInt32))}
 	}
 	return pids, nil
 }
