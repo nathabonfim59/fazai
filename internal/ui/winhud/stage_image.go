@@ -2,6 +2,8 @@ package winhud
 
 import (
 	"bufio"
+	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -19,6 +21,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 	"github.com/nathabonfim59/fazai/internal/ui/stage/kit"
+	"github.com/nathabonfim59/fazai/internal/ui/svg"
 )
 
 // Images of views, decoded in Go: neither Windows' nor macOS's own decoders are given a file a
@@ -28,6 +31,9 @@ type picture = kit.Picture[*canvas]
 
 // bigDecode lets one large image at a time hold its full-size copy.
 var bigDecode sync.Mutex
+
+// decodeFile is what decodeView guards. Variable for tests.
+var decodeFile = decodeInto
 
 // decodeView reads the image at k.Path, scaled to fit k's box. It runs on a worker.
 func decodeView(k kit.ImageKey) (pic *picture) {
@@ -39,7 +45,7 @@ func decodeView(k kit.ImageKey) (pic *picture) {
 			*pic = picture{Stamp: pic.Stamp, Err: kit.ErrBroken}
 		}
 	}()
-	if err := decodeInto(pic, k); err != nil {
+	if err := decodeFile(pic, k); err != nil {
 		slog.Debug("winhud: a view's image isn't shown", "err", err)
 		pic.Err = err
 	}
@@ -53,7 +59,7 @@ func decodeInto(pic *picture, k kit.ImageKey) error {
 		return err
 	}
 	if h.Format == kit.FormatSVG {
-		return kit.NoLoaderError{Format: h.Format}
+		return decodeSVG(pic, k)
 	}
 	if h.W*h.H > kit.BigImage {
 		bigDecode.Lock()
@@ -97,6 +103,30 @@ func decodeInto(pic *picture, k kit.ImageKey) error {
 	return nil
 }
 
+// decodeSVG draws the file for k's box, at whatever size the renderer finds quick enough.
+func decodeSVG(pic *picture, k kit.ImageKey) error {
+	f, err := os.Open(k.Path)
+	if err != nil {
+		return errors.Join(kit.ErrUnreadable, err)
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, pic.Stamp.Size)) // checked against the limit
+	if err != nil {
+		return errors.Join(kit.ErrUnreadable, err)
+	}
+	img, err := svg.Render(context.Background(), data, k.W, k.H)
+	switch {
+	case errors.Is(err, svg.ErrSlow):
+		return errors.Join(kit.ErrTooLarge, err)
+	case err != nil:
+		return errors.Join(kit.ErrBroken, err)
+	}
+	pic.W, pic.H = img.Rect.Dx(), img.Rect.Dy()
+	pic.Ratio = float64(pic.W) / float64(pic.H)
+	pic.Tex = onBoard(img)
+	return nil
+}
+
 // readImage decodes the first frame of f and says how a camera held it, 1 to 8 as in EXIF.
 func readImage(f io.ReadSeeker, format string) (img image.Image, turn int, err error) {
 	turn = 1
@@ -114,11 +144,11 @@ func readImage(f io.ReadSeeker, format string) (img image.Image, turn int, err e
 		r.Reset(f)
 		img, err = jpeg.Decode(r)
 	case kit.FormatWebP:
-		// The decoder knows no animations; theirs is a valid file all the same.
 		if head, _ := r.Peek(21); len(head) == 21 && string(head[12:16]) == "VP8X" && head[20]&2 != 0 {
-			return nil, 0, kit.NoLoaderError{Format: "animated webp"}
+			img, err = firstWebP(r)
+		} else {
+			img, err = webp.Decode(r)
 		}
-		img, err = webp.Decode(r)
 	default:
 		return nil, 0, kit.NoLoaderError{Format: format}
 	}
@@ -142,6 +172,64 @@ func firstFrame(r *bufio.Reader) (image.Image, error) {
 	out := image.NewRGBA(screen)
 	draw.Draw(out, img.Bounds(), img, img.Bounds().Min, draw.Src)
 	return out, nil
+}
+
+// firstWebP is an animation's first picture on its whole canvas. The decoder knows no animations,
+// but a frame holds just what a still file does, so it is handed over as one.
+func firstWebP(r io.Reader) (image.Image, error) {
+	var head [30]byte // RIFF, WEBP and the VP8X chunk
+	if _, err := io.ReadFull(r, head[:]); err != nil {
+		return nil, err
+	}
+	u24 := func(b []byte) int { return int(b[0]) | int(b[1])<<8 | int(b[2])<<16 }
+	canvas := image.Rect(0, 0, u24(head[24:])+1, u24(head[27:])+1)
+	for {
+		var h [8]byte
+		if _, err := io.ReadFull(r, h[:]); err != nil {
+			return nil, err
+		}
+		n := int64(binary.LittleEndian.Uint32(h[4:]))
+		if string(h[:4]) != "ANMF" {
+			if _, err := io.CopyN(io.Discard, r, n+n&1); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		frame, err := io.ReadAll(io.LimitReader(r, n))
+		if err != nil {
+			return nil, err
+		}
+		if int64(len(frame)) != n || n < 24 {
+			return nil, io.ErrUnexpectedEOF
+		}
+		at := image.Pt(u24(frame)*2, u24(frame[3:])*2)
+		body := frame[16:]
+		vp8x := append([]byte("VP8X\x0a\x00\x00\x00\x00\x00\x00\x00"), frame[6:12]...)
+		if string(body[:4]) == "ALPH" {
+			vp8x[8] = 1 << 4 // see-through
+		}
+		file := binary.LittleEndian.AppendUint32([]byte("RIFF"), uint32(4+len(vp8x)+len(body)))
+		file = append(append(append(file, "WEBP"...), vp8x...), body...)
+		if string(body[:4]) == "VP8L" { // it knows its own transparency
+			file = binary.LittleEndian.AppendUint32([]byte("RIFF"), uint32(4+len(body)))
+			file = append(append(file, "WEBP"...), body...)
+		}
+		// The frame's own size is checked before its pixels are made.
+		c, err := webp.DecodeConfig(bytes.NewReader(file))
+		if err != nil {
+			return nil, err
+		}
+		if !image.Rect(0, 0, c.Width, c.Height).Add(at).In(canvas) {
+			return nil, errors.New("webp: a frame is outside its canvas")
+		}
+		img, err := webp.Decode(bytes.NewReader(file))
+		if err != nil || img.Bounds() == canvas {
+			return img, err
+		}
+		out := image.NewRGBA(canvas)
+		draw.Draw(out, img.Bounds().Add(at), img, img.Bounds().Min, draw.Src)
+		return out, nil
+	}
 }
 
 // shrink is src at w×h. Far smaller than the source, it first averages whole blocks of pixels,
