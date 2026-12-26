@@ -232,7 +232,7 @@ func TestPowerShellEndsWithItsJob(t *testing.T) {
 	h := openDescendant(t, pidFile)
 	select {
 	case txt := <-done:
-		if !strings.HasPrefix(txt, "Timed out after 20s and was killed.\n") {
+		if !strings.HasPrefix(txt, "Timed out after 20s and was killed.\n"+powerShellLate) {
 			t.Errorf("%q", txt)
 		}
 	case <-time.After(40 * time.Second):

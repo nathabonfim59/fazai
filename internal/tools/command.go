@@ -375,7 +375,7 @@ func runCommandDef() *toolDef {
 				if err != nil {
 					return mcp.CallResult{}, failure(ctx, "run_command", err)
 				}
-				return commandResult(res, timedOut, timeout), nil
+				return commandResult(res, timedOut, timeout, sh.late), nil
 			}}, nil
 		},
 	}
@@ -386,6 +386,7 @@ type shellRun struct {
 	title string   // names the shell in the approval
 	line  string   // the text to approve, exactly as it runs
 	argv  []string // what is started
+	late  string   // what to say when it runs out of time, beyond that it did
 }
 
 // systemShell is line for the system's own shell.
@@ -394,7 +395,7 @@ func systemShell(line string) (shellRun, error) {
 		return shellRun{}, err
 	}
 	argv, err := shellArgv(line)
-	return shellRun{shellTitle, line, argv}, err
+	return shellRun{title: shellTitle, line: line, argv: argv}, err
 }
 
 // commandHow says which shell runs a command, for how long and where. The folder comes last: its name
@@ -408,13 +409,16 @@ func commandHow(shell, dir string, limit time.Duration) string {
 }
 
 // commandResult renders a finished command for the model. Non-zero exits and timeouts are marked
-// as errors so the model notices, but the output is still returned.
-func commandResult(res CmdResult, timedOut bool, timeout time.Duration) mcp.CallResult {
+// as errors so the model notices, but the output is still returned. late follows a timeout.
+func commandResult(res CmdResult, timedOut bool, timeout time.Duration, late string) mcp.CallResult {
 	var b strings.Builder
 	failed := true
 	switch {
 	case timedOut:
 		fmt.Fprintf(&b, "Timed out after %s and was killed.\n", timeout)
+		if late != "" {
+			b.WriteString(late + "\n")
+		}
 	case res.ExitCode < 0:
 		b.WriteString("Terminated by a signal.\n")
 	case res.ExitCode != 0:

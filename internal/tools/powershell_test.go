@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf16"
 )
 
@@ -25,6 +26,15 @@ func TestPowerShellText(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("U+%04X, line 2) as %s", r, as)) {
 			t.Errorf("U+%04X: %v", r, err)
 		}
+	}
+}
+
+func TestLatePowerShellSaysWhy(t *testing.T) {
+	if txt := resText(t, commandResult(CmdResult{}, true, time.Second, powerShellLate)); !strings.HasPrefix(txt, "Timed out after 1s and was killed.\n"+powerShellLate+"\n") {
+		t.Errorf("%q", txt)
+	}
+	if txt := resText(t, commandResult(CmdResult{}, false, time.Second, powerShellLate)); strings.Contains(txt, "modules") {
+		t.Errorf("in time: %q", txt)
 	}
 }
 

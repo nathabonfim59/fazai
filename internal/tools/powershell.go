@@ -13,6 +13,12 @@ import (
 // powerShellTitle is how an approval names the shell.
 const powerShellTitle = "Windows PowerShell"
 
+// powerShellLate follows "Timed out". A name that isn't built in makes PowerShell read the modules it
+// knows nothing of yet, and some every time: AWSPowerShell alone took 18 s on a fast machine. From
+// outside that looks like a command that hangs.
+const powerShellLate = "PowerShell may still have been looking through this computer's modules for a command, which can take long, " +
+	"above all for a name that doesn't exist. Check the names; for a command from an installed module, start with Import-Module and its name, or give more time with timeout_seconds."
+
 // lookAlikes are the characters PowerShell reads as another one (CharTraits.cs in its source). Text
 // that seems to be inside quotes can end at one of them and run on as commands, and the person who
 // is asked can't be expected to know that.
