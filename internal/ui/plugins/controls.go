@@ -258,8 +258,7 @@ func newSegments(s shape, changed func(any)) *segments {
 		if i > 0 {
 			b.SetGroup(c.buttons[0])
 		}
-		text := gtk.NewLabel(caption)
-		text.SetEllipsize(pango.EllipsizeEnd)
+		text := gtk.NewLabel(caption) // never cut: segmented keeps the row short, and a long hint wraps
 		b.AddCSSClass(style.ClassSegment)
 		b.SetChild(text)
 		b.ConnectToggled(func() {
