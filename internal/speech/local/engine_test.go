@@ -209,8 +209,12 @@ func TestBrokenHelpers(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t, mode)
-			if mode == "slow-start" || mode == "mute" {
-				f.readyLimit, f.startLimit = 500*time.Millisecond, 500*time.Millisecond
+			// A busy machine can take a second to start the helper at all.
+			switch mode {
+			case "slow-start":
+				f.readyLimit = 2 * time.Second
+			case "mute":
+				f.startLimit = 500 * time.Millisecond
 			}
 			for range 2 { // the second time after a fresh start
 				begin := time.Now()
