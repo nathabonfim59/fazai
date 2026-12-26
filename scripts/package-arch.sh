@@ -14,6 +14,7 @@ if [[ -n "$desc" ]]; then
   tag=${desc%-*-g*}
   ahead=$(echo "$desc" | sed -E 's/.*-([0-9]+)-g[0-9a-f]+$/\1/')
   pkgver=${tag#v}
+  pkgver=${pkgver/-rc/rc} # pacman takes 0.7.0rc1 for older than 0.7.0, and 0.7.0_rc1 for newer
   pkgver=${pkgver//-/_}
   [[ "$ahead" != 0 ]] && pkgver="$pkgver.r$ahead.g$(git rev-parse --short HEAD)"
 else
