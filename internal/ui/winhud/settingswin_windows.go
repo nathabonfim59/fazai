@@ -163,7 +163,7 @@ var (
 	settingsByHandle   = map[uintptr]formWindow{}
 )
 
-// formWindow is one of the windows of the settings thread: the settings or the plugins.
+// formWindow is one of the windows of the settings thread: the settings, the plugins or the conversations.
 type formWindow interface {
 	message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool)
 }
@@ -583,6 +583,7 @@ func (w *settingsWindow) refresh() {
 	v.states[ctlHTMLMissing] = htmlState(w.html)
 	voices := speechStates(v.states, w.speech)
 	v.states[ctlPlugins] = ctlState{hidden: w.plugs == nil}
+	v.states[ctlConvs] = ctlState{hidden: w.convs == nil}
 	for id, st := range v.states {
 		c := v.ctls[id]
 		if st.setText {
@@ -874,6 +875,10 @@ func (w *settingsWindow) nextControl(to uintptr, isHandle bool) {
 func (w *settingsWindow) click(id ctlID, checked bool) {
 	if id == ctlPlugins && w.plugs != nil {
 		w.plugs.present()
+		return
+	}
+	if id == ctlConvs && w.convs != nil {
+		w.convs.present()
 		return
 	}
 	if acts, grants := voiceAct(id); acts && !w.access().may(w.byUser(), grants) {

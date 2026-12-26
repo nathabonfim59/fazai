@@ -76,6 +76,7 @@ type settingsWindow struct {
 	speech *settings.Speech // works through voices
 
 	plugs *pluginsWindow // on the same thread; nil without plugins. Set before start.
+	convs *convsWindow   // the same for the conversations
 }
 
 func newSettingsWindow(host settingsHost) *settingsWindow {
@@ -104,6 +105,9 @@ func (w *settingsWindow) open() { w.post("open", w.present) }
 
 // event hands the model the events the page shows; the rest never wake the thread.
 func (w *settingsWindow) event(ev core.Event) {
+	if w.convs != nil {
+		w.convs.event(ev)
+	}
 	switch ev.Kind {
 	case core.EvNotice, core.EvHealth, core.EvModels, core.EvSettings:
 		w.post(string(ev.Kind), func() {
@@ -141,6 +145,9 @@ func (w *settingsWindow) loop() (err error) {
 		if w.plugs != nil {
 			err = errors.Join(err, w.plugs.destroy())
 		}
+		if w.convs != nil {
+			err = errors.Join(err, w.convs.destroy())
+		}
 		err = errors.Join(err, w.destroy())
 		release()
 		err = errors.Join(err, t.close())
@@ -150,7 +157,9 @@ func (w *settingsWindow) loop() (err error) {
 		w.speech = settings.NewSpeech(w.model, w.voices, func(fn func()) bool { return w.q.post(fn) == nil }, w.refresh)
 		defer w.speech.Close()
 	}
-	t.filter = func(m *msg) bool { return (w.plugs != nil && w.plugs.filter(m)) || w.filter(m) }
+	t.filter = func(m *msg) bool {
+		return (w.plugs != nil && w.plugs.filter(m)) || (w.convs != nil && w.convs.filter(m)) || w.filter(m)
+	}
 	w.mu.Lock()
 	w.t = t
 	halt := w.halt

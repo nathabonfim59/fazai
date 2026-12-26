@@ -91,6 +91,25 @@ func (h *HUD) addPlugins(p core.Plugins) {
 	})
 }
 
+// addConvs gives the settings thread a conversations window.
+func (h *HUD) addConvs() {
+	post := func(what string, fn func()) {
+		if err := h.q.post(fn); err != nil {
+			slog.Debug("winhud: conversations window", "change", what, "err", err)
+		}
+	}
+	h.prefs.convs = newConvsWindow(h.prefs, convsHost{
+		present: func(hwnd uintptr) {
+			post("show", func() {
+				if h.presentWindow(&h.convsRef, &h.convsHWND, hwnd) {
+					h.prefs.post("activate the conversations", h.prefs.convs.activate)
+				}
+			})
+		},
+		dismiss: func() { post("close", func() { hideWindow(h.convsRef) }) },
+	})
+}
+
 // dismissSettings hides the window; its drafts stay for the next open. UI thread.
 func (h *HUD) dismissSettings() { hideWindow(h.prefsRef) }
 
@@ -104,7 +123,7 @@ func hideWindow(ref *surfaceRef) {
 }
 
 func (h *HUD) releaseSettings() {
-	for _, ref := range []**surfaceRef{&h.prefsRef, &h.plugsRef} {
+	for _, ref := range []**surfaceRef{&h.prefsRef, &h.plugsRef, &h.convsRef} {
 		if *ref != nil {
 			if err := (*ref).unregister(); err != nil {
 				slog.Debug("winhud: release a settings window", "err", err)

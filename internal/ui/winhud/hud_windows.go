@@ -19,8 +19,8 @@ import (
 )
 
 // HUD is fazai's face on Windows: the capsule on its own locked OS thread, with the overlay
-// that guards captures and pointer input, and the settings window. The Windows HUD has no text
-// entry, main window or history; those stay with `fazai ctl` and the tray.
+// that guards captures and pointer input, and the settings, plugins and conversations windows. The
+// Windows HUD has no text entry; `fazai ctl` stands in for it.
 //
 // From PR #3 (4e23de0): the native layered-window HUD and its message loop, rebuilt on the
 // phase 2 model, overlay guards and controller contracts.
@@ -42,6 +42,8 @@ type HUD struct {
 	prefsHWND uintptr
 	plugsRef  *surfaceRef // the same for the plugins window
 	plugsHWND uintptr
+	convsRef  *surfaceRef // and for the conversations window
+	convsHWND uintptr
 
 	views *stageHost
 }
@@ -51,6 +53,7 @@ type HUD struct {
 func New() *HUD {
 	h := &HUD{q: newUIQueue()}
 	h.prefs = newSettingsWindow(h.settingsHost())
+	h.addConvs()
 	h.ov, h.ovErr = newOverlay(overlayDeps{
 		Post:       h.q.post,
 		Done:       h.q.done(),
@@ -89,12 +92,14 @@ func (h *HUD) Overlay() core.Overlay {
 	return h.ov
 }
 
-// Show opens the settings window for "window" (and "settings"), from any goroutine. There is
-// no text entry on Windows, so "hud" shows nothing.
+// Show opens the settings window for "window" (and "settings") and the conversations window for
+// "conversations", from any goroutine. There is no text entry on Windows, so "hud" shows nothing.
 func (h *HUD) Show(what string) {
 	switch what {
 	case "window", "settings":
 		h.prefs.open()
+	case "conversations":
+		h.prefs.convs.open()
 	default:
 		slog.Debug("winhud: nothing to show on Windows", "what", what)
 	}
@@ -264,6 +269,7 @@ func (h *HUD) startTray(ctl core.Controller, st core.Status, quit func()) *winTr
 			h.prefs.event(ev)
 		}),
 		Open:    func() { h.Show("window") },
+		Convs:   func() { h.Show("conversations") },
 		Plugins: plugs,
 	}, st)
 	if err != nil {
