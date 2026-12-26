@@ -27,6 +27,7 @@ type macConvs struct {
 
 	at    convRects
 	text  [conversations.PartCount]string // what each was last given
+	hint  [conversations.PartCount]string
 	given [conversations.PartCount]bool
 	// What a click or key meant is gone once these moved.
 	fills, writes uint64
@@ -242,14 +243,14 @@ func (m *macConvs) warn(what string, err error) {
 }
 
 func (m *macConvs) set(c convPart, s conversations.PartState) {
-	fresh := !m.given[c] || m.text[c] != s.Text
-	m.given[c], m.text[c] = true, s.Text
+	fresh := !m.given[c] || m.text[c] != s.Text || m.hint[c] != s.Hint
+	m.given[c], m.text[c], m.hint[c] = true, s.Text, s.Hint
 	named := convSpecs[c].kind == convList || convSpecs[c].kind == convStory
 	m.warn("set a control", m.f.Set(convID(c), cocoa.ControlState{
 		Text: s.Text, SetText: fresh && !named, Hidden: s.Hidden, Disabled: s.Off, On: s.On,
 	}))
 	if named && fresh {
-		m.warn("name a control", m.f.Describe(convID(c), s.Text, ""))
+		m.warn("name a control", m.f.Describe(convID(c), s.Text, s.Hint))
 	}
 }
 

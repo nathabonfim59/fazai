@@ -156,6 +156,11 @@ func TestConvsLinksArePressed(t *testing.T) {
 		p := s.place(char)
 		g.c.filter(&msg{hwnd: s.hwnd, message: m, time: uint32(bootMillis()), lParam: uintptr(uint16(p.x+2)) | uintptr(uint16(p.y+4))<<16})
 	}
+	g.on(t, func() {
+		if n := g.c.names; n.o != 0 && !strings.Contains(n.given[accKey{s.hwnd, accHint}], "Enter") {
+			t.Error("nothing says what Enter does on a step")
+		}
+	})
 	open := false
 	// press goes from one text to another, long enough after the last press to be no double click.
 	press := func(from, to string, guarded bool) {
