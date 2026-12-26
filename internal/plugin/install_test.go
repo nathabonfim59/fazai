@@ -445,6 +445,30 @@ func TestTwoManagers(t *testing.T) {
 	}
 }
 
+func TestLockFileMadeByManyAtOnce(t *testing.T) {
+	for range 50 {
+		d := newRig(t).disk
+		if err := os.Remove(d.sub(lockFile)); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		errs := make(chan error, 8)
+		for range cap(errs) {
+			go func() {
+				f, err := d.open(lockFile)
+				if err == nil {
+					f.Close()
+				}
+				errs <- err
+			}()
+		}
+		for range cap(errs) {
+			if err := <-errs; err != nil {
+				t.Error(err)
+			}
+		}
+	}
+}
+
 func TestSlowPluginDoesntHoldUpStart(t *testing.T) {
 	bi := builtin("slow", "", `fazai.sleep(4)`)
 	for n, f := range builtin("quick", "", greet) {

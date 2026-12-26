@@ -181,6 +181,14 @@ func (d disk) open(name string) (*os.File, error) {
 	}
 	defer root.Close()
 	f, err := root.OpenFile(name, os.O_RDWR|os.O_CREATE, 0o600)
+	// macOS can say that the file doesn't exist while another fazai is creating it.
+	for range 5 {
+		if !errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+		f, err = root.OpenFile(name, os.O_RDWR|os.O_CREATE, 0o600)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("plugin lock: %w", err)
 	}
