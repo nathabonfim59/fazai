@@ -18,6 +18,7 @@ import (
 type mainWindow interface {
 	Present()
 	OpenSetup()
+	OpenConversations()
 	Apply(core.Event)
 	Close()
 }
@@ -65,7 +66,9 @@ func (a *App) gtkWindow(ctl core.Controller, hooks windowHooks) (mainWindow, err
 // presentWindow is Show("window") on the GTK main thread: it builds the window on first use
 // and presents it. Before activation and after shutdown there is no controller, and it does
 // nothing. A window that fails to build is retried on the next show.
-func (a *App) presentWindow() {
+func (a *App) presentWindow() { a.showWindow(mainWindow.Present) }
+
+func (a *App) showWindow(show func(mainWindow)) {
 	if a.ctl == nil {
 		return
 	}
@@ -77,7 +80,7 @@ func (a *App) presentWindow() {
 		}
 		a.win = w
 	}
-	a.win.Present()
+	show(a.win)
 }
 
 // openSetup shows the Setup page in the window that asked for it; it never builds a window.

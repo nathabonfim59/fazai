@@ -132,6 +132,16 @@ func (w *Window) OpenSetup() {
 	w.Present()
 }
 
+// OpenConversations shows the Conversations page and presents the window.
+func (w *Window) OpenConversations() {
+	if w.closed {
+		return
+	}
+	w.router.navigate(PageConversations)
+	w.focusNav()
+	w.Present()
+}
+
 // Apply hands a controller event to every page built so far. It builds none.
 func (w *Window) Apply(ev core.Event) {
 	if w.closed {

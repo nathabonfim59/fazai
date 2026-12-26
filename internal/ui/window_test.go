@@ -124,6 +124,11 @@ func (w *recWindow) OpenSetup() {
 	w.surf.SetVisible(true)
 }
 
+func (w *recWindow) OpenConversations() {
+	w.record("open-conversations")
+	w.surf.SetVisible(true)
+}
+
 func (w *recWindow) Apply(ev core.Event) {
 	w.rec.checkLoop()
 	w.mu.Lock()
@@ -481,6 +486,25 @@ func TestAppActivationSettingsSeedSurvivesWindowOpen(t *testing.T) {
 	}
 	if got := r.ov.Annotate(rectAnn(10, 10, 20, 20, 0)); got != "" {
 		t.Fatalf("Annotate = %q, want empty: the activation overlay stays off", got)
+	}
+	if err := stop(); err != nil {
+		t.Fatalf("Run error: %v", err)
+	}
+}
+
+func TestAppShowsTheConversations(t *testing.T) {
+	r := newWindowRig(t, idleStatus())
+	stop := r.start(t)
+	r.app.Show("conversations")
+	w := r.wins.only(t)
+	waitMapped(t, w)
+	r.app.Show("conversations")
+	r.onMain(t, func() {})
+	if n, got, plain := r.wins.builds(), w.callsOf("open-conversations"), w.callsOf("present"); n != 1 || got != 2 || plain != 0 {
+		t.Fatalf("builds=%d open-conversations=%d present=%d, want 1, 2 and 0", n, got, plain)
+	}
+	if n := r.wins.offLoopCalls(); n != 0 {
+		t.Fatalf("%d window calls ran off the main loop", n)
 	}
 	if err := stop(); err != nil {
 		t.Fatalf("Run error: %v", err)
