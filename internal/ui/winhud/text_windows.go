@@ -15,11 +15,13 @@ import (
 const fontCount = int(FontMono) + 1
 
 // Face preferences per role, best first: Windows 11's variable Segoe UI, then Segoe UI (every
-// Windows since Vista). The fixed-pitch role prefers Cascadia Mono, then Consolas. GDI's font
+// Windows since Vista). The fixed-pitch role prefers Cascadia Mono, then Consolas, then Courier New,
+// and asks GDI for a fixed pitch, so that whatever it finds instead still tells l, I and 1 or two
+// spaces apart. GDI's font
 // linking fills in scripts a face lacks (CJK, emoji) for both measuring and drawing.
 var (
 	uiFaces   = []string{"Segoe UI Variable Text", "Segoe UI"}
-	monoFaces = []string{"Cascadia Mono", "Consolas"}
+	monoFaces = []string{"Cascadia Mono", "Consolas", "Courier New"}
 )
 
 // gdiText is one DPI's fonts drawn with GDI. Text is drawn white on black with grayscale
@@ -55,7 +57,7 @@ func newGDIText(sc scale) (_ *gdiText, err error) {
 		if f.Monospace() {
 			faces = monoFaces
 		}
-		if t.fonts[f], t.faces[f], err = t.createFont(f, faces); err != nil {
+		if t.fonts[f], t.faces[f], err = t.createFont(f, faces, f.Monospace()); err != nil {
 			return nil, err
 		}
 	}
@@ -64,14 +66,18 @@ func newGDIText(sc scale) (_ *gdiText, err error) {
 
 // createFont makes f's font at the DPI from the first face installed. When none is, it keeps
 // what GDI substitutes for the last one rather than fail: text in another face beats no HUD.
-func (t *gdiText) createFont(f Font, faces []string) (uintptr, string, error) {
+func (t *gdiText) createFont(f Font, faces []string, fixed bool) (uintptr, string, error) {
 	spec := f.Spec()
-	return t.makeFont(spec.Size, spec.Weight, f.Italic(), faces)
+	return t.makeFont(spec.Size, spec.Weight, f.Italic(), faces, fixed)
 }
 
 // makeFont is createFont for any logical size and weight. The caller deletes the font.
-func (t *gdiText) makeFont(size, weight int, slanted bool, faces []string) (uintptr, string, error) {
+func (t *gdiText) makeFont(size, weight int, slanted bool, faces []string, fixed bool) (uintptr, string, error) {
 	px := max(1, (size*t.sc.dpi+baseDPI/2)/baseDPI)
+	pitch := uintptr(ffDontCare)
+	if fixed {
+		pitch = fixedPitch | ffModern
+	}
 	italic := uintptr(0)
 	if slanted {
 		italic = 1
@@ -86,7 +92,7 @@ func (t *gdiText) makeFont(size, weight int, slanted bool, faces []string) (uint
 		// out precision, clip precision, quality, pitch and family, face name; it returns an
 		// HFONT freed by DeleteObject. name is Go memory kept alive for the call.
 		h, lastErr := call(procCreateFontW, uintptr(-px), 0, 0, 0, uintptr(weight), italic, 0, 0,
-			defaultCharset, outTTPrecis, clipDefaultPrecis, antialiasedQuality, ffDontCare, uintptr(unsafe.Pointer(name)))
+			defaultCharset, outTTPrecis, clipDefaultPrecis, antialiasedQuality, pitch, uintptr(unsafe.Pointer(name)))
 		runtime.KeepAlive(name)
 		if h == 0 {
 			return 0, "", failed("create font "+face, lastErr)

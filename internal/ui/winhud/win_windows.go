@@ -51,7 +51,9 @@ const (
 	clipDefaultPrecis  = 0
 	antialiasedQuality = 4 // grayscale: equal channels, read back as coverage
 	ffDontCare         = 0
-	lfFaceSize         = 32 // LF_FACESIZE, the face name buffer including its NUL
+	fixedPitch         = 0x01 // FIXED_PITCH
+	ffModern           = 0x30 // FF_MODERN, (3<<4)
+	lfFaceSize         = 32   // LF_FACESIZE, the face name buffer including its NUL
 	ulwAlpha           = 0x00000002
 	acSrcOver          = 0x00
 	acSrcAlpha         = 0x01
