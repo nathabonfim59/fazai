@@ -87,6 +87,19 @@ func themedControls() (release func(), err error) {
 	return release, nil
 }
 
+// outsideControls runs fn on the calling thread without the context of themedControls. A library
+// loaded within a context registers its window classes for that context alone: a later settings
+// thread, with one of its own, would not find them.
+func outsideControls(fn func() error) error {
+	var cookie uintptr
+	// ABI: ActivateActCtx(NULL, ULONG_PTR* cookie) activates the process's own context.
+	if r, lastErr := call(procActivateActCtx, 0, uintptr(unsafe.Pointer(&cookie))); r == 0 {
+		return failed("leave the controls context", lastErr)
+	}
+	defer call(procDeactivateActCtx, 0, cookie)
+	return fn()
+}
+
 // initCommonControls loads the comctl32 the active context names, not the system32 one the
 // process may already hold, and registers its classes.
 func initCommonControls() error {
