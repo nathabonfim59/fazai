@@ -371,6 +371,14 @@ func (p *macPlatform) screens() ([]screen, error) {
 	return ss, nil
 }
 
+// inUse is the display with the keyboard focus. ss is in the order of the host's list.
+func (p *macPlatform) inUse(ss []screen) int {
+	if i := p.host.mainScreen(); i < len(ss) {
+		return i
+	}
+	return -1
+}
+
 func (p *macPlatform) newSurface(role surfaceRole, in pointerSink) (surfaceOps, error) {
 	m, err := newMacPanel(p, role, in)
 	if err != nil {

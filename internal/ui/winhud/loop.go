@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/nathabonfim59/fazai/internal/core"
@@ -31,6 +32,8 @@ type pointerSink func(k pointerKind, x, y int, at uint32)
 type loopPlatform interface {
 	// screens lists the monitors, the HUD's among them.
 	screens() ([]screen, error)
+	// inUse is the index in ss of the monitor the user works on, -1 when it can't tell.
+	inUse(ss []screen) int
 	// newSurface makes a hidden window; in receives an interactive window's mouse input.
 	newSurface(role surfaceRole, in pointerSink) (surfaceOps, error)
 	// newText makes fonts for a DPI, with the function that frees them.
@@ -133,7 +136,9 @@ type hudLoop struct {
 	trayChanged func(tray.Snapshot)
 	traySeen    tray.Snapshot
 
-	scr       screen
+	screens   []screen // the monitors as last listed
+	scr       screen   // the one the capsule hangs on
+	opened    bool     // the capsule showed more than the idle marker
 	sc        scale
 	bounds    Bounds
 	closeText func() error
@@ -333,20 +338,48 @@ func (l *hudLoop) syncTray() {
 	}
 }
 
-// reloadDisplays reads the monitors, tells the overlay, and remakes the fonts when the HUD's
-// monitor has another DPI.
+// reloadDisplays reads the monitors and tells the overlay. A capsule on screen stays on its
+// monitor while that is there.
 func (l *hudLoop) reloadDisplays() error {
 	ss, err := l.plat.screens()
 	if err != nil {
 		return fmt.Errorf("winhud: list monitors: %w", err)
 	}
-	scr, err := hudScreen(ss)
+	i := -1
+	if l.frame != nil {
+		i = slices.IndexFunc(ss, func(s screen) bool { return s.d.Out.Name == l.scr.d.Out.Name })
+	}
+	if i < 0 {
+		i = l.plat.inUse(ss)
+	}
+	scr, err := screenInUse(ss, i)
 	if err != nil {
 		return err
 	}
+	l.screens = ss
 	if err := l.ov.setDisplays(displaysOf(ss)); err != nil {
 		return fmt.Errorf("winhud: overlay monitors: %w", err)
 	}
+	return l.moveTo(scr)
+}
+
+// followUser has the capsule open on the monitor in use: from hidden, or from the idle marker,
+// which can have been up since the user worked elsewhere. Open, it stays where it is.
+func (l *hudLoop) followUser(v hudmodel.View) error {
+	opens := v.Visible && !l.opened || v.Yolo && l.frame == nil
+	l.opened = v.Visible
+	if !opens || l.painter == nil {
+		return nil
+	}
+	scr, err := screenInUse(l.screens, l.plat.inUse(l.screens))
+	if err != nil || scr == l.scr {
+		return err
+	}
+	return l.moveTo(scr)
+}
+
+// moveTo hangs the capsule on scr, with other fonts when its DPI is another.
+func (l *hudLoop) moveTo(scr screen) error {
 	if l.painter == nil || scr.d.Sc != l.sc {
 		text, closeText, err := l.plat.newText(scr.d.Sc)
 		if err != nil {

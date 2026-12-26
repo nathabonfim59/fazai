@@ -6,7 +6,6 @@ import (
 	"runtime"
 	"unsafe"
 
-	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/nathabonfim59/fazai/internal/core"
@@ -39,36 +38,6 @@ func (h *HUD) startViews(t *uiThread) {
 		h.loop.settle()
 		return t.quitting.Load()
 	}})
-}
-
-// inUse is the monitor of the window the user works in, or the pointer's.
-func (winStage) inUse(ss []screen) int {
-	fg := windows.GetForegroundWindow()
-	at := func(m monitor, err error) int {
-		if err == nil {
-			for i, s := range ss {
-				if s.d.Dev == m.area {
-					return i
-				}
-			}
-		}
-		return -1
-	}
-	if fg != 0 && fg != windows.GetShellWindow() && fg != windows.GetDesktopWindow() {
-		if i := at(monitorOf(fg)); i >= 0 {
-			return i
-		}
-	}
-	var p point
-	// ABI: GetCursorPos(POINT*) returns BOOL; p is Go memory kept alive for the call.
-	r, _ := call(procGetCursorPos, uintptr(unsafe.Pointer(&p)))
-	runtime.KeepAlive(&p)
-	if r != 0 {
-		if i := at(monitorNear(pxRect{int(p.x), int(p.y), int(p.x) + 1, int(p.y) + 1})); i >= 0 {
-			return i
-		}
-	}
-	return 0
 }
 
 func (p winStage) newView(mode core.ViewMode, in viewSink) (viewWindow, error) {

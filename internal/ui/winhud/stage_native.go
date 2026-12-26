@@ -77,7 +77,7 @@ type viewLook struct{ light, reduced bool }
 type stagePlatform interface {
 	screens() ([]screen, error)
 	inputClock() uint64
-	// inUse is the index of the monitor the user works on.
+	// inUse is the index of the monitor the user works on, -1 when it can't tell.
 	inUse(ss []screen) int
 	newView(mode core.ViewMode, in viewSink) (viewWindow, error)
 	newFaces(sc scale) (faces, error)

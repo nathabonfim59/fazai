@@ -19,13 +19,17 @@ import (
 // cannot be prepared hides the capsule (never an older frame: a stale question, or one missing
 // its Yolo marker) and stops the HUD.
 func (l *hudLoop) syncCapsule() error {
+	v := l.model.View()
+	if err := l.followUser(v); err != nil {
+		return errors.Join(err, l.hideAll())
+	}
 	l.dirty = false
 	place := l.placeDirty
 	l.placeDirty = false
 	if l.painter == nil {
 		return l.hideAll()
 	}
-	changed, err := l.painter.prepare(l.model.View(), l.bounds)
+	changed, err := l.painter.prepare(v, l.bounds)
 	if err != nil {
 		return errors.Join(fmt.Errorf("winhud: prepare the HUD: %w", err), l.hideAll())
 	}

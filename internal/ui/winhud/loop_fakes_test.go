@@ -74,6 +74,7 @@ func (s *loopSurface) destroy() error {
 type loopPlatformFake struct {
 	ss         []screen
 	ssErr      error
+	current    int // the monitor in use
 	surfaces   []*loopSurface
 	surfaceErr error
 	texts      []*cells
@@ -92,6 +93,8 @@ func (p *loopPlatformFake) copyText(text string, done func(error)) {
 }
 
 func (p *loopPlatformFake) screens() ([]screen, error) { return slices.Clone(p.ss), p.ssErr }
+
+func (p *loopPlatformFake) inUse([]screen) int { return p.current }
 
 func (p *loopPlatformFake) newSurface(role surfaceRole, in pointerSink) (surfaceOps, error) {
 	if p.surfaceErr != nil {

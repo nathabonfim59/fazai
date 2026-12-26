@@ -60,7 +60,7 @@ fazai has no global shortcut for talking or typing. Use a tool of your choice to
 
 ## The capsule
 
-The capsule sits at the top of the primary monitor, or at the bottom if `hud_edge` says so. It shows the same states as on Linux and follows the monitor's scaling. Its text is in English. If an annotation or marker layer would be larger than 8192 pixels on a side or 64 MiB, fazai doesn't draw it.
+The capsule opens at the top of the monitor you're working on, or at the bottom if `hud_edge` says so. That is the monitor with the active window, or with the pointer when no window is active. It stays there until it closes. It shows the same states as on Linux and follows the monitor's scaling. Its text is in English. If an annotation or marker layer would be larger than 8192 pixels on a side or 64 MiB, fazai doesn't draw it.
 
 It never takes keyboard focus. Clicks pass through it to the window underneath, except on its buttons and on fazai's reply.
 
