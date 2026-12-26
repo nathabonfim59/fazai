@@ -158,10 +158,7 @@ func (w *settingsWindow) loop() (err error) {
 		release()
 		err = errors.Join(err, t.close())
 	}()
-	w.model = settings.NewModel(w.ctl, func(s core.Settings) {
-		w.retheme(s.Theme)
-		w.host.applied(s)
-	})
+	w.model = settings.NewModel(w.ctl, w.host.applied)
 	if w.voices != nil {
 		w.speech = settings.NewSpeech(w.model, w.voices, func(fn func()) bool { return w.q.post(fn) == nil }, w.refresh)
 		defer w.speech.Close()

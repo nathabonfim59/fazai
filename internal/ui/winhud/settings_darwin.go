@@ -85,7 +85,6 @@ func newMacSettings(h *HUD, ctl core.Controller, st core.Status) *macSettings {
 	// The HUD's edge and the overlay follow a save at once, as on Linux.
 	m.model = settings.NewModel(ctl, func(s core.Settings) {
 		h.loop.applySettings(s)
-		h.retheme(s.Theme)
 		h.loop.dirty = true
 		m.setup.SetAgent(s.Agent)
 	})

@@ -43,5 +43,6 @@ func TestMacSettingsSaveTheTheme(t *testing.T) {
 	if r.ctl.Settings().Theme != core.ThemeDark {
 		t.Error("the theme wasn't saved")
 	}
+	r.ctl.events <- core.Event{Kind: core.EvSettings} // as every save is announced
 	r.until("the dark window", func() bool { return f.theme == cocoa.ThemeDark })
 }

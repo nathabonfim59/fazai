@@ -122,3 +122,16 @@ func TestMarksShowTheirState(t *testing.T) {
 		}
 	}
 }
+
+func TestHighContrastBeatsThePagesTheme(t *testing.T) {
+	for _, light := range []bool{false, true} {
+		theme := core.ThemeLight
+		if light {
+			theme = core.ThemeDark
+		}
+		n := &nativeView{st: &nativeStage{theme: theme, look: viewLook{light: light, contrast: true}}, view: core.View{Mode: core.ViewWindow}}
+		if n.lightNow() != light {
+			t.Errorf("%q beat high contrast", theme)
+		}
+	}
+}

@@ -80,16 +80,21 @@ const (
 	colorGrayText     = 17
 )
 
-// customDraw is NMCUSTOMDRAW.
-type customDraw struct {
+// notice is NMHDR. It is a struct of its own for the padding at its end, before what follows it.
+type notice struct {
 	from, id uintptr
 	code     uint32
-	stage    uint32
-	dc       uintptr
-	r        rect
-	item     uintptr
-	state    uint32
-	data     uintptr
+}
+
+// customDraw is NMCUSTOMDRAW.
+type customDraw struct {
+	notice
+	stage uint32
+	dc    uintptr
+	r     rect
+	item  uintptr
+	state uint32
+	data  uintptr
 }
 
 // systemLookNow is what the user chose in Windows. A test puts its own in place.

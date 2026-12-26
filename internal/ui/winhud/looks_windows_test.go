@@ -14,6 +14,7 @@ var (
 	procGetObjectT    = gdi32.NewProc("GetObjectW")
 	procCreateDCT     = gdi32.NewProc("CreateCompatibleDC")
 	procDeleteDCT     = gdi32.NewProc("DeleteDC")
+	procCreateDIBT    = gdi32.NewProc("CreateDIBSection")
 )
 
 // pretend has the system look like l, without touching the user's settings.
@@ -71,6 +72,7 @@ func TestSettingsWindowFollowsTheTheme(t *testing.T) {
 	if s := prefsReceive(t, r.applied, "the save"); s.Theme != core.ThemeDark {
 		t.Errorf("saved %q", s.Theme)
 	}
+	r.eventually(t, "the dark look", func() bool { return r.w.view.skin.look == lookDark })
 	r.on(t, func() { r.dressed(t, lookDark) })
 	// Saved elsewhere, such as in another window.
 	s := r.ctl.Settings()
@@ -124,11 +126,65 @@ func TestPluginsWindowFollowsTheTheme(t *testing.T) {
 	})
 }
 
-func TestHighContrastBeatsThePagesTheme(t *testing.T) {
-	n := &nativeView{}
-	n.st.theme = core.ThemeLight
-	n.st.look = viewLook{contrast: true}
-	if n.lightNow() {
-		t.Error("a chosen theme beat high contrast")
+func TestCustomDrawIsLaidOutLikeWindows(t *testing.T) {
+	if unsafe.Sizeof(uintptr(0)) != 8 {
+		t.Skip("sizes of 64-bit Windows")
 	}
+	// commctrl.h: NMHDR is 24 bytes, NMCUSTOMDRAW 80.
+	var d customDraw
+	if unsafe.Sizeof(d) != 80 || unsafe.Offsetof(d.stage) != 24 || unsafe.Offsetof(d.item) != 56 {
+		t.Errorf("size %d, stage at %d, item at %d", unsafe.Sizeof(d), unsafe.Offsetof(d.stage), unsafe.Offsetof(d.item))
+	}
+}
+
+// printed is what a control draws, without showing it.
+func printed(t *testing.T, ctl uintptr) (pix []byte, w, h int) {
+	t.Helper()
+	size := clientSize(ctl)
+	dc, _ := call(procCreateDCT, 0)
+	defer call(procDeleteDCT, dc)
+	bi := bitmapInfo{size: bitmapInfoSize - 4, width: int32(size.w), height: -int32(size.h), planes: 1, bits: 32, compression: biRGB}
+	var bits unsafe.Pointer
+	bmp, _ := call(procCreateDIBT, dc, uintptr(unsafe.Pointer(&bi)), 0, uintptr(unsafe.Pointer(&bits)), 0, 0)
+	runtime.KeepAlive(&bi)
+	if bmp == 0 {
+		t.Fatal("no bitmap")
+	}
+	defer call(procDeleteObject, bmp)
+	old, _ := call(procSelectObject, dc, bmp)
+	defer call(procSelectObject, dc, old)
+	const wmPrintClient, prfClient = 0x0318, 4
+	sendMsg(ctl, wmPrintClient, dc, prfClient)
+	call(gdi32.NewProc("GdiFlush"))
+	return append([]byte(nil), unsafe.Slice((*byte)(bits), size.w*size.h*4)...), size.w, size.h
+}
+
+func TestDarkControlsAreDrawnDark(t *testing.T) {
+	pretend(t, systemLook{light: true})
+	g := newPlugsRig(t)
+	g.press(t, "clips/row")
+	g.on(t, func() {
+		g.w.retheme(core.ThemeDark)
+		for name, c := range map[string]uintptr{
+			"a button": g.w.view.ctls[ctlSave], "a radio": g.w.view.ctls[ctlTheme0],
+			"a check": g.w.view.ctls[ctlOverlay], "a slider": g.at(t, "clips/setting/quality"),
+		} {
+			pix, w, h := printed(t, c)
+			light := 0
+			for i := 0; i < len(pix); i += 4 {
+				if bright(style.RGB{R: pix[i+2], G: pix[i+1], B: pix[i]}) {
+					light++
+				}
+			}
+			if light*4 > w*h {
+				t.Errorf("%s is light in the dark look: %d of %d", name, light, w*h)
+			}
+		}
+		if pix, w, h := printed(t, g.w.view.ctls[ctlSave]); len(pix) > 0 {
+			i := (h/2*w + 6) * 4
+			if got := (style.RGB{R: pix[i+2], G: pix[i+1], B: pix[i]}); got != darkRoles.face {
+				t.Errorf("the inside of a button is %v, want %v", got, darkRoles.face)
+			}
+		}
+	})
 }
