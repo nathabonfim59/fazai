@@ -147,6 +147,11 @@ func start(t *testing.T, builtIn fs.FS, id string, net plugin.Network) *host {
 	if err := m.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	// Start waits a second at most, and a slow computer goes on loading after it.
+	loading := func(p core.PluginInfo) bool { return p.Enabled && p.Error == "" && len(p.Tools) == 0 }
+	for end := time.Now().Add(20 * time.Second); slices.ContainsFunc(m.List(), loading) && time.Now().Before(end); {
+		time.Sleep(20 * time.Millisecond)
+	}
 	return h
 }
 
