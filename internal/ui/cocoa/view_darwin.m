@@ -1,9 +1,11 @@
 //go:build darwin && cgo
 
+#import <Carbon/Carbon.h>
 #import <QuartzCore/QuartzCore.h>
 #include "native.h"
 #include "text.h"
 #include "view.h"
+#include "view_native.h"
 
 // As cocoa.PointerKind and cocoa.ViewEventKind.
 enum { fz_ui_at_move, fz_ui_at_down, fz_ui_at_up, fz_ui_at_leave, fz_ui_at_wheel };
@@ -11,15 +13,26 @@ enum { fz_ui_view_key, fz_ui_view_close, fz_ui_view_resized, fz_ui_view_looks };
 
 static void *fz_ui_looks_changed = &fz_ui_looks_changed;
 
-@interface FZUIView : NSPanel <NSWindowDelegate>
-@property(nonatomic) uint64_t ident; // 0 once it is being freed
-@property(nonatomic) BOOL framed, keyed;
-@end
-
 @interface FZUIViewContent : NSView
 @end
 
+// Holds the pixels and a page above them: a view that is given its layer, as the pixels' is, must
+// have no views in it.
+@interface FZUIViewStack : NSView
+@end
+
+@interface FZUIView ()
+@property(nonatomic) FZUIViewContent *pixels;
+@property(nonatomic, weak) NSView *page, *leader;
+@end
+
 static FZUIView *fz_ui_view_of(NSView *v) { return (FZUIView *)v.window; }
+
+@implementation FZUIViewStack
+- (BOOL)isFlipped {
+	return YES;
+}
+@end
 
 @implementation FZUIViewContent
 - (BOOL)isFlipped {
@@ -93,7 +106,45 @@ static FZUIView *fz_ui_view_of(NSView *v) { return (FZUIView *)v.window; }
 	return self.framed ? [super constrainFrameRect:r toScreen:s] : r;
 }
 - (void)sendEvent:(NSEvent *)e {
-	if (!fz_ui_drops(self.ident, e)) [super sendEvent:e];
+	if (fz_ui_drops(self.ident, e)) return;
+	if (self.page && (e.type == NSEventTypeKeyDown || e.type == NSEventTypeKeyUp) && e.keyCode == kVK_Escape) {
+		// The way out of a page, which it never sees.
+		if (e.type == NSEventTypeKeyDown) [self.pixels keyDown:e];
+		return;
+	}
+	[super sendEvent:e];
+}
+- (void)addChildWindow:(NSWindow *)w ordered:(NSWindowOrderingMode)o {
+	if (self.childless)
+		[w orderOut:nil];
+	else
+		[super addChildWindow:w ordered:o];
+}
+- (void)host:(NSView *)page radius:(double)radius {
+	[self.page removeFromSuperview];
+	if (self.contentView == self.pixels) {
+		FZUIViewStack *stack = [[FZUIViewStack alloc] initWithFrame:self.pixels.frame];
+		stack.wantsLayer = YES;
+		self.contentView = stack;
+		self.pixels.frame = stack.bounds;
+		self.pixels.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+		[stack addSubview:self.pixels];
+	}
+	self.contentView.layer.cornerRadius = radius;
+	self.contentView.layer.masksToBounds = radius > 0;
+	[self.contentView addSubview:page positioned:NSWindowAbove relativeTo:self.pixels];
+	self.page = page;
+}
+- (void)unhost:(NSView *)page {
+	if (page && self.page == page) {
+		[self lead:nil];
+		self.page = nil;
+	}
+	[page removeFromSuperview];
+}
+- (void)lead:(NSView *)page {
+	self.leader = page;
+	[self makeFirstResponder:page ?: self.pixels];
 }
 - (void)tell:(int)what {
 	if (self.ident)
@@ -103,6 +154,8 @@ static FZUIView *fz_ui_view_of(NSView *v) { return (FZUIView *)v.window; }
 	if (fz_ui_drops(self.ident, e)) return YES;
 	NSEventModifierFlags held = e.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagShift |
 						       NSEventModifierFlagOption | NSEventModifierFlagControl);
+	// The user's own copying and pasting in a page, as the other systems' engines have it.
+	if (self.leader && ![e.charactersIgnoringModifiers.lowercaseString isEqualToString:@"w"] && fz_ui_edits(self, e)) return YES;
 	if (self.framed && held == NSEventModifierFlagCommand && [e.charactersIgnoringModifiers isEqualToString:@"w"]) {
 		[self tell:fz_ui_view_close];
 		return YES;
@@ -175,6 +228,7 @@ char *fz_ui_view_new(uint64_t id, int mode, void **view) {
 		v.layer = l;
 		v.wantsLayer = YES;
 		p.contentView = v;
+		p.pixels = v;
 		p.initialFirstResponder = v;
 		p.delegate = p;
 		p.ident = id;
@@ -196,7 +250,7 @@ char *fz_ui_view_present(void *view, const uint8_t *bgra, size_t w, size_t h, do
 			NSRect r = fz_ui_flip(x, y, pw, ph);
 			if (!NSEqualRects(p.frame, r)) [p setFrame:r display:NO];
 		}
-		p.contentView.layer.contents = (__bridge id)(CGImageRef)img;
+		p.pixels.layer.contents = (__bridge id)(CGImageRef)img;
 		[CATransaction commit];
 		fz_ui_image_free(img);
 	FZ_UI_CATCH
@@ -237,7 +291,7 @@ char *fz_ui_view_show(void *view, int on, int key, int *visible, int *number, in
 		if (on) {
 			if (key) [p makeKeyAndOrderFront:nil];
 			[p orderFrontRegardless]; // fazai is not the active app
-			if (key) [p makeFirstResponder:p.contentView];
+			if (key) [p lead:p.leader];
 		} else {
 			[p orderOut:nil];
 		}
