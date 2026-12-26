@@ -583,6 +583,7 @@ func (w *settingsWindow) refresh() {
 	v.states[ctlHTMLMissing] = htmlState(w.html)
 	voices := speechStates(v.states, w.speech)
 	v.states[ctlPlugins] = ctlState{hidden: w.plugs == nil}
+	v.states[ctlSetup] = ctlState{hidden: w.setup == nil}
 	for id, st := range v.states {
 		c := v.ctls[id]
 		if st.setText {
@@ -874,6 +875,10 @@ func (w *settingsWindow) nextControl(to uintptr, isHandle bool) {
 func (w *settingsWindow) click(id ctlID, checked bool) {
 	if id == ctlPlugins && w.plugs != nil {
 		w.plugs.present()
+		return
+	}
+	if id == ctlSetup && w.setup != nil {
+		w.setup.present()
 		return
 	}
 	if acts, grants := voiceAct(id); acts && !w.access().may(w.byUser(), grants) {

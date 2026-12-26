@@ -20,10 +20,12 @@ const (
 	SetupWinStartHint Key = "To start fazai when you sign in, press Windows+R, open this folder and put a shortcut to fazai.exe in it."
 	SetupWinStartup   Key = "shell:startup"
 
+	// The Prompt notices have one line in the capsule, so they are short.
+
 	// PromptBusy answers a request, or the prompt's shortcut, while fazai works.
 	PromptBusy Key = "fazai is still working. Type your request when it finishes."
 	// PromptKept is a request that was sent just as fazai started something else.
-	PromptKept Key = "fazai had already started something else. Your request is kept in the prompt."
+	PromptKept Key = "fazai was busy, so nothing was sent. Your text is in the prompt."
 	PromptFull Key = "The request is too long, so the end was left out."
 )
 
@@ -34,10 +36,10 @@ func PromptShortcut(keys string) string {
 
 // PromptShortcutTaken says that Windows gave the shortcut to another app.
 func PromptShortcutTaken(keys string) string {
-	return "Another app already uses " + keys + ". To type a request, choose Type a request in the tray menu."
+	return "Another app uses " + keys + ". Use the tray menu."
 }
 
 // PromptShortcutFailed is any other reason not to have it.
 func PromptShortcutFailed(keys string) string {
-	return keys + " doesn't work on this computer. To type a request, choose Type a request in the tray menu."
+	return keys + " doesn't work here. Use the tray menu."
 }

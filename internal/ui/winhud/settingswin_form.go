@@ -122,6 +122,7 @@ const (
 	ctlHTMLMissing // why pages can't be shown here
 	ctlHexStatus
 	ctlPlugins // opens the plugins window; first in the body
+	ctlSetup   // opens the Setup window
 )
 
 // ctlKind is the native control a spec becomes.
@@ -226,6 +227,7 @@ func settingsControls() []ctlSpec {
 	}
 
 	add(ctlPlugins, kindButton, mnemonic(text(copybook.PluginsOpen), 'g'))
+	add(ctlSetup, kindButton, text(copybook.SetupOpen))
 	add(ctlAgentHeading, kindHeading, text(copybook.SettingsGroupAgent))
 	add(ctlAgentLabel, kindText, mnemonic(text(copybook.SettingsAgent), 'C'))
 	add(ctlAgentHint, kindText, text(copybook.SettingsAgentHint))
@@ -353,6 +355,7 @@ func settingsStates(v settings.View) map[ctlID]ctlState {
 	m[ctlDiscard] = ctlState{disabled: !v.Dirty}
 	m[ctlRetry] = ctlState{hidden: !v.RetryShown}
 	m[ctlPlugins] = ctlState{hidden: true} // the window knows whether there are any
+	m[ctlSetup] = ctlState{hidden: true}   // and whether Setup is a window of its own
 	m[ctlNoMatches] = ctlState{hidden: !v.NoMatches}
 	m[ctlYoloWarning] = ctlState{hidden: !v.YoloWarning}
 

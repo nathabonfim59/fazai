@@ -38,11 +38,13 @@ type pluginsHost struct {
 type pluginsWindow struct {
 	on   *settingsWindow
 	host pluginsHost
-	src  core.Plugins
+
+	title   copybook.Key
+	newPane func(post func(fn func()) bool, changed func()) formPane
 
 	since atomic.Uint64 // input stamped at or before this predates the last guard change
 
-	pane *plugins.Pane
+	pane formPane
 	form *pluginForm
 	rows *winRows
 
@@ -53,7 +55,8 @@ type pluginsWindow struct {
 }
 
 func newPluginsWindow(on *settingsWindow, src core.Plugins, host pluginsHost) *pluginsWindow {
-	return &pluginsWindow{on: on, src: src, host: host}
+	return &pluginsWindow{on: on, host: host, title: copybook.PluginsWindowTitle,
+		newPane: func(post func(fn func()) bool, changed func()) formPane { return plugins.NewPane(src, post, changed) }}
 }
 
 // open asks for the window, from any goroutine.
@@ -82,7 +85,7 @@ func (w *pluginsWindow) create() (err error) {
 	if err := registerSettingsClasses(); err != nil {
 		return err
 	}
-	hwnd, err := createControl(0, settingsClassName, copybook.Text(copybook.PluginsWindowTitle), wsOverlappedWindow|wsClipChildren, 0, 0)
+	hwnd, err := createControl(0, settingsClassName, copybook.Text(w.title), wsOverlappedWindow|wsClipChildren, 0, 0)
 	if err != nil {
 		return err
 	}
@@ -103,7 +106,7 @@ func (w *pluginsWindow) create() (err error) {
 	if err := w.rows.setDPI(windowDPI(hwnd)); err != nil {
 		return err
 	}
-	w.pane = plugins.NewPane(w.src, func(fn func()) bool { return w.on.q.post(fn) == nil }, func() { w.form.sync() })
+	w.pane = w.newPane(func(fn func()) bool { return w.on.q.post(fn) == nil }, func() { w.form.sync() })
 	w.form = newPluginForm(w.pane, w.rows, pluginAccess{
 		open: func() bool { return !w.on.host.guarded() },
 		busy: func() bool { return w.on.ctl.Status().State.Busy() },

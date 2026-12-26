@@ -84,3 +84,40 @@ func (k *keyHold) showing() bool {
 	k.yield = false
 	return k.key
 }
+
+// wordStart is where the word before at begins, with the spaces after it: what Ctrl+Backspace
+// deletes. text is UTF-16, as Windows counts it.
+func wordStart(text []uint16, at int) int {
+	space := func(i int) bool { return text[i] == ' ' || text[i] == '\t' || text[i] == '\r' || text[i] == '\n' }
+	at = min(at, len(text))
+	for at > 0 && space(at-1) {
+		at--
+	}
+	for at > 0 && !space(at-1) {
+		at--
+	}
+	return at
+}
+
+// windowFacts is what decides whether the user can have been working in a window.
+type windowFacts struct {
+	id                          uintptr
+	visible, minimized, cloaked bool
+	aside                       bool // a tool window or one that never takes the keyboard
+	shell                       bool // the taskbar or the tray's own windows
+	hud                         bool // the capsule or another window of the HUD's own
+}
+
+// workedIn is the window to give the keyboard back to: the foreground one, or when the prompt was
+// opened from the tray, which had taken it, the highest ordinary window. 0 is none.
+func workedIn(front windowFacts, below []windowFacts) uintptr {
+	if front.id != 0 && front.visible && !front.minimized && !front.shell && !front.hud {
+		return front.id
+	}
+	for _, w := range below {
+		if w.visible && !w.minimized && !w.cloaked && !w.aside && !w.shell && !w.hud {
+			return w.id
+		}
+	}
+	return 0
+}

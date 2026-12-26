@@ -32,8 +32,7 @@ import (
 )
 
 var (
-	procPrintWindow   = user32.NewProc("PrintWindow")
-	procGetWindowRect = user32.NewProc("GetWindowRect")
+	procPrintWindow = user32.NewProc("PrintWindow")
 )
 
 const rdwUpdateNow = 0x0100
