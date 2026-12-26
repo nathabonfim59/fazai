@@ -53,10 +53,8 @@ static NSRange fz_ui_story_link(NSAttributedString *text, NSUInteger from, BOOL 
 }
 
 @implementation FZUIStory
-// Every other way to select comes through here.
-- (void)setSelectedRanges:(NSArray<NSValue *> *)ranges affinity:(NSSelectionAffinity)affinity stillSelecting:(BOOL)still {
-	[super setSelectedRanges:ranges affinity:affinity stillSelecting:still];
-	uint64_t form = still ? 0 : fz_ui_form_id(self.window);
+- (void)selected:(NSNotification *)n {
+	uint64_t form = fz_ui_form_id(self.window);
 	if (form) fz_ui_go_form_tell(form, fz_ui_form_moved);
 }
 - (void)toLink:(BOOL)back {
@@ -155,6 +153,7 @@ NSView *fz_ui_story_new(int kind, int ctl, const fz_ui_pair *ink, NSString *text
 	[layout addTextContainer:box];
 	FZUIStory *t = [[FZUIStory alloc] initWithFrame:r textContainer:box];
 	t.ctl = ctl;
+	[NSNotificationCenter.defaultCenter addObserver:t selector:@selector(selected:) name:NSTextViewDidChangeSelectionNotification object:t];
 	t.editable = NO;
 	t.selectable = YES;
 	t.verticallyResizable = YES;

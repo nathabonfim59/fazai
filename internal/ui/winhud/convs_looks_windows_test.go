@@ -264,7 +264,7 @@ func TestConvsStepButton(t *testing.T) {
 	g.on(t, func() { s.choose(g.place("the last"), g.place("the last")) })
 	g.press(t, conversations.PartStep)
 	g.on(t, func() {
-		if c := s.Caret(); c < g.place("Ran a command") || c >= g.place("Ran another") || !shown(button) {
+		if c := s.Caret(); c < g.place("Ran a command") || c >= g.place("Ran another")-len("? ") || !shown(button) {
 			t.Errorf("closing the step left the caret at %d, the button shown %t", c, shown(button))
 		}
 	})
