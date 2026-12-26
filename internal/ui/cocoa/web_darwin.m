@@ -39,6 +39,7 @@ extern void fz_ui_go_web_dropped(uint64_t web, uint64_t task);
 - (void)_setMediaCaptureEnabled:(BOOL)on;
 - (void)_setAllowsMetaRefresh:(BOOL)on;
 - (void)_setServiceControlsEnabled:(BOOL)on;
+- (void)setWritingToolsBehavior:(NSInteger)behavior;
 - (void)_setDrawsBackground:(BOOL)on;
 @end
 @interface WKWebView (FZUI)
@@ -355,9 +356,8 @@ char *fz_ui_web_new(uint64_t id, void *view, const fz_ui_web_settings *s, void *
 		c.upgradeKnownHostsToHTTPS = NO;
 		c.allowsInlinePredictions = NO;
 		c.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
-#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 150000
-		if (@available(macOS 15.0, *)) c.writingToolsBehavior = NSWritingToolsBehaviorNone;
-#endif
+		// Not in the SDK's header for the Mac. -1 is NSWritingToolsBehaviorNone.
+		if ([c respondsToSelector:@selector(setWritingToolsBehavior:)]) [c setWritingToolsBehavior:-1];
 
 		WKPreferences *p = c.preferences;
 		p.fraudulentWebsiteWarningEnabled = NO; // it would ask a server about addresses
