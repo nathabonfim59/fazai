@@ -69,7 +69,7 @@ The cross in the corner stops the whole turn, also while fazai is asking you som
 
 - **Conversations** lists past conversations with their steps and answers. You can delete them.
 - **Settings** edits what's described in [Settings](./settings.md). Changes apply when you press Save.
-- **Setup** runs the same checks as `fazai doctor`, shows the niri key bindings with a Copy button, and the command to start fazai at login. The switch **Start fazai when I log in** in Settings does the same.
+- **Setup** runs the same checks as `fazai doctor`, shows the key bindings for niri, sway or Hyprland with a Copy button, and the command to start fazai at login. The switch **Start fazai when I log in** in Settings does the same.
 
 ## Good requests
 

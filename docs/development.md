@@ -21,7 +21,7 @@ make check            # gofmt, vet, tests, the race set, build
 
 The tests run against fakes: a fake compositor speaking the Wayland wire protocol, a fake `claude` that emits stream-json, a fake Hex API and a scripted controller. They need no display.
 
-`scripts/ci.sh` runs any command in the Arch Linux container CI uses, with GTK 4, gtk4-layer-shell, sway and niri:
+`scripts/ci.sh` runs any command in the Arch Linux container CI uses, with GTK 4, gtk4-layer-shell, sway, niri and Hyprland:
 
 ```bash
 scripts/ci.sh make check
@@ -29,14 +29,21 @@ scripts/ci.sh make check
 
 ## Live tests
 
-Live tests are opt-in with `FAZAI_LIVE_*` variables and must **never** inject input into your real desktop. Run them in a nested niri window or a headless sway:
+Live tests are opt-in with `FAZAI_LIVE_*` variables and must **never** inject input into your real desktop. Run them in a nested niri window a headless sway or a headless Hyprland:
 
 ```bash
 niri -c test.kdl &                     # a nested niri on your desktop, its own WAYLAND_DISPLAY
 WAYLAND_DISPLAY=wayland-2 NIRI_SOCKET=... FAZAI_SOCKET=/tmp/fz.sock ./bin/fazai daemon
 ```
 
-The UI's live scripts live in `internal/ui/testdata/` (`live-capture.sh`, `live-focus.sh`, `live-outputs.sh`, `live-niri.sh`). `live-outputs.sh windows` tests the window and element tools with real windows in sway.
+The UI's live scripts live in `internal/ui/testdata/` (`live-capture.sh`, `live-focus.sh`, `live-outputs.sh`, `live-niri.sh`, `live-hyprland.sh`). `live-outputs.sh windows` tests the window and element tools with real windows in sway, and `live-hyprland.sh windows` in Hyprland.
+
+Hyprland needs a graphics card, so its tests run on a throwaway virtual machine that gets a virtual one:
+
+```bash
+internal/ui/testdata/hyprland-card.sh    # once, on the virtual machine itself
+FAZAI_CI_DRI=1 scripts/ci.sh env FAZAI_LIVE_UI=1 internal/ui/testdata/live-hyprland.sh windows
+```
 
 ## Voice
 
@@ -75,7 +82,7 @@ It is built with Rust 1.99.1, set in `rust-toolchain.toml`, and the same source 
 
 1. `fazai ctl talk` reaches the daemon over its socket. The daemon asks Hex's local API to record, and streams the words into the capsule.
 2. On send, the daemon starts `claude -p` with stream-json in and out, no tools of its own, and an MCP configuration that runs `fazai mcp`.
-3. `fazai mcp` is a thin stdio proxy back to the daemon, which runs each tool: Wayland screencopy for screenshots, virtual pointer and keyboard for input, niri or sway IPC for windows, AT-SPI for elements.
+3. `fazai mcp` is a thin stdio proxy back to the daemon, which runs each tool: Wayland screencopy for screenshots, virtual pointer and keyboard for input, niri, sway or Hyprland IPC for windows, AT-SPI for elements.
 4. Every step goes on the daemon's event bus; the capsule, the overlay and the history all follow the same events.
 
 ## Releases

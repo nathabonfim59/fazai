@@ -6,7 +6,7 @@ This page takes you from nothing to your first request in about ten minutes.
 
 ## What you need
 
-- **A wlroots-style Wayland compositor.** fazai is built for [niri](https://github.com/YaLTeR/niri). It is tested on sway too. Hyprland, river and other compositors with screencopy and the virtual pointer and keyboard protocols should work, but are untested. Only on niri and sway can fazai list your windows, switch between them and read what is in the focused one; elsewhere it works from screenshots. GNOME and KDE don't offer those protocols yet, so fazai can't run there.
+- **A wlroots-style Wayland compositor.** fazai is built for [niri](https://github.com/YaLTeR/niri). It is tested on sway 1.12 and on Hyprland 0.53.3 and 0.57.2 too; it needs Hyprland 0.53 or newer. River and other compositors with screencopy and the virtual pointer and keyboard protocols should work, but are untested. Only on niri, sway and Hyprland can fazai list your windows, switch between them and read what is in the focused one; elsewhere it works from screenshots. GNOME and KDE don't offer those protocols yet, so fazai can't run there.
 - **[Hex](https://github.com/anomalyco/hex)** for dictation. fazai starts it with `hex start` if it isn't running.
 - **An agent CLI.** Claude Code (the `claude` command), logged in with a Claude subscription, is the default. Codex and OpenCode are alternatives. Their exact login and version requirements are in [step 2](#_2-log-in-to-your-agent).
 - **GTK 4 and gtk4-layer-shell**, which draw the capsule.
@@ -41,7 +41,7 @@ cd fazai/packaging
 makepkg -si
 ```
 
-Either way you get `/usr/bin/fazai`, a systemd user unit, a launcher and the niri key bindings at `/usr/share/doc/fazai/niri-binds.kdl`. Nothing starts on its own.
+Either way you get `/usr/bin/fazai`, a systemd user unit, a launcher and the key bindings for niri, sway and Hyprland in `/usr/share/doc/fazai/`. Nothing starts on its own.
 
 ### Other distributions
 
@@ -131,6 +131,24 @@ On sway, the same commands go in `bindsym` lines:
 bindsym Mod4+Mod1+space exec fazai ctl talk
 bindsym Mod4+Mod1+Return exec fazai ctl show hud
 ```
+
+On Hyprland, add these to `~/.config/hypr/hyprland.lua`:
+
+```lua
+hl.bind("SUPER + ALT + space", hl.dsp.exec_cmd("fazai ctl talk"))
+hl.bind("SUPER + ALT + Return", hl.dsp.exec_cmd("fazai ctl show hud"))
+```
+
+Up to version 0.56 Hyprland may still use `~/.config/hypr/hyprland.conf`. There they are:
+
+```
+bind = SUPER ALT, space, exec, fazai ctl talk
+bind = SUPER ALT, Return, exec, fazai ctl show hud
+```
+
+On sway and Hyprland you can also [hold the keys while you talk](./cli.md#hold-to-talk).
+
+If you turned on Hyprland's permissions (`ecosystem.enforce_permissions`, off by default), [let fazai see the screen](./troubleshooting.md#compositor) too.
 
 ## 6. Check the setup
 
