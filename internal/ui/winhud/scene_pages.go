@@ -457,13 +457,14 @@ type pageControls struct {
 	rows                    int // 0 when not even one button a row fits
 }
 
-func newPageControls(id string, inner int, m Measurer) pageControls {
-	mk := func(a Action, k copybook.Key, primary bool) Button {
-		return *newButton(Target{Action: a, ApprovalID: id}, copybook.Text(k), primary, m)
+func newPageControls(id string, inner int, m Measurer, hints answerHints) pageControls {
+	mk := func(a Action, k copybook.Key) Button {
+		return *newButton(Target{Action: a, ApprovalID: id}, copybook.Text(k), false, m)
 	}
+	answers := hints.buttons(id, m)
 	c := pageControls{
-		prev: mk(ActionPrevious, copybook.HUDPrevious, false), next: mk(ActionNext, copybook.HUDNext, false),
-		deny: mk(ActionDeny, copybook.HUDDeny, false), allow: mk(ActionAllow, copybook.HUDAllow, true),
+		prev: mk(ActionPrevious, copybook.HUDPrevious), next: mk(ActionNext, copybook.HUDNext),
+		deny: answers[answerDeny], allow: answers[answerAllow],
 	}
 	turn, answer := c.prev.Box.W+gap+c.next.Box.W, c.deny.Box.W+gap+c.allow.Box.W
 	switch {

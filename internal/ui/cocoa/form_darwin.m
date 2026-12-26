@@ -4,7 +4,7 @@
 #include "native.h"
 #include "form.h"
 
-enum { fz_ui_form_resized, fz_ui_form_closed, fz_ui_form_keyed };
+enum { fz_ui_form_resized, fz_ui_form_closed, fz_ui_form_keyed, fz_ui_form_resigned };
 
 static const CGFloat fz_ui_form_row = 22;
 
@@ -77,6 +77,7 @@ static const CGFloat fz_ui_form_row = 22;
 @property(nonatomic, strong) NSScrollView *scroll;
 @property(nonatomic, strong) NSView *body;
 @property(nonatomic) double top, content;
+@property(nonatomic) BOOL recording; // a shortcut: its keys are for Go
 @property(nonatomic) int quiet; // changes made by Go, which it is not told about
 @property(nonatomic, strong) NSMutableDictionary<NSNumber *, NSView *> *views;
 @property(nonatomic, strong) NSMutableDictionary<NSNumber *, NSArray<NSString *> *> *rows;
@@ -104,12 +105,19 @@ static NSView *fz_ui_inner(NSView *v) {
 	return NO;
 }
 - (void)sendEvent:(NSEvent *)e {
-	if (!fz_ui_drops(self.ident, e)) [super sendEvent:e];
+	if (!fz_ui_drops(self.ident, e) && ![self records:e]) [super sendEvent:e];
 }
+// A chord with Command comes here before sendEvent:.
 - (BOOL)performKeyEquivalent:(NSEvent *)e {
-	return fz_ui_drops(self.ident, e) || fz_ui_edits(self, e) || [super performKeyEquivalent:e];
+	return fz_ui_drops(self.ident, e) || [self records:e] || fz_ui_edits(self, e) || [super performKeyEquivalent:e];
 }
 
+// Whether a key was for the shortcut being recorded and nothing else.
+- (BOOL)records:(NSEvent *)e {
+	if (!self.recording || e.type != NSEventTypeKeyDown) return NO;
+	if (e.isARepeat) return YES;
+	return fz_ui_go_form_press(self.ident, e.keyCode, e.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask, self.source) != 0;
+}
 // What input is behind an action. Tracking a click reads events without sendEvent:, and
 // assistive technology acts without one, so Go decides on each action too.
 - (fz_ui_cause)source {
@@ -199,6 +207,9 @@ static NSView *fz_ui_inner(NSView *v) {
 }
 - (void)windowDidBecomeKey:(NSNotification *)n {
 	fz_ui_go_form_tell(self.ident, fz_ui_form_keyed);
+}
+- (void)windowDidResignKey:(NSNotification *)n {
+	fz_ui_go_form_tell(self.ident, fz_ui_form_resigned);
 }
 - (void)windowDidResize:(NSNotification *)n {
 	[self fit];
@@ -661,6 +672,10 @@ char *fz_ui_form_show(void *form, int key, int center, int *visible, int *number
 		*visible = f.visible;
 		*number = (int)f.windowNumber;
 	FZ_UI_CATCH
+}
+
+void fz_ui_form_record(void *form, int on) {
+	((__bridge FZUIForm *)form).recording = on != 0;
 }
 
 char *fz_ui_form_hide(void *form, int *visible, int *key) {

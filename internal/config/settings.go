@@ -26,6 +26,7 @@ import (
 	"unicode"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 )
 
 const settingsFile = "settings.json"
@@ -203,6 +204,11 @@ func Validate(s core.Settings) error {
 	case core.ThemeSystem, core.ThemeLight, core.ThemeDark:
 	default:
 		return fmt.Errorf("config: theme %q is not light, dark or empty", string(s.Theme))
+	}
+	for field, v := range map[string]string{"talk_shortcut": s.TalkShortcut, "type_shortcut": s.TypeShortcut} {
+		if err := shortcut.Valid(v); err != nil {
+			return fmt.Errorf("config: %s: %w", field, err)
+		}
 	}
 	switch s.SpeakEngine {
 	case core.SpeakNone, core.SpeakLocal, core.SpeakSystem:

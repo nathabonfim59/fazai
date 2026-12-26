@@ -160,6 +160,8 @@ type Settings struct {
 	SpeakReplies   bool          `json:"speak_replies"`   // read the first sentence of the answer aloud; off by default
 	Theme          Theme         `json:"theme"`           // the Linux window's look; the HUD is always dark
 	AllowHTML      bool          `json:"allow_html"`      // let plugins and the agent show their own HTML pages; off by default
+	TalkShortcut   string        `json:"talk_shortcut"`   // Windows and macOS: "ctrl+alt+shift+v", "" = fazai's default, "off" = none
+	TypeShortcut   string        `json:"type_shortcut"`   // the same, to type a request; see internal/shortcut
 	SpeakSteps     bool          `json:"speak_steps"`     // read the capsule's steps aloud; off by default
 	SpeakEngine    SpeakEngine   `json:"speak_engine"`    // what speaks; never replaced by another when it fails
 	SpeakVoiceEN   string        `json:"speak_voice_en"`  // the engine's id of the English voice, "" = its default

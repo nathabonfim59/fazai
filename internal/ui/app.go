@@ -17,6 +17,7 @@ import (
 	"github.com/diamondburned/gotk4/pkg/glib/v2"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 
+	"github.com/nathabonfim59/fazai/internal/autostart"
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/capture"
 	"github.com/nathabonfim59/fazai/internal/ui/gtkcss"
@@ -77,6 +78,8 @@ type App struct {
 	choosePaths plugins.Chooser // set by tests; nil is the desktop's dialog
 
 	voices voice.Host // what the Settings page's Voice group shows; nil leaves the group out
+
+	startup autostart.Host // the Settings page's switch to start at login; nil leaves it out
 
 	runMu   sync.Mutex
 	running bool
@@ -140,6 +143,12 @@ func WithVoice(h voice.Host) Option { return func(a *App) { a.SetVoice(h) } }
 // SetVoice is WithVoice for a host that has its voices only later. Call it before Run.
 func (a *App) SetVoice(h voice.Host) { a.voices = h }
 
+// WithStartup adds the switch to start fazai at login to the Settings page.
+func WithStartup(h autostart.Host) Option { return func(a *App) { a.SetStartup(h) } }
+
+// SetStartup is WithStartup for a host made later. Call it before Run.
+func (a *App) SetStartup(h autostart.Host) { a.startup = h }
+
 func newApp(schedule mainLoopSchedule, displaySync capture.Sync, runLoop mainLoopRunner) *App {
 	d := newDispatcher(schedule)
 	var capDispatch capture.Dispatch
@@ -165,7 +174,8 @@ func newApp(schedule mainLoopSchedule, displaySync capture.Sync, runLoop mainLoo
 func (a *App) Overlay() core.Overlay { return a.surfaces }
 
 // Show presents a named UI surface. "hud" opens the text entry when idle; "window"
-// presents the main window, built on its first show and reused after that. Calls before
+// presents the main window, built on its first show and reused after that, and "settings"
+// presents it on the Settings page. Calls before
 // Run are buffered until activation; calls after shutdown do nothing.
 func (a *App) Show(what string) {
 	switch what {
@@ -180,6 +190,8 @@ func (a *App) Show(what string) {
 		})
 	case "window":
 		a.dispatch.Post(a.presentWindow)
+	case "settings":
+		a.dispatch.Post(a.presentSettings)
 	default:
 		slog.Debug("ui: ignoring unknown show target", "what", what)
 	}

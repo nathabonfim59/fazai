@@ -43,7 +43,18 @@ Being logged in to an agent is separate from being signed in to Windows, and faz
 
 Started from Explorer, a browser or a shortcut, fazai closes the console window Windows opens for it and writes its messages to a [log file](#settings-and-data). The window may flash while fazai starts. If the log can't be created, the window stays open, and closing it ends fazai. Started from a terminal, or with `--headless`, fazai keeps using that terminal. To stop fazai, choose **Quit** in the tray menu.
 
-Ctrl+Alt+Shift+Space opens the [prompt](#the-prompt) to type a request. fazai has no global shortcut for talking. Use a tool of your choice to bind a key to one of these commands.
+Two shortcuts work in any app. Change or remove them under **Shortcuts** in the [settings window](#the-settings-window).
+
+| shortcut | what it does |
+|---|---|
+| Ctrl+Alt+Shift+V | Starts listening. Press it again to send, or hold it while you talk and let go to send. |
+| Ctrl+Alt+Shift+Space | Opens the [prompt](#the-prompt) to type a request, and closes it again. |
+
+If another app already uses one, the capsule says so when fazai starts. Holding to talk can't work over a window of a program run as administrator: there, press the shortcut twice.
+
+fazai doesn't start when you sign in unless you turn on **Start fazai when I log in**, at the end of the settings window. It adds one entry to your account's Startup apps, and turning it off removes only that. The switch follows a change made in Task Manager.
+
+These commands do the same and more.
 
 | command | what it does |
 |---|---|
@@ -80,7 +91,9 @@ An approval shows the exact text of the step. A long one wraps, and the capsule 
 - Ctrl+Alt+Page Up and Ctrl+Alt+Page Down do the same while a paged approval is on screen, unless another program already uses those keys.
 - The mouse wheel also works over one of the capsule's buttons, if Windows sends it there.
 
-These keys only turn pages. **Allow** in the capsule always takes a click. The capsule never has the keyboard, so that an Enter you meant for another app, just as a question appears, can't approve a step. Taking the keyboard would also take it from the app fazai is working in. Esc still cancels the turn, and with it the question, through takeover detection.
+To answer from the keyboard, press **Ctrl+Alt+Enter** to allow or **Ctrl+Alt+Backspace** to deny. The buttons show both. They work only while the button is on screen, so a long question has to be read to its last page before it can be allowed, and not in its first half second. A press counts only if you made it on a real keyboard: one sent by another program, the on-screen keyboard included, does nothing. Without takeover detection, or when another app has the shortcut, the button shows no shortcut and takes a click.
+
+A plain Enter never approves a step. The capsule never has the keyboard, so an Enter you meant for another app, just as a question appears, stays there. Taking the keyboard would also take it from the app fazai is working in. Esc still cancels the turn, and with it the question, through takeover detection.
 
 If the text contains unsafe or invisible characters that could disguise it, fazai offers only **Deny**, and you can ask for a simpler step. This check doesn't cover the font, which may lack a glyph for some characters. Deny a step if any part of its text looks wrong or shows as an empty box.
 
@@ -88,7 +101,7 @@ An unanswered approval is denied after two minutes. A click counts only for the 
 
 ## The prompt
 
-Press **Ctrl+Alt+Shift+Space** in any app to open the prompt, a text field near the top of the screen. **Type a request** in the tray menu and `fazai ctl show hud` open it too. The shortcut can't be changed yet. If another app already uses it, the capsule says so when fazai starts, and so does [Setup](#the-setup-window). Close that app and press **Check again** there.
+Press **Ctrl+Alt+Shift+Space** in any app to open the prompt, a text field near the top of the screen. **Type a request** in the tray menu and `fazai ctl show hud` open it too. If another app already uses the shortcut, close that app and press **Check again** in [Setup](#the-setup-window), or choose other keys in the [settings window](#the-settings-window).
 
 - Enter sends the request, and Shift+Enter starts a new line.
 - Esc closes the prompt, as does the shortcut pressed again or a click in another app. Your text is there when you open it again, until fazai quits.
@@ -142,11 +155,13 @@ Use Tab, the arrow keys and the Alt shortcuts to move around. The list of models
 
 Under **Voice** you choose what reads aloud, and what you see depends on it. The system voice lists the English and Portuguese voices fazai knows to work offline, each language with a button to test its voice, and counts the ones it leaves out. For the local model the window shows its size and source, then **Download**, its progress and **Cancel the download**. The model runs in the program `fazai-voice`, which has to stay in the same folder as `fazai.exe`. Without it the window says so and offers no download. Only your own click or key starts a download. Testing, downloading and removing happen at once; the choices wait for **Save**. Closing the window silences a test, and a download goes on.
 
+Under **Shortcuts**, press **Change…** and then the keys you want. It needs at least two of Ctrl, Alt, Shift and Win, or one with a function key, and says so when another app or fazai itself has the keys. Esc keeps the shortcut you have. **Remove** leaves you without one, and **Save** applies the change.
+
 The agent can't use this window. It is left out of screenshots and of the window list, so the window and element tools can't reach it. While fazai clicks or types, the window is hidden, and it ignores input until that ends. When it comes back it doesn't take the keyboard focus, so it may be behind the window the agent was working in. It has no right-click menus.
 
 ## The Setup window
 
-**Setup…** at the top of the settings window opens it. It lists what fazai needs and whether it works: your agent and its login, Hex, takeover detection, input, screen capture, UI Automation, the browser extension and speaking aloud. A check that fails says what to do. **Check again** repeats the checks and tries the prompt's shortcut again. The window also shows the shortcuts and how to start fazai when you sign in.
+**Setup…** at the top of the settings window opens it. It lists what fazai needs and whether it works: your agent and its login, Hex, takeover detection, input, screen capture, UI Automation, the browser extension and speaking aloud. A check that fails says what to do. **Check again** repeats the checks and tries again a shortcut that another app had. The window also shows the shortcuts.
 
 The agent can't use this window either.
 
@@ -211,7 +226,7 @@ The GTK window is part of the Linux build only. Windows has a native [settings w
 | Hex's connection file, which fazai only reads | `%APPDATA%\hex\local-api.json` |
 | Temporary agent folders | `%LOCALAPPDATA%\fazai\private\` |
 
-Change settings in the [settings window](#the-settings-window). To edit the file by hand, quit fazai before you edit `settings.json`. Create the file if it isn't there yet, and save it as UTF-8 without a byte order mark. Fields you leave out keep their defaults. [Settings](./settings.md#where-things-are-kept) describes the fields, which are `agent`, `model`, `effort`, `approvals`, `need_takeover`, `continue_within`, `language`, `show_overlay` and `hud_edge`.
+Change settings in the [settings window](#the-settings-window). To edit the file by hand, quit fazai before you edit `settings.json`. Create the file if it isn't there yet, and save it as UTF-8 without a byte order mark. Fields you leave out keep their defaults. [Settings](./settings.md#where-things-are-kept) describes the fields, which are `agent`, `model`, `effort`, `approvals`, `need_takeover`, `continue_within`, `language`, `show_overlay`, `hud_edge`, `talk_shortcut` and `type_shortcut`.
 
 ```json
 {

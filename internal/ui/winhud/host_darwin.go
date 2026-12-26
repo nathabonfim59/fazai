@@ -39,7 +39,7 @@ type macHost interface {
 	looks() (dark, reduced bool)
 	mainScreen() int
 	// newHotKey takes a shortcut from every app; shortcutTaken is whether macOS uses it itself.
-	newHotKey(k cocoa.Key, pressed func(at uint64, own bool)) (hotKeyOps, error)
+	newHotKey(k cocoa.Key, pressed func(up bool, at uint64, own bool)) (hotKeyOps, error)
 	shortcutTaken(cocoa.Key) bool
 }
 
@@ -116,7 +116,7 @@ func (cocoaHost) newView(k cocoa.ViewKind, ev cocoa.ViewEvents) (viewOps, error)
 	return v, nil
 }
 
-func (cocoaHost) newHotKey(k cocoa.Key, pressed func(uint64, bool)) (hotKeyOps, error) {
+func (cocoaHost) newHotKey(k cocoa.Key, pressed func(bool, uint64, bool)) (hotKeyOps, error) {
 	h, err := cocoa.NewHotKey(k, pressed)
 	if err != nil {
 		return nil, err

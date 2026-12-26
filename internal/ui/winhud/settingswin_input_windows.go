@@ -7,6 +7,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 )
 
 // The settings window's input: fazai's own never reaches it, and the keyboard works as in a
@@ -39,6 +41,11 @@ const (
 	vkEscape = 0x1B
 	vkApps   = 0x5D
 	vkF10    = 0x79
+	vkLWin   = 0x5B
+	vkRWin   = 0x5C
+
+	wmSysKeyUp = 0x0105
+	wmSysChar  = 0x0106
 )
 
 func isInput(m uint32) bool {
@@ -64,6 +71,9 @@ func (w *settingsWindow) filter(m *msg) bool {
 		}
 		w.real = true
 		defer func() { w.real = false }()
+		if w.records(m) {
+			return true
+		}
 		switch {
 		// No popup menus: a menu is a window of its own, outside every guard.
 		case (m.message >= wmRDown && m.message <= wmRDbl) || (m.message >= wmNCRDown && m.message <= wmNCRDbl):
@@ -99,6 +109,37 @@ func (w *settingsWindow) filter(m *msg) bool {
 		w.revealFocus()
 	}
 	return true
+}
+
+// records hands a key to the shortcut being recorded and reports that it was for that only.
+func (w *settingsWindow) records(m *msg) bool {
+	if w.rec == nil || !w.rec.Recording() {
+		return false
+	}
+	switch m.message {
+	case wmKeyDown, wmSysKeyDown:
+	case wmKeyUp, wmSysKeyUp, wmChar, wmSysChar:
+		return true
+	default:
+		return false
+	}
+	switch vk := uint32(m.wParam); vk {
+	case vkShift, vkControl, vkMenu, vkLWin, vkRWin:
+		return true
+	default:
+		c := chordOf(shortcut.Windows, vk, keyDown(vkControl), keyDown(vkMenu), keyDown(vkShift), keyDown(vkLWin) || keyDown(vkRWin))
+		took := w.rec.Press(c, vk == vkEscape)
+		w.refresh()
+		return took
+	}
+}
+
+// stopRecording is the window losing the keyboard.
+func (w *settingsWindow) stopRecording() {
+	if w.rec != nil && w.rec.Recording() {
+		w.rec.Stop()
+		w.refresh()
+	}
 }
 
 // byUser is pluginsWindow.byUser for this window.

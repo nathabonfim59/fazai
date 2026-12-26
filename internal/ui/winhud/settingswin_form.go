@@ -66,6 +66,19 @@ const (
 	ctlFollowUpLabel
 	ctlFollowUpHint
 	ctlFollowUp
+	ctlKeysHeading
+	ctlTalkLine // each shortcut's controls are in one run: see settings_keys.go
+	ctlTalkHint
+	ctlTalkChange
+	ctlTalkDefault
+	ctlTalkRemove
+	ctlTalkNote
+	ctlTypeLine
+	ctlTypeHint
+	ctlTypeChange
+	ctlTypeDefault
+	ctlTypeRemove
+	ctlTypeNote
 	ctlVoiceHeading
 	ctlSpeakSteps
 	ctlSpeakStepsHint
@@ -125,6 +138,10 @@ const (
 	ctlHTML
 	ctlHTMLHint
 	ctlHTMLMissing // why pages can't be shown here
+	ctlStartHeading
+	ctlStart
+	ctlStartHint
+	ctlStartNote
 	ctlHexStatus
 	ctlPlugins // opens the plugins window; first in the body
 	ctlSetup   // opens the Setup window
@@ -269,6 +286,8 @@ func settingsControls() []ctlSpec {
 	add(ctlFollowUpHint, kindText, text(copybook.SettingsFollowUpHint))
 	add(ctlFollowUp, kindEdit, "")
 
+	addKeyControls(add)
+
 	add(ctlVoiceHeading, kindHeading, text(copybook.SettingsGroupVoice))
 	add(ctlSpeakSteps, kindCheck, mnemonic(text(copybook.SettingsSpeakSteps), 'w'))
 	add(ctlSpeakStepsHint, kindText, text(copybook.SettingsSpeakStepsHint))
@@ -296,6 +315,7 @@ func settingsControls() []ctlSpec {
 	add(ctlHTML, kindCheck, text(copybook.SettingsHTML))
 	add(ctlHTMLHint, kindText, text(copybook.SettingsHTMLHint))
 	add(ctlHTMLMissing, kindText, "")
+	addStartupControls(add)
 	add(ctlHexStatus, kindText, "")
 	return specs
 }
@@ -392,10 +412,12 @@ func settingsStates(v settings.View) map[ctlID]ctlState {
 			}
 		}
 	}
+	keyStates(m, nil, false) // the window has the recorder
 	m[ctlTakeover] = ctlState{disabled: !v.Ready, checked: v.Form.NeedTakeover}
 	m[ctlOverlay] = ctlState{disabled: !v.Ready, checked: v.Form.ShowOverlay}
 	m[ctlHTML] = ctlState{disabled: !v.Ready, checked: v.Form.AllowHTML}
 	m[ctlHTMLMissing] = ctlState{hidden: true} // see htmlState
+	startupStates(m, nil)
 	m[ctlSpeakSteps] = ctlState{disabled: !v.Ready, checked: v.Form.SpeakSteps}
 	m[ctlSpeakReplies] = ctlState{disabled: !v.Ready, checked: v.Form.SpeakReplies}
 	m[ctlSearch] = ctlState{disabled: !v.Ready, text: v.Catalog.Query, setText: true}

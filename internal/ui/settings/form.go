@@ -35,6 +35,9 @@ type Form struct {
 	Theme          core.Theme
 	AllowHTML      bool
 
+	// The system-wide shortcuts as stored; see Shortcuts, which edits them.
+	TalkShortcut, TypeShortcut string
+
 	// Reading aloud: see speak.go for the engine, whose voices go with it, and for speed and
 	// volume, where 0 is the default.
 	SpeakSteps, SpeakReplies   bool
@@ -83,6 +86,7 @@ func (f *Form) Reset() {
 	f.HUDEdge = f.base.HUDEdge
 	f.Theme = f.base.Theme
 	f.AllowHTML = f.base.AllowHTML
+	f.TalkShortcut, f.TypeShortcut = f.base.TalkShortcut, f.base.TypeShortcut
 	f.SpeakSteps, f.SpeakReplies = f.base.SpeakSteps, f.base.SpeakReplies
 	f.SpeakEngine = f.base.SpeakEngine
 	f.SpeakVoiceEN, f.SpeakVoicePT = f.base.SpeakVoiceEN, f.base.SpeakVoicePT
@@ -134,6 +138,7 @@ func (f *Form) settings() (core.Settings, error) {
 	set.HUDEdge = f.HUDEdge
 	set.Theme = f.Theme
 	set.AllowHTML = f.AllowHTML
+	set.TalkShortcut, set.TypeShortcut = f.TalkShortcut, f.TypeShortcut
 	set.SpeakSteps, set.SpeakReplies = f.SpeakSteps, f.SpeakReplies
 	set.SpeakEngine = f.SpeakEngine
 	set.SpeakVoiceEN, set.SpeakVoicePT = f.SpeakVoiceEN, f.SpeakVoicePT

@@ -18,6 +18,7 @@ import (
 type mainWindow interface {
 	Present()
 	OpenSetup()
+	OpenSettings()
 	Apply(core.Event)
 	Close()
 }
@@ -48,7 +49,11 @@ func (a *App) gtkWindow(ctl core.Controller, hooks windowHooks) (mainWindow, err
 	w, err := window.New(a.gtkApp, a.surfaces.Coordinator(), window.Factories{
 		Conversations: func() window.Page { return conversations.New(ctl, post) },
 		Settings: func() window.Page {
-			return settings.New(ctl, post, hooks.applied, hooks.openSetup, a.stage.HTMLStatus, a.voices)
+			p := settings.New(ctl, post, hooks.applied, hooks.openSetup, a.stage.HTMLStatus, a.voices)
+			if a.startup != nil {
+				p.ShowStartup(a.startup)
+			}
+			return p
 		},
 		Plugins: pluginsPage,
 		Setup:   func() window.Page { return setup.New(ctl, post) },
@@ -62,22 +67,34 @@ func (a *App) gtkWindow(ctl core.Controller, hooks windowHooks) (mainWindow, err
 	return w, nil
 }
 
-// presentWindow is Show("window") on the GTK main thread: it builds the window on first use
-// and presents it. Before activation and after shutdown there is no controller, and it does
-// nothing. A window that fails to build is retried on the next show.
+// presentWindow is Show("window") on the GTK main thread, and presentSettings Show("settings").
 func (a *App) presentWindow() {
+	if a.haveWindow() {
+		a.win.Present()
+	}
+}
+
+func (a *App) presentSettings() {
+	if a.haveWindow() {
+		a.win.OpenSettings()
+	}
+}
+
+// haveWindow builds the window on first use. Before activation and after shutdown there is no
+// controller and no window. One that fails to build is retried on the next show.
+func (a *App) haveWindow() bool {
 	if a.ctl == nil {
-		return
+		return false
 	}
 	if a.win == nil {
 		w, err := a.windows(a.ctl, windowHooks{applied: a.applySettings, openSetup: a.openSetup})
 		if err != nil {
 			slog.Warn("ui: main window unavailable", "err", err)
-			return
+			return false
 		}
 		a.win = w
 	}
-	a.win.Present()
+	return true
 }
 
 // openSetup shows the Setup page in the window that asked for it; it never builds a window.

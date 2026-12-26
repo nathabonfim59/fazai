@@ -158,7 +158,7 @@ func voiceAct(id ctlID) (acts, grants bool) {
 	switch id {
 	case ctlSpeakDownload:
 		return true, true
-	case ctlSpeakRemove, ctlSpeakTest, ctlVoiceENTest, ctlVoicePTTest:
+	case ctlSpeakRemove, ctlSpeakTest, ctlVoiceENTest, ctlVoicePTTest, ctlStart:
 		return true, false
 	}
 	return false, false

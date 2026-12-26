@@ -10,6 +10,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/desktop"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
 )
 
@@ -20,8 +21,9 @@ func TestLiveMacHUD(t *testing.T) {
 	if os.Getenv("FAZAI_LIVE_MACOS_UI") != "1" {
 		t.Skip("set FAZAI_LIVE_MACOS_UI=1 to show the HUD on this screen")
 	}
-	h := NewWith(Options{Shortcut: NoShortcut})
+	h := New()
 	ctl := newMacCtl()
+	ctl.set(func(s *core.Status) { s.Settings.TalkShortcut, s.Settings.TypeShortcut = shortcut.Off, shortcut.Off })
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	ended := make(chan error, 1)

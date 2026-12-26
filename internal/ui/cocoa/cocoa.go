@@ -15,6 +15,9 @@ import "errors"
 // ErrUnavailable is returned by every call in a build without cgo.
 var ErrUnavailable = errors.New("cocoa: this build has no native macOS support (cgo is off)")
 
+// ErrTaken is a shortcut another app holds.
+var ErrTaken = errors.New("cocoa: another app has this shortcut")
+
 // Handler is what the application calls, on the main thread. A menu or a window being dragged
 // runs a loop of its own inside Run, and these come during it too.
 type Handler struct {
@@ -193,6 +196,11 @@ type FormEvents struct {
 	Resized func()
 	Close   func() // the close button: the form stays until it is hidden
 	Keyed   func() // it got the keyboard
+	// Pressed is a key while Record is on: its virtual key code and NSEventModifierFlags. It reports
+	// whether that was all the key was for. It may be nil.
+	Pressed func(code uint16, mods uint64, by Action) bool
+	// Resigned is the window losing the keyboard. It may be nil.
+	Resigned func()
 	// Left is a field losing the keyboard to another control. It may be nil.
 	Left func(id int, by Action)
 }

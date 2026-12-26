@@ -12,14 +12,15 @@ import (
 
 // Paging shows a decision too long for the capsule one page at a time. The composer owns the
 // pages: which one shows, which were seen, and when Allow may appear. The loop only brings it
-// input and tells it when a page was really on screen. Paging never answers: Allow stays a
-// deliberate click.
+// input and tells it when a page was really on screen. Paging never answers: loop_answer.go has the
+// keys that do.
 
 // Paging input arrives through a window's pointerSink like the mouse does. x carries the
 // shortcut (a pageKey) or the wheel's signed delta.
 const (
 	pointerPageKey pointerKind = pointerLeave + 1 + iota
 	pointerWheel
+	pointerAnswerKey // see loop_answer.go
 )
 
 // pageKey is one of the two paging shortcuts. They are system-wide, because the HUD never has
@@ -36,6 +37,8 @@ const (
 const (
 	modAlt      = 0x0001
 	modControl  = 0x0002
+	modShift    = 0x0004
+	modWin      = 0x0008
 	modNoRepeat = 0x4000 // a held key turns one page
 	vkPageUp    = 0x21
 	vkPageDown  = 0x22
@@ -159,7 +162,7 @@ func (l *hudLoop) pagesOnScreen() bool {
 // startPages connects paging to the capsule's window and to the guards.
 func (l *hudLoop) startPages() {
 	l.pages.keys, _ = l.passive.ops.(pageKeyOps)
-	l.ov.onGuard(l.releasePageKeys)
+	l.ov.onGuard(func() error { return errors.Join(l.releasePageKeys(), l.releaseAnswerKeys()) })
 }
 
 // pageInput records a shortcut or a wheel step. Like pointer it runs inside the window
@@ -171,6 +174,10 @@ func (l *hudLoop) pageInput(k pointerKind, x, _ int, at uint32) {
 	l.inside = true
 	defer func() { l.inside = false }()
 	l.checkGuard()
+	if k == pointerAnswerKey {
+		l.answerKeyInput(answerKey(x), at)
+		return
+	}
 	p := &l.pages
 	if when := stampTime(l.plat.inputClock(), at); when <= l.inputSince || when <= p.since || !l.pagesOnScreen() {
 		return

@@ -12,8 +12,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/nathabonfim59/fazai/internal/autostart"
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/desktop/win32"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 	"github.com/nathabonfim59/fazai/internal/ui/tray"
 	"github.com/nathabonfim59/fazai/internal/ui/voice"
 )
@@ -32,6 +34,9 @@ type HUD struct {
 	// UI-thread state; a sandbox test reads it through q.post.
 	plat *winPlatform
 	loop *hudLoop
+	talk talkKey
+	// talking is the talk shortcut's key being down.
+	talking bool
 
 	notif *winTray // nil without a tray; Run reads it once the UI thread ended
 
@@ -81,6 +86,9 @@ func (h *HUD) SetPlugins(p core.Plugins) {
 		h.addPlugins(p)
 	}
 }
+
+// SetStartup gives the HUD the way to start fazai at login. Call it before Run.
+func (h *HUD) SetStartup(s autostart.Host) { h.prefs.login = s }
 
 // SetVoice gives the HUD the voices for its settings window. Call it before Run.
 func (h *HUD) SetVoice(v voice.Host) { h.prefs.voices = v }
@@ -176,6 +184,7 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 	l := newHUDLoop(plat, overlayLink{h.ov}, ctl, time.Now, fail)
 	plat.changed = l.displaysChanged
 	h.plat, h.loop = plat, l
+	h.talk = talkKey{ctl: ctl, now: time.Now, say: h.say}
 
 	var (
 		unsub   func()
@@ -222,6 +231,7 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 	ch, stop := ctl.Subscribe()
 	unsub = stop
 	st := ctl.Status()
+	l.answers.watch(shortcut.Windows, watchHands(shortcut.Windows, h.q.nudge))
 	if err := l.start(st); err != nil {
 		return err
 	}

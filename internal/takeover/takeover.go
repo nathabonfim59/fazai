@@ -8,7 +8,8 @@ import (
 	"time"
 )
 
-// Kind is what the user did. Key codes are never kept.
+// Kind is what the user did. Key codes are never kept; see Presses for the one exception, a few
+// chords of fazai's own.
 type Kind int
 
 const (
