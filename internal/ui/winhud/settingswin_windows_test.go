@@ -36,9 +36,9 @@ type prefsRig struct {
 
 func newPrefsRig(t *testing.T) *prefsRig { return newPrefsRigWith(t, nil) }
 
-// keepGUIThread stands in for the HUD's thread, which outlives every other in the program. Windows
-// drops the window classes of a process when its last thread with windows ends, also those of a
-// library that stays loaded: without this no test after the first finds the text control's.
+// keepGUIThread stands in for the HUD's thread, which outlives every other in the program. Without a
+// window thread that stays, Windows Server 2025 loses the text control's class after the first
+// settings thread ended, though its library stays loaded, and no later test can make one.
 var keepGUIThread = sync.OnceFunc(func() {
 	ready := make(chan struct{})
 	go func() {
