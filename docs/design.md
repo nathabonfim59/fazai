@@ -337,6 +337,10 @@ fazai action.
 ## Motion
 
 - Morphs (size, scale): spring, 0.30 s, bounce 0.15. Opacity: same duration, no bounce.
+- Windows and macOS draw the capsule on its way themselves, with the same `layout.Pose`. The plate
+  grows around content that already stands in its final place. A button takes clicks once the plate
+  covers it and is opaque. A guard ends every animation where it was heading, so no capture and no
+  click of fazai's waits for one.
 - With reduced motion, fades take 0.16 s. It follows the desktop's animation setting live, for
   the HUD and the overlay together, and applies from the first frame.
   - The HUD jumps to its target size without a spring. The dot field’s braid stops and the

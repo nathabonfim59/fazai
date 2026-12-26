@@ -29,13 +29,21 @@ func (l *hudLoop) syncCapsule() error {
 	if l.painter == nil {
 		return l.hideAll()
 	}
+	if p := &l.motion.pose; place && !p.Shown() && !p.Gone() {
+		// On its way out where it no longer belongs: gone, so it can open in the new place.
+		p.Land()
+		l.motion.stop()
+		if err := l.passive.want(false); err != nil {
+			return errors.Join(err, l.hideAll())
+		}
+	}
 	changed, err := l.painter.prepare(v, l.bounds)
 	if err != nil {
 		return errors.Join(fmt.Errorf("winhud: prepare the HUD: %w", err), l.hideAll())
 	}
 	f := l.painter.current()
 	if f.Empty() {
-		return l.hideAll()
+		return errors.Join(l.dropTargets(), l.leave())
 	}
 	if !changed && !place && f == l.frame {
 		return nil
@@ -50,6 +58,7 @@ func (l *hudLoop) syncCapsule() error {
 	}
 	w, h := l.painter.size()
 	x, y := l.sc.place(l.scr.work, w, h, l.settings.edge)
+	l.aim(f, w, h, place && l.motion.pose.Shown())
 	if err := l.present(f, x, y); err != nil {
 		return errors.Join(err, l.hideAll())
 	}
@@ -124,10 +133,13 @@ func (l *hudLoop) present(f *Frame, x, y int) error {
 			l.rebind(tg, tile.target, tile.at)
 		}
 	}
-	if err := l.passive.ops.present(&l.rest, x, y); err != nil {
+	l.frame, l.ox, l.oy = f, x, y
+	if err := l.holdTargets(); err != nil {
 		return err
 	}
-	l.frame, l.ox, l.oy = f, x, y
+	if err := l.presentPose(); err != nil {
+		return err
+	}
 	for _, tg := range l.targets[:len(tiles)] {
 		if tg.still {
 			continue
@@ -139,12 +151,7 @@ func (l *hudLoop) present(f *Frame, x, y int) error {
 	if err := l.passive.want(true); err != nil {
 		return err
 	}
-	for _, tg := range l.targets[:len(tiles)] {
-		if err := tg.want(true); err != nil {
-			return err
-		}
-	}
-	return nil
+	return l.showTargets()
 }
 
 // presentTarget shows a button window's prepared pixels: its hover tile or its cut at rest.
@@ -234,9 +241,20 @@ func (l *hudLoop) retire(tg *target) {
 	}
 }
 
-// hideAll hides the capsule and its buttons. When they already are hidden it costs a few
-// comparisons: no allocation, no OS call.
+// hideAll hides the capsule and its buttons at once.
 func (l *hudLoop) hideAll() error {
+	err := l.dropTargets()
+	l.motion.pose.Hide()
+	l.motion.pose.Land()
+	if l.passive != nil {
+		err = errors.Join(err, l.passive.want(false))
+	}
+	return err
+}
+
+// dropTargets hides the buttons and forgets the frame they belong to. When there is none it costs
+// a few comparisons: no allocation, no OS call.
+func (l *hudLoop) dropTargets() error {
 	l.dropPageKeys()
 	var err error
 	for _, tg := range l.targets {
@@ -244,11 +262,6 @@ func (l *hudLoop) hideAll() error {
 			l.retire(tg)
 		}
 		if e := tg.want(false); e != nil {
-			err = errors.Join(err, e)
-		}
-	}
-	if l.passive != nil {
-		if e := l.passive.want(false); e != nil {
 			err = errors.Join(err, e)
 		}
 	}

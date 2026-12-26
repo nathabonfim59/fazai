@@ -18,6 +18,7 @@ func (r *loopRig) later(d time.Duration) {
 	r.clock.advance(d)
 	r.l.timer()
 	r.l.settle()
+	r.land()
 }
 
 // The pointer anywhere on the capsule holds a finished answer, and leaving lets it go.
@@ -77,6 +78,7 @@ func TestTheHoldSurvivesAGrowingCapsule(t *testing.T) {
 	r.l.model.SetExpanded(true)
 	r.l.dirty = true
 	r.l.settle()
+	r.land()
 	if s.h <= h || s.h != r.passive().h {
 		t.Fatalf("the body is %d high under a capsule of %d", s.h, r.passive().h)
 	}

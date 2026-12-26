@@ -19,6 +19,7 @@ type loopSurface struct {
 	presents   int
 	x, y, w, h int
 	pix        []byte
+	seen       []pxRect // where it was presented while on screen
 	destroyed  bool
 	registered bool // with the overlay; unregistered once it let go
 	released   bool
@@ -54,6 +55,9 @@ func (s *loopSurface) present(c *canvas, x, y int) error {
 	}
 	s.presents++
 	s.x, s.y, s.w, s.h = x, y, c.w, c.h
+	if s.visible {
+		s.seen = append(s.seen, pxRect{x, y, x + c.w, y + c.h})
+	}
 	s.pix = append(s.pix[:0], c.pix...)
 	return nil
 }
@@ -243,6 +247,21 @@ type loopRig struct {
 	ctl   *loopCtl
 	clock *loopClock
 	fails []error
+	// slow leaves the capsule's opening, growing and fading to the clock. Otherwise the rig
+	// jumps to their end, for tests about something else.
+	slow bool
+}
+
+// land ends the capsule's way to its next size or out.
+func (r *loopRig) land() {
+	if r.slow || r.l.motion.pose.Settled() {
+		return
+	}
+	r.l.motion.pose.Land()
+	if err := r.l.showPose(); err != nil {
+		r.fails = append(r.fails, err)
+	}
+	r.l.settle()
 }
 
 func loopScreen(t testing.TB, dpi int) screen {
@@ -270,6 +289,7 @@ func newLoopRig(t testing.TB, st core.Status) *loopRig {
 			t.Errorf("window misuse: %v", r.plat.log)
 		}
 	})
+	r.land()
 	r.clock.advance(time.Second) // a question on screen from the start is past the allow delay
 	return r
 }
@@ -280,6 +300,7 @@ func (r *loopRig) event(evs ...core.Event) {
 		r.l.apply(ev)
 	}
 	r.l.settle()
+	r.land()
 }
 
 func (r *loopRig) passive() *loopSurface { return r.l.passive.ops.(*loopSurface) }
@@ -301,6 +322,7 @@ func (r *loopRig) button(t testing.TB, a Action) *target {
 func (r *loopRig) input(tg *target, k pointerKind, x, y int) {
 	tg.ops.(*loopSurface).in(k, x, y, r.plat.stamp())
 	r.l.settle()
+	r.land()
 }
 
 // click presses and releases inside tg's window.

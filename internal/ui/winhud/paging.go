@@ -140,7 +140,7 @@ func samePayload(shown layout.Approval, v hudmodel.View, p *core.Approval) bool 
 // pagesOnScreen reports that a page and a button to turn it are visible with no guard, so
 // nothing pages text or presses a control the user cannot see.
 func (l *hudLoop) pagesOnScreen() bool {
-	if !livePages(l.frame) || !l.ov.inputAllowed() || !l.ov.onScreen(l.passive.ref) {
+	if !livePages(l.frame) || !l.motion.pose.Settled() || !l.ov.inputAllowed() || !l.ov.onScreen(l.passive.ref) {
 		return false
 	}
 	controls := false
