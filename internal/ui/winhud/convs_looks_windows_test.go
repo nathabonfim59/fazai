@@ -211,7 +211,8 @@ func TestConvsLinksArePressed(t *testing.T) {
 					mouse(wmLButtonDblClk, at)
 					mouse(wmLButtonUp, at)
 					if strings.Contains(g.said(), "the last") != (what == more) {
-						t.Fatalf("%s: a second press on %q does nothing", th, what)
+						t.Errorf("%s: a second press on %q does nothing", th, what)
+						return
 					}
 				}
 			}
