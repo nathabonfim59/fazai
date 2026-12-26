@@ -18,6 +18,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/lua"
 	"github.com/nathabonfim59/fazai/internal/mcp"
 	"github.com/nathabonfim59/fazai/internal/tools"
+	"github.com/nathabonfim59/fazai/internal/winsys"
 )
 
 // Folders the user names while using a plugin ("show me the pictures in ~/Work/designs"). The
@@ -35,6 +36,9 @@ const (
 type userFolder struct {
 	Path string `json:"path"` // as named
 	Real string `json:"real"` // where that led when the user agreed; if it changes, it no longer counts
+	// ID is the folder itself, so another one put in its place doesn't count either. It is "" on disks
+	// that number their files anew each time, and for a single file: programs save by replacing it.
+	ID string `json:"id,omitempty"`
 	// Write is missing in what older versions saved: those stay read-only.
 	Write bool `json:"write,omitempty"`
 }
@@ -80,13 +84,13 @@ func checkUserPath(home string, private []string, path string, file bool) (userF
 	// As far as there is something: an error must not tell whether a private file exists.
 	real := realPath(path)
 	why := offLimits(home, private, path, real)
-	if why == "" && loopback(real) {
-		why = "is another name for a folder of this computer"
+	if why == "" {
+		why = ownShare(real)
 	}
 	if why != "" {
 		return userFolder{}, fmt.Errorf("%w: %s %s", errDenied, tilde(home, path), why)
 	}
-	if _, err := resolve(path); err != nil {
+	if _, err := winsys.Resolve(path); err != nil {
 		return userFolder{}, plainPathError(path, err)
 	}
 	switch info, err := os.Stat(real); {
@@ -95,7 +99,23 @@ func checkUserPath(home string, private []string, path string, file bool) (userF
 	case file && (err != nil || !info.Mode().IsRegular()):
 		return userFolder{}, fmt.Errorf("%s isn't a file", path)
 	}
-	return userFolder{Path: path, Real: real}, nil
+	f := userFolder{Path: path, Real: real}
+	if !file {
+		f.ID, _ = winsys.PlaceID(real) // without one the path has to do
+	}
+	return f, nil
+}
+
+// ownShare says why a real path on the network is refused, or "". The names of this computer's
+// private folders aren't known from out there.
+func ownShare(real string) string {
+	switch own, err := winsys.OwnShare(real); {
+	case err != nil:
+		return "is on the network, and fazai can't tell whether that is this computer"
+	case own:
+		return "is another name for a folder of this computer"
+	}
+	return ""
 }
 
 // offLimits says why no plugin gets the folder path, which leads to real, or "". The folders on the
@@ -274,7 +294,7 @@ func (m *Manager) grant(t *ticket) error {
 	if err != nil {
 		return err
 	}
-	if now.Path != t.folder.Path || now.Real != t.folder.Real {
+	if now.Path != t.folder.Path || now.Real != t.folder.Real || now.ID != t.folder.ID {
 		return errors.New("the folder changed while the user was asked")
 	}
 	id := t.in.id

@@ -61,7 +61,7 @@ func trustedProgram(p string, env []string) error {
 		}
 	}
 	for _, f := range files {
-		real, err := filepath.EvalSymlinks(f)
+		real, err := realProgram(f)
 		if err != nil {
 			return err
 		}

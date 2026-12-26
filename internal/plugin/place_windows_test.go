@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -8,6 +9,8 @@ import (
 	"testing"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/nathabonfim59/fazai/internal/winsys"
 )
 
 // Other names Windows has for a private folder, each tried on the disk.
@@ -93,7 +96,7 @@ func TestShortNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	short = filepath.Join(p.home, filepath.Base(windows.UTF16ToString(buf[:n])))
-	if got, err := resolve(short); !samePath(got, work) {
+	if got, err := winsys.Resolve(short); !samePath(got, work) {
 		t.Errorf("%s leads to %s, %v", short, got, err)
 	}
 	a := p.agree(short)
@@ -168,5 +171,26 @@ func TestOwnShare(t *testing.T) {
 	}
 	if !tried {
 		t.Skip("this computer shares no drive, or this account may not open it")
+	}
+}
+
+// A program is judged where it really is: through a junction it can be in a folder the plugin writes to.
+func TestProgramThroughJunction(t *testing.T) {
+	a := newACLRig(t)
+	home := filepath.Join(filepath.Dir(a.dir), "home")
+	j := filepath.Join(a.dir, "j")
+	program, err := os.ReadFile(a.tool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(home, "out", "mine.exe"), string(program))
+	junction(t, filepath.Join(home, "out"), j)
+	files := accessFor(&Permissions{Write: []string{"~/out"}}, home, filepath.Join(home, "data"), "", nil)
+	r := &runner{files: files}
+	if err := r.checkProgram("mine", filepath.Join(j, "mine.exe")); !errors.Is(err, errDenied) {
+		t.Errorf("a program the plugin could have written: %v", err)
+	}
+	if real, err := realProgram(filepath.Join(j, "mine.exe")); !samePath(real, filepath.Join(home, "out", "mine.exe")) {
+		t.Errorf("%q %v", real, err)
 	}
 }

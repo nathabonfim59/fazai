@@ -15,6 +15,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/orchestrator"
 	"github.com/nathabonfim59/fazai/internal/takeover"
 	"github.com/nathabonfim59/fazai/internal/tools"
+	"github.com/nathabonfim59/fazai/internal/winsys"
 )
 
 // controlled is a rig wired to a real controller and registry, as the daemon does it. Phrases
@@ -386,5 +387,31 @@ end }`)
 		if d.Name == "mix_it_size" && (!strings.Contains(string(d.InputSchema), `"enum":["red","green"]`) || !strings.Contains(string(d.InputSchema), `["object","array"]`)) {
 			t.Errorf("%s", d.InputSchema)
 		}
+	}
+}
+
+// Another folder in the place of an allowed one is a new question.
+func TestAllowAsksAgain(t *testing.T) {
+	c := newControlled(t, core.ApproveConsequential)
+	c.add("pics", `{"tools":["*"]}`, pictures)
+	writeFile(t, c.home+"/Work/a.txt", "first")
+	if got, asked := c.say("open ~/Work", true); got != "read first" || len(asked) != 1 {
+		t.Fatalf("%q %q", got, asked)
+	}
+	if id, _ := winsys.PlaceID(c.home + "/Work"); id == "" {
+		t.Skip("this disk doesn't number its files for good")
+	}
+	if err := os.Rename(c.home+"/Work", c.home+"/Old"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, c.home+"/Work/a.txt", "second")
+	if got, _ := c.say("peek ~/Work", true); got != "false" {
+		t.Errorf("read without a question: %q", got)
+	}
+	if got, asked := c.say("open ~/Work", true); got != "read second" || len(asked) != 1 {
+		t.Errorf("%q %q", got, asked)
+	}
+	if got, asked := c.say("open ~/Work", true); got != "read second" || len(asked) != 0 {
+		t.Errorf("%q %q", got, asked)
 	}
 }

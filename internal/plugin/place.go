@@ -3,11 +3,12 @@ package plugin
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+
+	"github.com/nathabonfim59/fazai/internal/winsys"
 )
 
 // Rules about the names of files and folders, for each system. They look at the text alone and take
@@ -74,84 +75,9 @@ func tilde(home, path string) string {
 	return path
 }
 
-// oddName says why a path, full or relative, is one fazai doesn't take on goos, or "". Windows has
-// many more names for a file than the one people know, and the rules about private folders go by
-// that one.
-func oddName(goos, p string, computer string) string {
-	if goos != "windows" {
-		return ""
-	}
-	p = strings.ReplaceAll(p, "/", `\`)
-	rest := p
-	switch {
-	case strings.HasPrefix(p, `\\?\`), strings.HasPrefix(p, `\\.\`), strings.HasPrefix(p, `\??\`):
-		return "is a name for programs: write it as C:\\…"
-	case strings.HasPrefix(p, `\\`):
-		vol, parts := split(goos, p)
-		host, share, _ := strings.Cut(vol[2:], `\`)
-		if host == "" || share == "" {
-			return "isn't a full path"
-		}
-		if thisComputer(host, computer) {
-			return "is another name for a folder of this computer: write it as C:\\…"
-		}
-		rest = strings.Join(append([]string{share}, parts...), `\`)
-	case strings.HasPrefix(p, `\`):
-		return "doesn't say which drive it is on"
-	case len(p) > 1 && p[1] == ':':
-		if len(p) == 2 || p[2] != '\\' {
-			return "isn't a full path"
-		}
-		rest = p[3:]
-	}
-	for part := range strings.SplitSeq(rest, `\`) {
-		switch {
-		case part == "" || part == "." || part == "..":
-		case strings.ContainsAny(part, `<>:"|?*`) || strings.ContainsFunc(part, func(r rune) bool { return r < ' ' }):
-			return "has a character in it that names can't have"
-		case strings.HasSuffix(part, ".") || strings.HasSuffix(part, " "):
-			return "has a name in it that ends in a dot or a space"
-		case isDevice(part):
-			return "has a name in it that Windows keeps for a device"
-		}
-	}
-	return ""
-}
-
-// thisComputer reports a name in \\host\share that leads back here. One that only the network knows
-// to be this computer is noticed when the folder is opened: see loopback.
-func thisComputer(host, computer string) bool {
-	host = strings.ToLower(host)
-	host, _, _ = strings.Cut(host, "@") // a port, for WebDAV
-	first, _, _ := strings.Cut(host, ".")
-	return host == "localhost" || host == "0.0.0.0" || strings.HasPrefix(host, "127.") || strings.Contains(host, "--1.ipv6-literal") ||
-		host == "wsl$" || host == "wsl.localhost" || // Linux on this computer, which has its drives under /mnt
-		computer != "" && strings.EqualFold(first, computer)
-}
-
-func isDevice(name string) bool {
-	name, _, _ = strings.Cut(name, ".")
-	name = strings.ToLower(strings.TrimRight(name, " "))
-	switch name {
-	case "con", "prn", "aux", "nul", "conin$", "conout$":
-		return true
-	}
-	port, ok := strings.CutPrefix(name, "com")
-	if !ok {
-		port, ok = strings.CutPrefix(name, "lpt")
-	}
-	return ok && len([]rune(port)) == 1 && strings.ContainsAny(port, "0123456789¹²³")
-}
-
-func computerName() string {
-	name, _ := os.Hostname()
-	first, _, _ := strings.Cut(name, ".")
-	return first
-}
-
 // checkName refuses a path by its name alone.
 func checkName(p string) error {
-	if why := oddName(runtime.GOOS, p, computerName()); why != "" {
+	if why := winsys.NotPlain(runtime.GOOS, p, winsys.ComputerName()); why != "" {
 		return fmt.Errorf("%w: %s %s", errDenied, p, why)
 	}
 	return nil
@@ -165,7 +91,7 @@ func checkFolder(s string) error {
 	switch {
 	case home:
 	case strings.HasPrefix(s, `\`), len(s) > 1 && s[1] == ':', strings.HasPrefix(s, "//"):
-		if why := oddName("windows", s, computerName()); why != "" {
+		if why := winsys.NotPlain("windows", s, winsys.ComputerName()); why != "" {
 			return errors.New(why)
 		}
 		_, parts := split("windows", s)

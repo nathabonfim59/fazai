@@ -50,6 +50,7 @@ type grant struct {
 	// folder that is switched off. Without it the path is from plugin.json.
 	user bool
 	real string
+	id   string // of that folder: see userFolder
 }
 
 // pathEntry is one path in the saved value of a setting. It keeps what the user agreed to, so
@@ -57,6 +58,7 @@ type grant struct {
 type pathEntry struct {
 	Path    string          `json:"path"`           // full, or as in plugin.json with Default
 	Real    string          `json:"real,omitempty"` // as in userFolder; "" gives no access
+	ID      string          `json:"id,omitempty"`   // as in userFolder
 	Access  core.PathAccess `json:"access"`
 	File    bool            `json:"file,omitempty"`
 	Default bool            `json:"default,omitempty"` // it stayed from the default: agreed to as a permission
@@ -172,11 +174,11 @@ func accessOf(mf *Manifest, home string, you choices, asked bool) *access {
 			}
 			full, _ := expandHome(home, e.Path)
 			a.grants = append(a.grants, grant{path: full, shown: tilde(home, full), from: fromSetting,
-				write: acc == core.PathWrite, file: file, user: !e.Default, real: e.Real})
+				write: acc == core.PathWrite, file: file, user: !e.Default, real: e.Real, id: e.ID})
 		}
 	}
 	for _, f := range you.folders {
-		a.grants = append(a.grants, grant{path: f.Path, shown: tilde(home, f.Path), from: fromUser, write: f.Write, user: true, real: f.Real})
+		a.grants = append(a.grants, grant{path: f.Path, shown: tilde(home, f.Path), from: fromUser, write: f.Write, user: true, real: f.Real, id: f.ID})
 	}
 	return a
 }
@@ -514,7 +516,7 @@ func (m *Manager) setPaths(st *diskState, id string, mf *Manifest, s *Setting, v
 				if err != nil {
 					return fmt.Errorf("can't add %s: %w", tilde(home, full), err)
 				}
-				e.Real = f.Real
+				e.Real, e.ID = f.Real, f.ID
 			}
 			list = append(list, e)
 		}
@@ -544,7 +546,7 @@ func (m *Manager) setPaths(st *diskState, id string, mf *Manifest, s *Setting, v
 	for i := range now.grants {
 		// The list says it now, so it isn't kept twice.
 		g := &now.grants[i]
-		if u := now.at(fromUser, g.path); g.from == fromSetting && u != nil && now.works(g) && (g.write || !u.write) && (g.real == "" || g.real == u.real) {
+		if u := now.at(fromUser, g.path); g.from == fromSetting && u != nil && now.works(g) && (g.write || !u.write) && (g.real == "" || g.real == u.real && g.id == u.id) {
 			st.dropFolders(id, func(o userFolder) bool { return samePath(o.Path, g.path) })
 		}
 	}
@@ -571,10 +573,10 @@ func (m *Manager) agree(st *diskState, id string, mf *Manifest) error {
 			if !e.Default {
 				// One that fails stays in the list without access.
 				f, err := m.checkUserPath(e.Path, s.Files, s.Access == core.PathWrite)
-				if err != nil || e.Real != "" && e.Real != f.Real {
-					f.Real = ""
+				if err != nil || e.Real != "" && e.Real != f.Real || e.ID != "" && e.ID != f.ID {
+					f.Real, f.ID = "", ""
 				}
-				e.Real = f.Real
+				e.Real, e.ID = f.Real, f.ID
 			}
 			e.Access, e.File = s.Access, s.Files
 		}

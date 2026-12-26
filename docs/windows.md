@@ -209,7 +209,7 @@ Windows has names for files that say nothing to a person, or that mean another f
 - names of devices, such as `NUL` or `CON.txt`
 - shares of this computer, such as `\\localhost\C$`, and `\\wsl.localhost`
 
-Shares of other computers work: `\\nas\photos\2024`.
+Shares of other computers work: `\\nas\photos\2024`. A share is refused when it is on this computer, by whatever name, or when fazai can't tell.
 
 ## Plugin screens
 
@@ -381,7 +381,7 @@ Windows code lives beside the Linux code. [Keeping Linux and Windows in step](./
 
 `go vet ./...` and `go test ./...` run on Windows with `CGO_ENABLED=0`. Tests that send input or show the live capsule skip themselves there. CI runs them on every pull request, along with the script tests and a release build with `-Check`. From Linux, `make cross` vets the Windows build without running it.
 
-Under Wine 11 the tests of `internal/plugin` differ from Windows in this: a job can't be asked about its processes, so programs a plugin starts are reported as not stopped; a drive made as `subst` does opens nothing; there are no shares of the computer itself; `os.Root` follows junctions, which the check of the opened file then stops, with an empty file left behind; a folder exchanged with a link many times can't be opened any more; and short names stay in the path of an opened file. Judge those by CI.
+Under Wine 11 the tests of `internal/plugin` differ from Windows in this: a drive made as `subst` does opens nothing; there are no shares of the computer itself; `os.Root` follows junctions, which the check of the opened file then stops, with an empty file left behind; a folder exchanged with a link many times can't be opened any more; and short names stay in the path of an opened file. Judge those by CI.
 
 **Seen once under Wine: a capsule that ignored the mouse.** In one Wine session none of the capsule's buttons took a click or a hover until fazai was started again. It didn't come back in 250 later starts, and its cause wasn't found. fazai's side looked right: the button windows had the extended style `0x8080088` (layered, topmost, tool window, no activation, and not `WS_EX_TRANSPARENT`, 0x20), no window region, and no guard was held. In a fresh Wine prefix another program's window, perhaps Wine's own setup, once lay over two of them. If you see it, check first which window `WindowFromPoint` gives at the button, before you restart. Two cases look like it and are meant: **Allow** ignores the first half second of a question, and a click that lands as one of fazai's own clicks ends is dropped.
 

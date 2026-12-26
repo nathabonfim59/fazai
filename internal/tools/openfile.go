@@ -129,7 +129,7 @@ func (r *Registry) resolveOpenPath(raw string) (openTarget, error) {
 	if err := checkOpenPath(p); err != nil {
 		return openTarget{}, err
 	}
-	real, err := filepath.EvalSymlinks(filepath.Clean(p))
+	real, err := realOpenPath(filepath.Clean(p))
 	if errors.Is(err, os.ErrNotExist) {
 		return openTarget{}, openFileErr("there is no file or folder %q", p)
 	}
@@ -244,7 +244,7 @@ func openFileDef() *toolDef {
 					return mcp.CallResult{}, err
 				}
 				// A folder on the way may be a link by now, or the file another one.
-				real, err := filepath.EvalSymlinks(target.path)
+				real, err := realOpenPath(target.path)
 				if err != nil {
 					return mcp.CallResult{}, openFileErr("%w", err)
 				}

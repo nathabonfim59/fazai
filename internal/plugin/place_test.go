@@ -41,33 +41,6 @@ func TestSplitAndBelow(t *testing.T) {
 	}
 }
 
-func TestOddNames(t *testing.T) {
-	for _, p := range []string{
-		`\\?\C:\Users\ana`, `//?/C:/Users/ana`, `\\.\C:\x`, `\??\C:\x`, `\\?\UNC\nas\x\y`, `\\?\GLOBALROOT\Device\HarddiskVolume3\x`,
-		`\\?\Volume{0c2ae6b2-0000-0000-0000-100000000000}\x`,
-		`C:foo`, `C:`, `c:..\x`, `\foo`, `/foo`, `\\nas`, `\\`, `\\\x\y`,
-		`\\localhost\C$\Users`, `\\LOCALHOST\x\y`, `\\127.0.0.1\C$\x`, `\\127.1\C$\x`, `\\0--1.ipv6-literal.net\C$\x`, `\\ana-pc\C$\x`, `\\ANA-PC.lan\x\y`,
-		`\\localhost@80\x\y`, `\\wsl$\Ubuntu\mnt\c\Users`, `\\wsl.localhost\Ubuntu\home`,
-		`C:\Users\ana\Work.`, `C:\Users\ana \Work`, `~/AppData.`, `~/AppData /x`, `~/.. /x`, `~/.../x`, `~/.ssh.`,
-		`C:\x\a.txt:hidden`, `~/.ssh::$INDEX_ALLOCATION`, `~/a.txt::$DATA`, `a.txt:b`, `~/C:/x`,
-		`C:\x\NUL`, `C:\x\nul.txt`, `C:\x\CON .txt`, `~/com1`, `~/LPT9.log`, "~/com\u00b9", `~/conin$`, `aux`,
-		`C:\x\a*`, `C:\x\a?`, `C:\x\"a"`, `C:\x\<`, "C:\\x\\a\nb",
-	} {
-		if oddName("windows", p, "ana-pc") == "" {
-			t.Errorf("%q is taken", p)
-		}
-		if why := oddName("linux", p, "ana-pc") + oddName("darwin", p, "ana-pc"); why != "" {
-			t.Errorf("%q isn't odd elsewhere: %s", p, why)
-		}
-	}
-	for _, p := range []string{`C:\Users\ana\Work`, `c:/Users/ana/Work`, `D:\`, `~/Work/a b/c.d`, `a/b.txt`, `.hidden`, `~/../x`, `~`, ``,
-		`\\nas\photos\2024`, `//nas/photos`, `C:\PROGRA~1`, `C:\Users\ana\console`, `C:\x\com`, `C:\x\com10`, `C:\x\é`} {
-		if why := oddName("windows", p, "ana-pc"); why != "" {
-			t.Errorf("%q %s", p, why)
-		}
-	}
-}
-
 func TestOffLimitsByName(t *testing.T) {
 	const roaming, state = `C:\Users\ana\AppData\Roaming`, `D:\fazai`
 	for _, c := range []struct {

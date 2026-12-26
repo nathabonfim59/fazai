@@ -24,6 +24,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/mcp"
 	"github.com/nathabonfim59/fazai/internal/tools"
+	"github.com/nathabonfim59/fazai/internal/winsys"
 )
 
 // Trying a plugin: `fazai plugin test`. It runs in a Manager of its own, whose state and home
@@ -70,7 +71,7 @@ func Try(ctx context.Context, opt TryOptions) (problems int, err error) {
 		return 0, err
 	}
 	defer os.RemoveAll(dir)
-	if dir, err = filepath.EvalSymlinks(dir); err != nil {
+	if dir, err = winsys.Resolve(dir); err != nil {
 		return 0, err
 	}
 	home := filepath.Join(dir, "home")

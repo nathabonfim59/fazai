@@ -103,6 +103,9 @@ func (g guarded) SetFolder(ctx context.Context, id, path string, on, write bool)
 	if !on || r == nil || r.b == nil || !ipc.Origin(ctx).Ours {
 		return run(ctx)
 	}
+	if err := checkName(path); err != nil && plainText(path) {
+		return err
+	}
 	full, ok := expandHome(m.opt.Home, path)
 	if !ok || !plainText(path) {
 		return errors.New("the folder must be a full path, or start with ~/")

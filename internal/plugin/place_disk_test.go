@@ -105,7 +105,7 @@ func TestExchangedFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	if err := checkRoot(root, s.dir); !errors.Is(err, errElsewhere) {
+	if err := checkRoot(root, s.dir, ""); !errors.Is(err, errElsewhere) {
 		t.Errorf("the folder that was opened is taken for the one that was checked: %v", err)
 	}
 }
@@ -271,5 +271,52 @@ func TestChain(t *testing.T) {
 	}
 	if why := offLimits(p.home, []string{p.private}, filepath.Join(again, "Work"), filepath.Join(again, "Work")); why != "" {
 		t.Errorf("an ordinary folder: %s", why)
+	}
+}
+
+// Another folder with the same path isn't the one the user agreed to.
+func TestReplacedFolder(t *testing.T) {
+	p := newPlace(t)
+	work := filepath.Join(p.home, "Work")
+	f, err := checkUserFolder(p.home, nil, work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.ID == "" {
+		t.Skip("this disk doesn't number its files for good")
+	}
+	a := p.agree(work)
+	if err := os.Rename(work, work+"-old"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(work, "a.txt"), "another")
+	if b, err := a.readFile(filepath.Join(work, "a.txt"), 100); !errors.Is(err, errDenied) {
+		t.Errorf("read %q %v", b, err)
+	}
+	if _, err := a.writeFile(filepath.Join(work, "b.txt"), text("x")); !errors.Is(err, errDenied) {
+		t.Errorf("written: %v", err)
+	}
+	if _, err := a.find(work, true); !errors.Is(err, errDenied) { // what fazai.allow asks before the user is
+		t.Errorf("it counts as allowed: %v", err)
+	}
+	root, err := os.OpenRoot(work) // exchanged after the check
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkRoot(root, realPath(work), f.ID); !errors.Is(err, errElsewhere) {
+		t.Errorf("%v", err)
+	}
+	root.Close()
+	if p.agree(work) == nil {
+		t.Error("it can't be agreed to again")
+	}
+	if err := os.RemoveAll(work); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(work+"-old", work); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := a.readFile(filepath.Join(work, "a.txt"), 100); string(b) != "a" {
+		t.Errorf("the first one is back: %q %v", b, err)
 	}
 }

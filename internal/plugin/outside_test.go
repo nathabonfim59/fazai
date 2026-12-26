@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -40,7 +41,7 @@ func TestGuardOfPluginsFile(t *testing.T) {
 				"a":   {Enabled: true, Hash: "h", Granted: []string{"x", "y"}},
 				"off": {},
 			},
-			Folders:    map[string][]userFolder{"a": {{Path: "/f", Real: "/f"}}},
+			Folders:    map[string][]userFolder{"a": {{Path: "/f", Real: "/f", ID: "1"}}},
 			FoldersOff: map[string][]string{"a": {"/o"}},
 			Settings:   list(one),
 		}
@@ -64,6 +65,7 @@ func TestGuardOfPluginsFile(t *testing.T) {
 		"more permissions":     {func(s *diskState) { s.Plugins["a"].Granted = append(s.Plugins["a"].Granted, "z") }, true},
 		"other files":          {func(s *diskState) { s.Plugins["a"].Hash = "i" }, true},
 		"another folder of it": {func(s *diskState) { s.Plugins["a"].Link = "/dev" }, true},
+		"any folder there":     {func(s *diskState) { s.Folders["a"] = []userFolder{{Path: "/f", Real: "/f"}} }, true},
 		"a folder":             {func(s *diskState) { s.Folders["a"] = append(s.Folders["a"], userFolder{Path: "/g", Real: "/g"}) }, true},
 		"writing in a folder":  {func(s *diskState) { s.Folders["a"][0].Write = true }, true},
 		"a folder elsewhere":   {func(s *diskState) { s.Folders["a"][0].Real = "/g" }, true},
@@ -181,5 +183,28 @@ func TestCommandLineKeepsOutOfARunningDaemon(t *testing.T) {
 	}
 	if err := cli.SetEnabled("notes", false); err != nil {
 		t.Errorf("after fazai: %v", err)
+	}
+}
+
+// Commands that run at once look at the same lock, and take none of them for a running fazai.
+func TestLookingAtTheLockIsNotRunning(t *testing.T) {
+	r := newRig(t)
+	f, err := r.disk.open(runningFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if ok, err := tryLock(f); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	time.AfterFunc(60*time.Millisecond, func() { unlock(f) })
+	if err := r.disk.free(); err != nil {
+		t.Errorf("another command was looking: %v", err)
+	}
+	if ok, err := tryLock(f); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if err := r.disk.free(); !errors.Is(err, errRunning) {
+		t.Errorf("fazai is running: %v", err)
 	}
 }

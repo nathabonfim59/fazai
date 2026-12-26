@@ -14,6 +14,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/ownproc"
 	"github.com/nathabonfim59/fazai/internal/tools"
+	"github.com/nathabonfim59/fazai/internal/winsys"
 )
 
 const (
@@ -148,10 +149,24 @@ func (r *runner) resolve(name string) (path string, env []string, err error) {
 	return "", nil, fmt.Errorf("%s isn't installed, or isn't in a folder of PATH fazai trusts", name)
 }
 
+// realProgram is where p leads. An app execution alias of Windows can't be opened as a file, so only
+// its folder is followed: see behindAlias.
+func realProgram(p string) (string, error) {
+	real, err := winsys.Resolve(p)
+	if err == nil {
+		return real, nil
+	}
+	if target, aerr := behindAlias(p); aerr != nil || target == p {
+		return "", err
+	}
+	dir, err := winsys.Resolve(filepath.Dir(p))
+	return filepath.Join(dir, filepath.Base(p)), err
+}
+
 // checkProgram looks at the file behind the name: a link called "notes" to bash is still bash,
 // and a program the plugin could have written itself is not the one the user agreed to.
 func (r *runner) checkProgram(name, p string) error {
-	real, err := filepath.EvalSymlinks(p)
+	real, err := realProgram(p)
 	if err != nil {
 		return fmt.Errorf("can't resolve %s: %w", name, err)
 	}
@@ -170,7 +185,7 @@ func (r *runner) checkProgram(name, p string) error {
 			dirs = append(dirs, g.real)
 		}
 	}
-	real = realPath(real)
+	real = realPath(real) // what an alias starts
 	for _, d := range dirs {
 		if inside(realPath(d), real) || inside(d, p) {
 			return fmt.Errorf("%w: %s is in a folder this plugin can write to", errDenied, name)

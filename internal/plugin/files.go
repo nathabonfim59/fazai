@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nathabonfim59/fazai/internal/winsys"
 	"io"
 	"io/fs"
 	"os"
@@ -65,7 +66,7 @@ func (a *fileAccess) expand(p string) string {
 func realPath(p string) string {
 	rest := ""
 	for dir := filepath.Clean(p); ; {
-		if r, err := resolve(dir); err == nil {
+		if r, err := winsys.Resolve(dir); err == nil {
 			return filepath.Join(r, rest)
 		}
 		parent := filepath.Dir(dir)
@@ -196,6 +197,9 @@ func (a *fileAccess) try(now *access, g *grant, path, full string, write bool) (
 			if !samePath(g.real, s.dir) {
 				return s, fmt.Errorf("%w: %s leads somewhere else since you allowed it", errDenied, g.path)
 			}
+			if id, err := winsys.PlaceID(s.dir); g.id != "" && (err != nil || id != g.id) {
+				return s, fmt.Errorf("%w: %s is another folder than the one you allowed", errDenied, g.path)
+			}
 			if _, err := checkUserPath(a.home, a.private, g.path, g.file); err != nil {
 				return s, err
 			}
@@ -323,7 +327,7 @@ func (a *fileAccess) open(path string, write bool) (root *os.Root, s spot, err e
 		return nil, s, plainPathError(path, err)
 	}
 	if !s.g.own {
-		if err := checkRoot(root, s.dir); err != nil {
+		if err := checkRoot(root, s.dir, s.g.id); err != nil {
 			root.Close()
 			return nil, s, fmt.Errorf("%w: %s %w", errDenied, path, err)
 		}
@@ -332,14 +336,19 @@ func (a *fileAccess) open(path string, write bool) (root *os.Root, s spot, err e
 }
 
 // checkRoot makes sure that the folder that was opened is the one that was checked: a link can take
-// its place in between.
-func checkRoot(root *os.Root, dir string) error {
+// its place in between. id is what the user agreed to, if that is known.
+func checkRoot(root *os.Root, dir, id string) error {
 	d, err := root.Open(".")
 	if err != nil {
 		return err
 	}
 	defer d.Close()
-	if at, err := openedPath(d); err == nil {
+	if id != "" {
+		if is, err := winsys.OpenedID(d); err != nil || is != id {
+			return errElsewhere
+		}
+	}
+	if at, err := winsys.OpenedPath(d); err == nil {
 		if samePath(at, dir) {
 			return nil
 		}
@@ -371,8 +380,8 @@ func (a *fileAccess) checkOpen(root *os.Root, s spot, f *os.File, path string) e
 		return err
 	}
 	defer d.Close()
-	dir, err := openedPath(d)
-	at, err2 := openedPath(f)
+	dir, err := winsys.OpenedPath(d)
+	at, err2 := winsys.OpenedPath(f)
 	if err != nil || err2 != nil {
 		return nil // no way to tell here; os.Root didn't leave the folder
 	}
@@ -399,8 +408,8 @@ func (a *fileAccess) checkGrant(grant, dir string) error {
 	if err := checkName(dir); err != nil {
 		return err
 	}
-	if loopback(dir) {
-		return fmt.Errorf("%w: %s is another name for a folder of this computer", errDenied, grant)
+	if why := ownShare(dir); why != "" {
+		return fmt.Errorf("%w: %s %s", errDenied, grant, why)
 	}
 	for _, p := range a.protected {
 		if inside(dir, p) || inside(p, dir) || chain.touches(p) {

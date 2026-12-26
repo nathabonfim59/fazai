@@ -68,7 +68,7 @@ func guard(found, agreed *diskState) (*diskState, []string) {
 	for id, list := range found.Folders {
 		kept := slices.DeleteFunc(slices.Clone(list), func(f userFolder) bool {
 			return !slices.ContainsFunc(agreed.Folders[id], func(o userFolder) bool {
-				return o.Path == f.Path && o.Real == f.Real && (o.Write || !f.Write)
+				return o.Path == f.Path && o.Real == f.Real && o.ID == f.ID && (o.Write || !f.Write)
 			})
 		})
 		if len(kept) < len(list) {
@@ -150,15 +150,18 @@ func (d disk) free() error {
 		return err
 	}
 	defer f.Close()
-	ok, err := tryLock(f)
-	if err != nil {
-		return err
+	for range 10 { // another command line may be looking at it right now
+		ok, err := tryLock(f)
+		if err != nil {
+			return err
+		}
+		if ok {
+			unlock(f)
+			return nil
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
-	if !ok {
-		return errRunning
-	}
-	unlock(f)
-	return nil
+	return errRunning
 }
 
 // Outside is a change to plugins.json that fazai didn't make and that gives plugins more.

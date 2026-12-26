@@ -2,7 +2,13 @@
 
 package tools
 
-import "io/fs"
+import (
+	"io/fs"
+
+	"github.com/nathabonfim59/fazai/internal/winsys"
+)
+
+func realOpenPath(p string) (string, error) { return winsys.Resolve(p) }
 
 func platformOpenPath(string) error { return nil }
 
