@@ -83,23 +83,25 @@ const (
 
 // pressTalk is the shortcut to talk. Windows doesn't say when a shortcut's key goes up, so while it
 // is down fazai looks. It can't see the key in the window of a program run as administrator: that
-// reads as a tap. UI thread.
+// reads as a tap. A key still down is one press, however often it comes. UI thread.
 func (h *HUD) pressTalk() {
+	if h.talking {
+		return
+	}
 	h.talk.press()
 	c, _ := settings.ShortcutOf(settings.ShortcutTalk, h.loop.ctl.Settings().TalkShortcut, "")
 	vk, ok := c.Code(shortcut.Windows)
-	if !ok || h.talk.down.IsZero() {
+	if !ok {
 		return
 	}
-	pressed := h.talk.down
+	h.talking = true
 	go func() {
 		for since := time.Now(); keyDownNow(uintptr(vk)) && time.Since(since) < talkMost; {
 			time.Sleep(talkPoll)
 		}
 		if err := h.q.post(func() {
-			if h.talk.down.Equal(pressed) {
-				h.talk.release()
-			}
+			h.talking = false
+			h.talk.release()
 		}); err != nil {
 			slog.Debug("winhud: the talk shortcut went up", "err", err)
 		}

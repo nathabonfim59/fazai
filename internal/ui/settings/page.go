@@ -153,6 +153,7 @@ func (p *Page) build() {
 	p.content.Append(p.buildAgent())
 	p.content.Append(p.buildApprovals())
 	p.content.Append(p.buildDictation())
+	p.content.Append(p.buildShortcuts())
 	if p.speak != nil {
 		p.content.Append(p.speak.box)
 	}

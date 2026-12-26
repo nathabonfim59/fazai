@@ -33,6 +33,8 @@ type HUD struct {
 	plat *winPlatform
 	loop *hudLoop
 	talk talkKey
+	// talking is the talk shortcut's key being down.
+	talking bool
 
 	notif *winTray // nil without a tray; Run reads it once the UI thread ended
 
