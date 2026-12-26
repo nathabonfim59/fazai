@@ -25,6 +25,7 @@ var ErrNoProcess = errors.New("no such process")
 // Process is one process incarnation as the kernel lists it.
 type Process struct {
 	Parent int
+	Group  int // its process group
 	// Started tells two processes that got the same pid apart.
 	Started time.Time
 	// Exiting is true from the moment the process begins to exit until it is reaped. Such a
@@ -47,6 +48,7 @@ func Lookup(pid int) (Process, error) {
 	}
 	return Process{
 		Parent:  int(k.Eproc.Ppid),
+		Group:   int(k.Eproc.Pgid),
 		Started: time.Unix(k.Proc.P_starttime.Unix()),
 		Exiting: exiting(k),
 	}, nil

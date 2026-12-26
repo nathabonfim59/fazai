@@ -528,7 +528,7 @@ func (m *Manager) newInstance(b *bundle, dry bool) (*instance, error) {
 		hosts = append(hosts, r)
 	}
 	in.fetcher = newFetcher(hosts, m.opt.Network)
-	in.runner = &runner{files: in.files, environ: m.opt.Environ, run: m.opt.RunProcess}
+	in.runner = &runner{plugin: id, name: b.manifest.Name, files: in.files, environ: m.opt.Environ, run: m.opt.RunProcess}
 	for _, s := range p.Commands {
 		r, err := parseCommandRule(s)
 		if err != nil {

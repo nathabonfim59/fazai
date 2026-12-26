@@ -423,3 +423,21 @@ func isBatchFile(path string) bool {
 	ext := strings.ToLower(filepath.Ext(strings.TrimRight(path, ". ")))
 	return ext == ".bat" || ext == ".cmd"
 }
+
+// Has reports whether the process with this number, created at start (FILETIME ticks), is in the
+// job. The handle keeps the number from being reused while it is looked at.
+func (j *Job) Has(pid int, start uint64) (bool, error) {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	if err != nil {
+		return false, fmt.Errorf("open process %d: %w", pid, err)
+	}
+	defer windows.CloseHandle(h)
+	var created, exited, kernel, user windows.Filetime
+	if err := windows.GetProcessTimes(h, &created, &exited, &kernel, &user); err != nil {
+		return false, fmt.Errorf("times of process %d: %w", pid, err)
+	}
+	if uint64(created.HighDateTime)<<32|uint64(created.LowDateTime) != start {
+		return false, fmt.Errorf("process %d is another one by now", pid)
+	}
+	return j.Contains(h)
+}

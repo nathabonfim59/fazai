@@ -12,6 +12,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/mcp"
+	"github.com/nathabonfim59/fazai/internal/ownproc"
 )
 
 const (
@@ -155,7 +156,7 @@ func (r *Registry) execute(ctx context.Context, c Cmd, timeout time.Duration) (r
 	if err := ctx.Err(); err != nil {
 		return CmdResult{}, false, err
 	}
-	tctx, cancel := context.WithTimeout(ctx, timeout)
+	tctx, cancel := ownproc.Limit(ctx, timeout)
 	defer cancel()
 	res, err = r.runner().Run(tctx, c)
 	// A failed group kill outranks the timeout and cancel it is joined with: the command may
@@ -169,7 +170,7 @@ func (r *Registry) execute(ctx context.Context, c Cmd, timeout time.Duration) (r
 	}
 	// The deadline counts even if the runner did not report it (it may return nil, or a result,
 	// after the deadline passed): the command must be treated as timed out, not as finished.
-	if errors.Is(tctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(context.Cause(tctx), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
 		return res, true, nil
 	}
 	return res, false, err
@@ -358,6 +359,8 @@ func runCommandDef() *toolDef {
 				}
 				c := Cmd{Argv: append([]string(nil), argv...), Dir: dir, Env: r.cmdEnv(),
 					MaxOutput: maxOutputPerStream, Lifetime: ReapGroup}
+				ctx, own := ownproc.Begin(ctx, "A command", "")
+				defer own.End()
 				res, timedOut, err := r.execute(ctx, c, timeout)
 				if err != nil {
 					return mcp.CallResult{}, failure(ctx, "run_command", err)

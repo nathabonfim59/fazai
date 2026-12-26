@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"github.com/nathabonfim59/fazai/internal/ownproc"
 	"github.com/nathabonfim59/fazai/internal/winsys"
 )
 
@@ -56,7 +57,8 @@ func runProcessWithDrain(ctx context.Context, c Cmd, drain jobDrain) (CmdResult,
 	// would try the daemon's PATHEXT on it.
 	cmd := &exec.Cmd{Path: path, Args: args, Dir: c.Dir}
 	// A nil Env would inherit the daemon's environment: always pass a non-nil one.
-	cmd.Env = append([]string{}, c.Env...)
+	own := ownproc.From(ctx)
+	cmd.Env = own.Env(append([]string{}, c.Env...))
 	// No console window of its own: the daemon has none to share, and a flashing window would
 	// steal focus from what the agent is working on.
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW, CmdLine: cmdLine}
@@ -85,6 +87,7 @@ func runProcessWithDrain(ctx context.Context, c Cmd, drain jobDrain) (CmdResult,
 	if err != nil {
 		return CmdResult{}, fmt.Errorf("start %s: %w", c.Argv[0], err)
 	}
+	own.Started(proc.Pid(), proc.Job().Has)
 
 	var (
 		mu       sync.Mutex // orders job termination against the reap
@@ -120,6 +123,7 @@ func runProcessWithDrain(ctx context.Context, c Cmd, drain jobDrain) (CmdResult,
 		}
 	}
 	reaping = true
+	own.Exited()
 	killed := ctxKill
 	mu.Unlock()
 	if werr != nil {

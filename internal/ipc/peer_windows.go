@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"github.com/nathabonfim59/fazai/internal/ownproc"
 	"github.com/nathabonfim59/fazai/internal/winsys"
 )
 
@@ -254,4 +255,13 @@ func processIdentity(pid uint32) (peerIdentity, error) {
 		return peerIdentity{}, errors.New("token user SID is invalid")
 	}
 	return peerIdentity{sid: tu.User.Sid.String(), created: filetimeTicks(created)}, nil
+}
+
+// callerOf names the process that connected.
+func callerOf(c *net.UnixConn) (ownproc.Caller, func()) {
+	out := ownproc.Caller{Accepted: ownproc.Now()}
+	if pid, err := peerPID(c); err == nil {
+		out.PID = int(pid)
+	}
+	return out, func() {}
 }

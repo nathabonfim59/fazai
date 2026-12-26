@@ -15,6 +15,8 @@ import (
 	"syscall"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/nathabonfim59/fazai/internal/ownproc"
 )
 
 // runProcess is execRunner's POSIX half.
@@ -40,7 +42,8 @@ func runProcess(ctx context.Context, c Cmd) (CmdResult, error) {
 	cmd.Args[0] = c.Argv[0]
 	cmd.Dir = c.Dir
 	// A nil Env would inherit the daemon's environment: always pass a non-nil one.
-	cmd.Env = append([]string{}, c.Env...)
+	own := ownproc.From(ctx)
+	cmd.Env = own.Env(append([]string{}, c.Env...))
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = drainDelay
 	var stdout, stderr limitBuffer
@@ -61,6 +64,7 @@ func runProcess(ctx context.Context, c Cmd) (CmdResult, error) {
 		return waitOrLeave(ctx, cmd)
 	}
 	pid := cmd.Process.Pid
+	own.Started(pid, nil)
 
 	var (
 		mu       sync.Mutex // orders group signals against the reap
@@ -98,6 +102,7 @@ func runProcess(ctx context.Context, c Cmd) (CmdResult, error) {
 	}
 	// From here the pid may be reused: nothing signals the group again.
 	reaping = true
+	own.Exited()
 	killed := ctxKill
 	var kerr error
 	if len(killErrs) > 0 {
