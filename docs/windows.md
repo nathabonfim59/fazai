@@ -257,7 +257,7 @@ To unregister, delete the `com.fazai.browser` keys above and the manifest.
 
 **Typing.** Text is entered as Unicode, whatever your keyboard layout.
 
-**Commands.** `run_command` runs one line through the system's `cmd.exe`, in your user folder. AutoRun commands are skipped. The whole command line can be at most 8191 UTF-16 code units, which includes the full path of `cmd.exe`, its switches, the quotes and the command itself. Programs it leaves in the background end with it.
+**Commands.** `run_command` runs one line through the system's `cmd.exe`, in your user folder. AutoRun commands are skipped. The whole command line can be at most 8191 UTF-16 code units, which includes the full path of `cmd.exe`, its switches, the quotes and the command itself. Programs it leaves in the background [end with it](./tools.md#what-a-command-leaves-behind).
 
 **Apps.** `launch_app` takes a program name such as `notepad`, or a Store app ID. Paths, arguments and scripts are refused. The approval names the file that will run, and nothing starts if that name points to another file by then.
 

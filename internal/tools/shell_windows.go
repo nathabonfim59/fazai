@@ -20,8 +20,8 @@ const maxCmdExeLine = 8191
 const shellName = "cmd.exe /d /s /c"
 
 // commandScope is how run_command's description says what a timeout ends.
-const commandScope = "it runs in the user's home directory and is killed, with every process it started, after timeout_seconds " +
-	"(default 30, at most 300); processes it started in the background do not outlive it."
+const commandScope = "it runs in the user's home directory and is stopped, with every process it started, after timeout_seconds " +
+	"(default 30, at most 300)."
 
 // trustedCmdExe is the system's own cmd.exe. It comes from GetSystemDirectory, never from
 // ComSpec or PATH: the environment must not choose the program that runs an approved line.

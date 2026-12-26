@@ -72,7 +72,7 @@ func TestRunCommandApprovedLineRunsExactly(t *testing.T) {
 		t.Fatalf("%d calls", len(calls))
 	}
 	wantArgv(t, calls[0], wantShellArgv(t, line)...)
-	if calls[0].Dir != testWorkDir || calls[0].Lifetime != ReapGroup {
+	if calls[0].Dir != testWorkDir || calls[0].Lifetime != ReapAll {
 		t.Fatalf("cmd %+v", calls[0])
 	}
 }

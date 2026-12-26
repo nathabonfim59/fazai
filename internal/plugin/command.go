@@ -64,7 +64,7 @@ func (r *runner) start(ctx context.Context, req runRequest) (tools.CmdResult, er
 	defer cancel()
 	res, err := r.run(rctx, tools.Cmd{
 		Argv: append([]string{path}, req.argv[1:]...), Dir: dir, Env: env, Stdin: []byte(req.stdin),
-		MaxOutput: maxRunOutput, Lifetime: tools.ReapGroup,
+		MaxOutput: maxRunOutput, Lifetime: tools.ReapAll,
 	})
 	var ke *tools.GroupKillError
 	switch {
