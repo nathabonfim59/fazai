@@ -307,7 +307,8 @@ jobs:
             'internal/ui/winhud'       = 'TestRunShowsAQuestionWithoutActivationAndCleansUp', 'TestSandboxHUD', 'TestLivePaging',
               'TestLiveSettingsWindow', 'TestLiveTrayOpensTheSettingsWindow', 'TestLiveTrayMenuLeavesTheScreenForGuards',
               'TestLivePluginsWindow', 'TestLiveConvsWindow', 'TestLivePrompt', 'TestLiveStage', 'TestLiveStageWindow', 'TestLiveStagePanel', 'TestLiveStagePage',
-              'TestLiveStageKeys', 'TestLiveStageClipboard', 'TestLiveStageUserCopy', 'TestLiveStageFrames', 'TestLiveStagePassThrough'
+              'TestLiveStageKeys', 'TestLiveStageClipboard', 'TestLiveStageUserCopy', 'TestLiveStageFrames', 'TestLiveStagePassThrough',
+              'TestLiveCPU' # only prints its figures
           }
           $out = Join-Path $env:RUNNER_TEMP 'live'
           $signals = $env:FAZAI_LIVE_SHOTS

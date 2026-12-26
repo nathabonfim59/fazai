@@ -89,6 +89,8 @@ type pagingInput struct {
 	tried  string // the decision registration was attempted for: a conflict is not retried in it
 	warned string // the decision whose conflict was logged
 	stuck  bool   // a failed release was logged
+	// refused at the last try: another app has the shortcut.
+	refused [pageKeys]bool
 
 	shown *Frame // the frame since belongs to
 	since uint64 // input stamped until then was meant for an earlier page or registration
@@ -144,7 +146,7 @@ func samePayload(shown layout.Approval, v hudmodel.View, p *core.Approval) bool 
 // pagesOnScreen reports that a page and a button to turn it are visible with no guard, so
 // nothing pages text or presses a control the user cannot see.
 func (l *hudLoop) pagesOnScreen() bool {
-	if !livePages(l.frame) || !l.ov.inputAllowed() || !l.ov.onScreen(l.passive.ref) {
+	if !livePages(l.frame) || !l.motion.pose.Settled() || !l.ov.inputAllowed() || !l.ov.onScreen(l.passive.ref) {
 		return false
 	}
 	controls := false
@@ -267,7 +269,9 @@ func (l *hudLoop) holdPageKeys(id string) {
 		if p.held[k] {
 			continue
 		}
-		if err := p.keys.registerPageKey(k); err != nil {
+		err := p.keys.registerPageKey(k)
+		p.refused[k] = err != nil
+		if err != nil {
 			if p.warned != id {
 				slog.Warn("winhud: paging shortcut unavailable, use the buttons", "keys", pageBindings[k].chord, "err", err)
 			}

@@ -49,7 +49,7 @@ func TestApprovalShowsCapsuleWithButtonWindowsOverIt(t *testing.T) {
 	r := newLoopRig(t, st)
 	r.noFailures(t)
 	p := r.passive()
-	if !p.visible || p.presents != 1 {
+	if !p.visible || p.presents != 2 { // opening, and open
 		t.Fatalf("capsule visible %t after %d presents", p.visible, p.presents)
 	}
 	w, h := r.l.painter.size()
@@ -82,6 +82,7 @@ func TestApprovalShowsCapsuleWithButtonWindowsOverIt(t *testing.T) {
 
 func TestLevelEventsNeverRepresent(t *testing.T) {
 	r := newLoopRig(t, core.Status{State: core.StateListening})
+	r.l.settle() // the dots' picture due by now
 	before := r.passive().presents
 	for i := range 20 {
 		r.event(core.Event{Kind: core.EvLevel, Level: float64(i) / 20})
@@ -160,12 +161,13 @@ func TestTerminalEventsEndTheOverlayTurn(t *testing.T) {
 func TestDeadlineTimerHidesTheResultWithoutSpinning(t *testing.T) {
 	r := newLoopRig(t, core.Status{State: core.StateThinking})
 	r.event(core.Event{Kind: core.EvAssistantMessage, Text: "Done."}, core.Event{Kind: core.EvState, State: core.StateDone})
+	r.play(style.Morph.Duration + dotFrame) // the mark turned to its new color
 	v := r.l.model.View()
 	if !v.HasDeadline || !r.plat.timerOn {
 		t.Fatalf("result has deadline %t, timer armed %t", v.HasDeadline, r.plat.timerOn)
 	}
-	if want := v.NextDeadline.Sub(r.clock.now()); r.plat.timer != want {
-		t.Fatalf("timer armed for %v, want %v", r.plat.timer, want)
+	if !r.l.armed.Equal(v.NextDeadline) {
+		t.Fatalf("timer armed for %v, want %v", r.l.armed, v.NextDeadline)
 	}
 	sets := r.plat.timerSets
 	r.l.settle() // nothing changed: the timer stays as armed
@@ -176,6 +178,7 @@ func TestDeadlineTimerHidesTheResultWithoutSpinning(t *testing.T) {
 	r.plat.timerOn = false
 	r.l.timer()
 	r.l.settle()
+	r.land()
 	if r.passive().visible {
 		t.Fatal("the result outlived its deadline")
 	}
@@ -290,6 +293,7 @@ func TestUnpreparableFrameHidesAndStopsTheHUD(t *testing.T) {
 func TestStaleFiredDeadlineDoesNotHideTheOtherSourcesLaterOne(t *testing.T) {
 	r := newLoopRig(t, core.Status{State: core.StateThinking})
 	r.event(core.Event{Kind: core.EvAssistantMessage, Text: "Done."}, core.Event{Kind: core.EvState, State: core.StateDone})
+	r.play(style.Morph.Duration + dotFrame) // the mark turned to its new color
 	result := r.l.model.View().NextDeadline
 	due := r.clock.now().Add(50 * time.Millisecond)
 	r.ov.next = due // earlier than the result, and the overlay keeps reporting it after it fires

@@ -73,14 +73,24 @@ These commands do the same and more.
 
 ## The capsule
 
-The capsule sits at the top of the primary monitor, or at the bottom if `hud_edge` says so. It shows the same states as on Linux and follows the monitor's scaling. Its text is in English. If an annotation or marker layer would be larger than 8192 pixels on a side or 64 MiB, fazai doesn't draw it.
+The capsule opens at the top of the monitor you're working on, or at the bottom if `hud_edge` says so. That is the monitor with the active window, or with the pointer when no window is active. It stays there until it closes. It shows the same states as on Linux, with dots that move with your voice while fazai listens. If **Animation effects** is off in Windows' accessibility settings, the dots stay still and the capsule fades in and out without growing, and the ring at a click only fades. It follows the monitor's scaling. Its text is in English. Markers can cover a whole screen of up to 8K. On a larger one, fazai doesn't draw those that would need more room.
 
-It never takes keyboard focus. Clicks pass through it to the window underneath, except on its buttons.
+It never takes keyboard focus. While it is open it takes the mouse, as on Linux, and a finished answer stays as long as the pointer is on it. Clicks go through the idle Yolo marker to the window underneath, and fazai's own clicks go through all of it.
+
+Screen readers can read the capsule, the reply and its buttons by name, and a question is spoken as soon as it appears, with the shortcuts that answer it. A question of several pages says so first, with the shortcut for the next page, and each page tells how to go on. The focus stays in your app, and only your own click or key press answers.
 
 - **Stop** ends a running turn.
 - **Allow** and **Deny** answer an approval. **Previous** and **Next** turn its pages when it has more than one.
 - **Resume** and **Stop** appear while fazai is paused.
 - **Close** dismisses a finished answer.
+
+### Reading the reply
+
+The capsule shows three lines of the reply. **Expand** shows up to twelve, or as many as the screen has room for, and the rest scrolls with the mouse wheel or by dragging the bar at its right. If Windows is set not to scroll inactive windows, use the bar.
+
+Drag over the text to select it. **Copy** takes the selection, or the whole reply when nothing is selected. Ctrl+C doesn't work here, because the capsule never has the keyboard. Letting go of the mouse or leaving the text ends the selection, and fazai puts nothing on the clipboard until you press **Copy**.
+
+An approval always comes first. The reply gets only the room the question and its buttons leave.
 
 Move the mouse or press a key while fazai is thinking or acting and it pauses. Press Esc on your keyboard to cancel whatever fazai is doing. Both need takeover detection to be working, and it reacts only to input that Windows doesn't mark as injected. Input from a remote-control tool that injects it goes unnoticed.
 
@@ -307,7 +317,7 @@ To unregister, delete the `com.fazai.browser` keys above and the manifest.
 
 **Coordinates.** fazai works in physical pixels across all monitors, including ones left of or above the primary. It asks Windows for coordinates that account for each monitor's scaling. A point outside every monitor is an error and nothing is clicked.
 
-**Capture.** fazai asks Windows to leave the capsule and markers out of screenshots. Where Windows can't, fazai hides them first. If it can't confirm either, it takes no screenshot. During fazai's own clicks, typing and key presses, the capsule's buttons are switched off and the pointer passes through.
+**Capture.** fazai asks Windows to leave the capsule and markers out of screenshots. Where Windows can't, fazai hides them first. If it can't confirm either, it takes no screenshot. During fazai's own clicks, typing and key presses, the capsule's buttons are switched off and the pointer passes through. They stay off for 0.15 seconds more, because Windows gives a click to the window that is there when the program under it reads the click. A program that takes longer than that may miss a click made under the capsule; the capsule itself never acts on it.
 
 **Typing.** Text is entered as Unicode, whatever your keyboard layout.
 
@@ -332,7 +342,6 @@ To unregister, delete the `com.fazai.browser` keys above and the manifest.
 - When an app marks a field as a password, fazai doesn't read its contents through UI Automation. A password shown in plain text on screen can still appear in a screenshot.
 
 - If Desktop Duplication isn't available, as can happen in Windows Sandbox, fazai captures through GDI and tries Desktop Duplication again later.
-- The capsule doesn't follow the Windows setting that turns animations off.
 - The Windows build has been tested on Windows Server 2025 with a basic display. It hasn't been tested yet on a Windows 11 desktop with a graphics card.
 
 ## Development
@@ -357,6 +366,8 @@ Windows code lives beside the Linux code. [Keeping Linux and Windows in step](./
 ### Tests
 
 `go vet ./...` and `go test ./...` run on Windows with `CGO_ENABLED=0`. Tests that send input or show the live capsule skip themselves there. CI runs them on every pull request, along with the script tests and a release build with `-Check`. From Linux, `make cross` vets the Windows build without running it.
+
+**Seen once under Wine: a capsule that ignored the mouse.** In one Wine session none of the capsule's buttons took a click or a hover until fazai was started again. It didn't come back in 250 later starts, and its cause wasn't found. fazai's side looked right: the button windows had the extended style `0x8080088` (layered, topmost, tool window, no activation, and not `WS_EX_TRANSPARENT`, 0x20), no window region, and no guard was held. In a fresh Wine prefix another program's window, perhaps Wine's own setup, once lay over two of them. If you see it, check first which window `WindowFromPoint` gives at the button, before you restart. Two cases look like it and are meant: **Allow** ignores the first half second of a question, and a click that lands as one of fazai's own clicks ends is dropped.
 
 Tests that click, type or take focus run in Windows Sandbox.
 

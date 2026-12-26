@@ -17,8 +17,17 @@ type screen struct {
 
 var errNoScreen = errors.New("winhud: no monitor to show the HUD on")
 
-// hudScreen is the monitor the capsule hangs on: the primary one, which Windows places at the
-// desktop origin, or the first listed when none holds the origin.
+// screenInUse is the monitor at index i of ss, where the platform says the user works, or the
+// main one when it can't tell.
+func screenInUse(ss []screen, i int) (screen, error) {
+	if i >= 0 && i < len(ss) {
+		return ss[i], nil
+	}
+	return hudScreen(ss)
+}
+
+// hudScreen is the main monitor: the one that holds the desktop's origin, or the first listed
+// when none does.
 func hudScreen(ss []screen) (screen, error) {
 	if len(ss) == 0 {
 		return screen{}, errNoScreen
@@ -30,6 +39,15 @@ func hudScreen(ss []screen) (screen, error) {
 		}
 	}
 	return ss[0], nil
+}
+
+// isShellClass reports a window class of Windows' desktop or taskbars.
+func isShellClass(name string) bool {
+	switch name {
+	case "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd":
+		return true
+	}
+	return false
 }
 
 // displaysOf is the overlay's view of the monitors.

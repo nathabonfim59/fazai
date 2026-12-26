@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/nathabonfim59/fazai/internal/core"
@@ -31,6 +32,8 @@ type pointerSink func(k pointerKind, x, y int, at uint32)
 type loopPlatform interface {
 	// screens lists the monitors, the HUD's among them.
 	screens() ([]screen, error)
+	// inUse is the index in ss of the monitor the user works on, -1 when it can't tell.
+	inUse(ss []screen) int
 	// newSurface makes a hidden window; in receives an interactive window's mouse input.
 	newSurface(role surfaceRole, in pointerSink) (surfaceOps, error)
 	// newText makes fonts for a DPI, with the function that frees them.
@@ -38,6 +41,11 @@ type loopPlatform interface {
 	// setTimer arms the one timer to fire once after d, replacing an armed one.
 	setTimer(d time.Duration) error
 	stopTimer() error
+	// reducedMotion reads whether the user turned the system's animations off.
+	reducedMotion() bool
+	// copyText puts text on the clipboard and then calls done, on the UI thread before a settle.
+	// It never makes the caller wait for another program.
+	copyText(text string, done func(error))
 	// inputClock is the 64-bit uptime in milliseconds; input stamps are its low 32 bits.
 	inputClock() uint64
 }
@@ -84,6 +92,7 @@ type hudSurface struct {
 	ops      surfaceOps
 	ref      intent
 	intended bool
+	spoken   spoken // what screen readers have of it
 }
 
 // target is an interactive window over one button of the capsule: the window at index i of
@@ -99,6 +108,7 @@ type target struct {
 	since   uint64
 	inUse   bool
 	hovered bool // its window shows the hover tile
+	still   bool // its window already shows this frame's pixels in this place
 }
 
 // pressState is a press waiting for its release: the button it landed on, the window it
@@ -131,7 +141,9 @@ type hudLoop struct {
 	trayChanged func(tray.Snapshot)
 	traySeen    tray.Snapshot
 
-	scr       screen
+	screens   []screen // the monitors as last listed
+	scr       screen   // the one the capsule hangs on
+	opened    bool     // the capsule showed more than the idle marker
 	sc        scale
 	bounds    Bounds
 	closeText func() error
@@ -151,7 +163,13 @@ type hudLoop struct {
 	gen        uint64     // the overlay generation hover and press belong to
 	inputSince uint64     // input stamped before this predates the last guard edge
 	pages      pagingInput
-	answers    answerInput
+	reply      replyInput
+
+	motion      motion
+	said        *Frame         // the frame screen readers were given
+	saidRefused [pageKeys]bool // and the paging shortcuts it said don't work
+	told        told           // what they were told of a question
+	answers     answerInput
 
 	dirty, placeDirty, displaysDirty bool
 
@@ -170,7 +188,7 @@ func newHUDLoop(plat loopPlatform, ov loopOverlay, ctl core.Controller, now func
 	if now == nil {
 		now = time.Now
 	}
-	return &hudLoop{plat: plat, ov: ov, ctl: ctl, now: now, fail: fail}
+	return &hudLoop{plat: plat, ov: ov, ctl: ctl, now: now, fail: fail, motion: newMotion()}
 }
 
 // start seeds the HUD from st, which the caller read after subscribing so no event falls
@@ -299,6 +317,7 @@ func (l *hudLoop) step() error {
 	l.syncTray()
 	l.checkGuard()
 	l.collectPage()
+	l.runReply()
 	l.runClick()
 	l.runAnswerKey()
 	l.runPageTurn()
@@ -317,6 +336,9 @@ func (l *hudLoop) step() error {
 	if err := l.syncHover(); err != nil {
 		return err
 	}
+	if err := l.syncMotion(); err != nil {
+		return err
+	}
 	l.syncPages()
 	l.syncAnswers()
 	if l.syncHints() { // a shortcut was refused: its button must not name it
@@ -326,6 +348,7 @@ func (l *hudLoop) step() error {
 		l.syncPages()
 		l.syncAnswers()
 	}
+	l.syncSpoken() // it names the shortcuts, so after them
 	if l.views != nil {
 		l.viewsNext = l.views.step(l.now())
 	}
@@ -345,20 +368,48 @@ func (l *hudLoop) syncTray() {
 	}
 }
 
-// reloadDisplays reads the monitors, tells the overlay, and remakes the fonts when the HUD's
-// monitor has another DPI.
+// reloadDisplays reads the monitors and tells the overlay. A capsule on screen stays on its
+// monitor while that is there.
 func (l *hudLoop) reloadDisplays() error {
 	ss, err := l.plat.screens()
 	if err != nil {
 		return fmt.Errorf("winhud: list monitors: %w", err)
 	}
-	scr, err := hudScreen(ss)
+	i := -1
+	if l.frame != nil {
+		i = slices.IndexFunc(ss, func(s screen) bool { return s.d.Out.Name == l.scr.d.Out.Name })
+	}
+	if i < 0 {
+		i = l.plat.inUse(ss)
+	}
+	scr, err := screenInUse(ss, i)
 	if err != nil {
 		return err
 	}
+	l.screens = ss
 	if err := l.ov.setDisplays(displaysOf(ss)); err != nil {
 		return fmt.Errorf("winhud: overlay monitors: %w", err)
 	}
+	return l.moveTo(scr)
+}
+
+// followUser has the capsule open on the monitor in use: from hidden, or from the idle marker,
+// which can have been up since the user worked elsewhere. Open, it stays where it is.
+func (l *hudLoop) followUser(v hudmodel.View) error {
+	opens := v.Visible && !l.opened || v.Yolo && l.frame == nil
+	l.opened = v.Visible
+	if !opens || l.painter == nil {
+		return nil
+	}
+	scr, err := screenInUse(l.screens, l.plat.inUse(l.screens))
+	if err != nil || scr == l.scr {
+		return err
+	}
+	return l.moveTo(scr)
+}
+
+// moveTo hangs the capsule on scr, with other fonts when its DPI is another.
+func (l *hudLoop) moveTo(scr screen) error {
 	if l.painter == nil || scr.d.Sc != l.sc {
 		text, closeText, err := l.plat.newText(scr.d.Sc)
 		if err != nil {
@@ -417,6 +468,9 @@ func (l *hudLoop) rearm() error {
 	}
 	if v := live(l.viewsNext); !v.IsZero() && (next.IsZero() || v.Before(next)) {
 		next = v
+	}
+	if m := live(l.motion.next); !m.IsZero() && (next.IsZero() || m.Before(next)) {
+		next = m
 	}
 	if next.Equal(l.armed) {
 		return nil

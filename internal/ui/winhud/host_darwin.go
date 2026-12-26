@@ -38,6 +38,10 @@ type macHost interface {
 	// looks is the system's appearance, mainScreen the index of the display in use, or -1.
 	looks() (dark, reduced, contrast bool)
 	mainScreen() int
+	// announce has VoiceOver speak text now.
+	announce(text string) error
+	// copyText replaces the clipboard.
+	copyText(string) error
 	// newHotKey takes a shortcut from every app; shortcutTaken is whether macOS uses it itself.
 	newHotKey(k cocoa.Key, pressed func(up bool, at uint64, own bool)) (hotKeyOps, error)
 	shortcutTaken(cocoa.Key) bool
@@ -48,6 +52,7 @@ type panelOps interface {
 	Present(bgra []byte, w, h int, at cocoa.Rect) error
 	Show(on bool) (visible bool, number int, err error)
 	IgnoreMouse(on bool) (bool, error)
+	Describe(button bool, text string) error
 	Hit() (bool, error)
 	Close()
 }
@@ -107,6 +112,8 @@ func (cocoaHost) measure(k cocoa.ControlKind, text string, width float64) (w, h 
 
 func (cocoaHost) looks() (dark, reduced, contrast bool) { return cocoa.Looks() }
 func (cocoaHost) mainScreen() int                       { return cocoa.MainScreen() }
+func (cocoaHost) announce(s string) error               { return cocoa.Announce(s) }
+func (cocoaHost) copyText(s string) error               { return cocoa.CopyText(s) }
 
 func (cocoaHost) newView(k cocoa.ViewKind, ev cocoa.ViewEvents) (viewOps, error) {
 	v, err := cocoa.NewView(k, ev)

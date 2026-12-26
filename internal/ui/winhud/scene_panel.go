@@ -55,9 +55,9 @@ func (b *block) place(f *Frame, x, y, w int) int {
 
 // composePanel lays an open panel below the header at top: one-line rows in the GTK HUD's
 // order (notice, takeover warning, error, pause reason), the decision, the reply, then the
-// action row. A decision may take the whole height monH and goes on over further pages when it
+// action row. The reply has the room the others leave. A decision may take the whole height monH and goes on over further pages when it
 // is longer; one-line rows give way to it, the least important first.
-func composePanel(f *Frame, s layout.Scene, acts []Button, top, monH int, m Measurer, pg *pager, hints answerHints) {
+func composePanel(f *Frame, s layout.Scene, acts []Button, top, monH int, m Measurer, pg *pager, rd *replyReader, hints answerHints) {
 	inner := f.W - 2*padX
 	for len(acts) > 0 && buttonsWidth(acts) > inner {
 		acts = acts[:len(acts)-1] // the primary goes first: Allow, then Resume
@@ -97,7 +97,7 @@ func composePanel(f *Frame, s layout.Scene, acts []Button, top, monH int, m Meas
 			acts = slices.DeleteFunc(acts, func(b Button) bool { return b.Target.Action == ActionAllow })
 		}
 		if pg.paged {
-			composePage(f, s, pg, dec, ctl, acts, top, limit, m)
+			composePage(f, s, pg, dec, ctl, acts, top, limit, m, rd)
 			return
 		}
 		for i := range acts {
@@ -109,14 +109,21 @@ func composePanel(f *Frame, s layout.Scene, acts []Button, top, monH int, m Meas
 	} else {
 		avail = layout.Height(layout.Panel, math.MaxInt32/4, monH) - top - bottom - actsH + gap
 	}
-	before, after := rows(s, inner, avail-blocksHeight(dec), m)
+	before, room := rows(s, inner, avail-blocksHeight(dec), m)
 
 	y := top
-	for _, bs := range [][]block{before, dec, after} {
+	for _, bs := range [][]block{before, dec} {
 		for i := range bs {
 			y = bs[i].place(f, padX, y, inner) + gap
 		}
 	}
+	// The reply's buttons stay clear of the answers' columns: one that moves when the reply
+	// grows or shrinks must not bring Allow under the pointer.
+	free := 0
+	if len(acts) > 0 {
+		free = f.W - padX - buttonsWidth(acts)
+	}
+	y = rd.place(f, s, y, room, free, false, m)
 	if len(acts) > 0 {
 		placeRight(acts, f.W-padX, y)
 		f.Buttons = append(f.Buttons, acts...)
@@ -138,16 +145,15 @@ func placeRight(bs []Button, right, y int) {
 	}
 }
 
-// rows are the panel's one-line rows that fit in room, split around the decision. When not
+// rows are the panel's one-line rows that fit in room, and the room left for the reply. When not
 // all fit, the least important go first: the reply, the takeover warning, the notice, the
 // error, and last the pause reason.
-func rows(s layout.Scene, w, room int, m Measurer) (before, after []block) {
+func rows(s layout.Scene, w, room int, m Measurer) (bs []block, left int) {
 	type row struct {
 		text  string
 		font  Font
 		color style.RGB
 		prio  int
-		after bool
 	}
 	takeover := ""
 	if s.TakeoverOff {
@@ -158,11 +164,10 @@ func rows(s layout.Scene, w, room int, m Measurer) (before, after []block) {
 		reason = s.Reason
 	}
 	all := []row{
-		{s.Notice, FontMeta, style.HUDMuted, 2, false},
-		{takeover, FontMeta, style.HUDMuted, 1, false},
-		{s.Error, FontLabel, style.HUDLabel, 3, false},
-		{reason, FontLabel, style.HUDLabel, 4, false},
-		{s.Reply, FontBody, style.HUDLabel, 0, true},
+		{s.Notice, FontMeta, style.HUDMuted, 1},
+		{takeover, FontMeta, style.HUDMuted, 0},
+		{s.Error, FontLabel, style.HUDLabel, 2},
+		{reason, FontLabel, style.HUDLabel, 3},
 	}
 	// Rows are kept most important first; once one does not fit, nothing less important shows
 	// in its place.
@@ -186,14 +191,9 @@ func rows(s layout.Scene, w, room int, m Measurer) (before, after []block) {
 		if txt == "" {
 			continue
 		}
-		b := block{font: r.font, color: r.color, lines: []line{{s: txt}}}
-		if r.after {
-			after = append(after, b)
-		} else {
-			before = append(before, b)
-		}
+		bs = append(bs, block{font: r.font, color: r.color, lines: []line{{s: txt}}})
 	}
-	return before, after
+	return bs, room
 }
 
 // actionButtons is the bottom row of an open panel: a live decision's Deny and Allow, bound to

@@ -73,6 +73,8 @@ func New() *HUD {
 		Platform:   win32OverlayPlatform{},
 		NewText:    newText,
 		Now:        time.Now,
+		Reduced:    animationsOff,
+		Linger:     pointerLinger,
 	})
 	if h.ovErr != nil {
 		h.ov = nil
@@ -188,7 +190,7 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 			record(qerr)
 		}
 	}
-	plat := &winPlatform{t: t}
+	plat := &winPlatform{t: t, post: h.q.post, names: newAccNames()}
 	l := newHUDLoop(plat, overlayLink{h.ov}, ctl, time.Now, fail)
 	plat.changed = l.displaysChanged
 	h.plat, h.loop = plat, l
@@ -211,6 +213,7 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 		}
 		helpers.Wait()
 		errs := []error{err, l.close(), h.ov.close()}
+		plat.names.close()
 		h.q.stop()
 		errs = append(errs, t.close())
 		mu.Lock()
@@ -313,7 +316,11 @@ func (h *HUD) newPassive() (surfaceOps, error) {
 	if h.plat == nil {
 		return nil, errors.New("winhud: the HUD thread is not running")
 	}
-	return h.plat.newSurface(rolePassive, nil)
+	s, err := h.plat.newSurface(rolePassive, nil)
+	if w, ok := s.(*hudWindow); ok && err == nil {
+		w.surf.large = true
+	}
+	return s, err
 }
 
 // overlayLink adapts the overlay's registration to the loop's view of it.
@@ -332,6 +339,9 @@ func (o overlayLink) register(role surfaceRole, ops surfaceOps) (intent, error) 
 type winPlatform struct {
 	t       *uiThread
 	changed func()
+	post    func(func()) error
+	copying atomic.Bool
+	names   *accNames // for screen readers
 }
 
 func (p *winPlatform) screens() ([]screen, error) {
@@ -359,6 +369,7 @@ func (p *winPlatform) newSurface(role surfaceRole, in pointerSink) (surfaceOps, 
 	if err != nil {
 		return nil, err
 	}
+	w.names = p.names
 	return w, nil
 }
 

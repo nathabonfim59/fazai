@@ -589,12 +589,12 @@ func TestDisplayCountGrowsShrinksAndResets(t *testing.T) {
 func TestOversizedDrawingIsRefusedWithoutAllocating(t *testing.T) {
 	r := newRig(t)
 	huge := display{
-		Out: desktop.Output{Name: "8K", Logical: desktop.Rect{W: 7680, H: 4320}, Scale: 1},
-		Dev: pxRect{0, 0, 7680, 4320},
+		Out: desktop.Output{Name: "16K", Logical: desktop.Rect{W: 15360, H: 8640}, Scale: 1},
+		Dev: pxRect{0, 0, 15360, 8640},
 		Sc:  mustScale(t, 192),
 	}
 	if err := r.o.setDisplays([]display{huge}); err != nil {
-		t.Fatalf("an 8K display was refused: %v", err)
+		t.Fatalf("a 16K display was refused: %v", err)
 	}
 	if err := r.o.setShow(true); err != nil {
 		t.Fatal(err)
@@ -611,11 +611,47 @@ func TestOversizedDrawingIsRefusedWithoutAllocating(t *testing.T) {
 	if _, err := r.o.tick(r.clock.now()); !errors.Is(err, errDrawingTooLarge) {
 		t.Fatalf("err = %v, want the drawing refused", err)
 	}
-	if r.passives[0].visible || cap(r.o.draw.views[0].marks.c.pix) > maxCanvasBytes {
+	if r.passives[0].visible || cap(r.o.draw.views[0].marks.c.pix) > keepBytes {
 		t.Fatal("refused drawing shown or allocated")
 	}
 	if _, err := r.o.tick(r.clock.now()); err != nil {
 		t.Fatalf("refusal repeated on an unchanged scene: %v", err)
+	}
+}
+
+// A highlight dims all of a 6K or 8K screen, and its pixels are freed once they are shown.
+func TestMarkersFillLargeScreens(t *testing.T) {
+	for _, sz := range [][2]int{{6016, 3384}, {7680, 4320}, {10240, 2880}} {
+		w, h := sz[0], sz[1]
+		r := newRig(t)
+		if err := r.o.setDisplays([]display{{
+			Out: desktop.Output{Name: "A", Logical: desktop.Rect{W: float64(w), H: float64(h)}, Scale: 1},
+			Dev: pxRect{0, 0, w, h}, Sc: mustScale(t, 192),
+		}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.o.setShow(true); err != nil {
+			t.Fatal(err)
+		}
+		r.o.Annotate(core.Annotation{Kind: core.AnnHighlight, Rect: desktop.Rect{X: float64(w) - 60, Y: float64(h) - 60, W: 20, H: 20}})
+		r.tickNow(t)
+		s := r.passives[0]
+		if !s.visible || s.frame.w != w || s.frame.h != h {
+			t.Fatalf("%dx%d: %dx%d on screen, visible %t", w, h, s.frame.w, s.frame.h, s.visible)
+		}
+		if pixelAt(&s.frame, 5, 5)[3] == 0 || pixelAt(&s.frame, w-50, h-50)[3] != 0 {
+			t.Errorf("%dx%d: not dimmed around the hole", w, h)
+		}
+		if l := &r.o.draw.views[0].marks; cap(l.c.pix) != 0 || s.trims != 1 {
+			t.Errorf("%dx%d: %d bytes kept, the window's freed %d times", w, h, cap(l.c.pix), s.trims)
+		}
+		r.o.ClearAnnotations("")
+		r.tickNow(t)
+		r.o.Annotate(testRect())
+		r.tickNow(t)
+		if !s.visible || cap(r.o.draw.views[0].marks.c.pix) == 0 || s.trims != 1 {
+			t.Errorf("%dx%d: a small drawing afterwards: visible %t, freed %d times", w, h, s.visible, s.trims)
+		}
 	}
 }
 
@@ -748,8 +784,8 @@ func TestDimHolesHaveAntialiasedEdges(t *testing.T) {
 func TestRefusalWithAFailedHideIsRetried(t *testing.T) {
 	r := newRig(t)
 	huge := display{
-		Out: desktop.Output{Name: "8K", Logical: desktop.Rect{W: 7680, H: 4320}, Scale: 1},
-		Dev: pxRect{0, 0, 7680, 4320},
+		Out: desktop.Output{Name: "16K", Logical: desktop.Rect{W: 15360, H: 8640}, Scale: 1},
+		Dev: pxRect{0, 0, 15360, 8640},
 		Sc:  mustScale(t, 192),
 	}
 	if err := r.o.setDisplays([]display{huge}); err != nil {

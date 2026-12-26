@@ -212,7 +212,7 @@ func (r *roles) paintMark(c *canvas, sc scale, radio, on bool, s buttonState) {
 	}
 	if radio {
 		in := b.w() * 3 / 10
-		c.fillEllipse(pxRect{b.x0 + in, b.y0 + in, b.x1 - in, b.y1 - in}, opaque(mark))
+		c.fillDisc(float64(b.x0+b.x1)/2, float64(b.y0+b.y1)/2, float64(min(b.w(), b.h()))/2-float64(in), opaque(mark))
 		return
 	}
 	size := float64(b.w())

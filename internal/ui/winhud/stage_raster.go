@@ -10,15 +10,20 @@ import (
 // Drawing for views. Unlike a capsule a view can fill a 4K screen, so everything here takes the
 // part to draw, and only edges and corners are computed pixel by pixel.
 
-// maxViewSide and maxViewBytes bound a view's pixels: an 8K screen fits.
+// maxViewSide and maxViewBytes bound the pixels of what can fill a screen, a view or the markers:
+// an 8K screen fits.
 const (
 	maxViewSide  = 16384
 	maxViewBytes = 7680 * 4320 * 4
 )
 
+func fitsView(w, h int) bool {
+	return w > 0 && h > 0 && w <= maxViewSide && h <= maxViewSide && w <= maxViewBytes/4/h
+}
+
 // resizeView is resize within a view's bounds.
 func (c *canvas) resizeView(w, h int) bool {
-	if w <= 0 || h <= 0 || w > maxViewSide || h > maxViewSide || w > maxViewBytes/4/h {
+	if !fitsView(w, h) {
 		return false
 	}
 	n := w * h * 4

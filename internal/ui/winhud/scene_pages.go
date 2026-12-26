@@ -511,16 +511,17 @@ func (c *pageControls) place(x, right, y int) {
 
 // composePage lays out one page of a decision. The capsule takes the whole height limit; acts
 // are the buttons of a decision that is not live.
-func composePage(f *Frame, s layout.Scene, pg *pager, dec []block, ctl pageControls, acts []Button, top, limit int, m Measurer) {
+func composePage(f *Frame, s layout.Scene, pg *pager, dec []block, ctl pageControls, acts []Button, top, limit int, m Measurer, rd *replyReader) {
 	inner, right := f.W-2*padX, f.W-padX
 	f.H, f.Page = limit, pg.at+1
-	before, after := rows(s, inner, pg.room+pg.kept-blocksHeight(dec), m)
+	before, room := rows(s, inner, pg.room+pg.kept-blocksHeight(dec), m)
 	y := top
-	for _, bs := range [][]block{before, dec, after} {
+	for _, bs := range [][]block{before, dec} {
 		for i := range bs {
 			y = bs[i].place(f, padX, y, inner) + gap
 		}
 	}
+	rd.place(f, s, y, room, 0, true, m)
 	bottom := limit - padX - layout.Border
 	if !s.Answerable(s.Approval.ID) {
 		placeRight(acts, right, bottom-buttonH)

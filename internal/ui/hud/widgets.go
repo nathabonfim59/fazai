@@ -18,8 +18,8 @@ import (
 // Row metrics inside the open capsule, from the style tokens.
 const (
 	rowGap     = style.LabelGap
-	replyLines = 3
-	replyOpen  = 6 * style.CapsuleRowH
+	replyLines = layout.ReplyLines
+	replyOpen  = layout.ReplyOpen
 	detailMax  = 3 * style.CapsuleRowH
 )
 

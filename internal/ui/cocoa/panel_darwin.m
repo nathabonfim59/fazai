@@ -169,6 +169,33 @@ char *fz_ui_panel_hit(void *panel, int *hit) {
 	FZ_UI_CATCH
 }
 
+char *fz_ui_panel_describe(void *panel, int button, const char *utf8, size_t n) {
+	FZ_UI_TRY
+		FZ_UI_MAIN
+		FZUIPanel *p = (__bridge FZUIPanel *)panel;
+		NSString *s = [[NSString alloc] initWithBytes:utf8 length:n encoding:NSUTF8StringEncoding];
+		if (!s) return fz_ui_error(@"the text is not UTF-8");
+		NSView *v = p.contentView;
+		v.accessibilityElement = YES;
+		v.accessibilityRole = button ? NSAccessibilityButtonRole : NSAccessibilityStaticTextRole;
+		// A button is read by its label, text by its value.
+		v.accessibilityLabel = button ? s : nil;
+		v.accessibilityValue = button ? nil : s;
+	FZ_UI_CATCH
+}
+
+char *fz_ui_announce(const char *utf8, size_t n) {
+	FZ_UI_TRY
+		FZ_UI_MAIN
+		NSString *s = [[NSString alloc] initWithBytes:utf8 length:n encoding:NSUTF8StringEncoding];
+		if (!s) return fz_ui_error(@"the text is not UTF-8");
+		NSAccessibilityPostNotificationWithUserInfo(NSApp, NSAccessibilityAnnouncementRequestedNotification, @{
+			NSAccessibilityAnnouncementKey : s,
+			NSAccessibilityPriorityKey : @(NSAccessibilityPriorityHigh),
+		});
+	FZ_UI_CATCH
+}
+
 void fz_ui_panel_free(void *panel) {
 	@autoreleasepool { @try {
 		FZUIPanel *p = CFBridgingRelease(panel);
@@ -193,6 +220,8 @@ void fz_ui_panel_read(void *panel, fz_ui_panel_state *out) {
 			.hides = p.canHide || p.hidesOnDeactivate,
 			.level = p.level,
 			.x = p.frame.origin.x, .y = p.frame.origin.y, .w = p.frame.size.width, .h = p.frame.size.height,
+			.element = p.contentView.accessibilityElement,
+			.button = [p.contentView.accessibilityRole isEqualToString:NSAccessibilityButtonRole],
 		};
 	FZ_UI_QUIET
 }

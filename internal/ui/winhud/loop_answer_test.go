@@ -46,6 +46,7 @@ func newAnswerRig(t *testing.T, st core.Status) (*loopRig, *fakeHands) {
 	h := &fakeHands{}
 	r.l.answers.watch(shortcut.Windows, h)
 	r.l.settle()
+	r.land() // the buttons got wider
 	return r, h
 }
 

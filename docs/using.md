@@ -23,7 +23,7 @@ The capsule sits at the top center of the screen you're working on (or the botto
 | <span class="fz-dot-inline fz-state-acting"></span> violet | acting | A step is happening: “Clicking “Send””, “Typing the reply”. |
 | <span class="fz-dot-inline fz-state-waiting"></span> amber | waiting | Claude wants to do something that needs your OK. See [Approvals](#approvals). |
 | <span class="fz-dot-inline fz-state-paused"></span> gray | paused | You touched the mouse or keyboard. Resume or stop. |
-| <span class="fz-dot-inline fz-state-done"></span> green | done | Finished. Claude's answer shows in a card under the capsule. |
+| <span class="fz-dot-inline fz-state-done"></span> green | done | Finished. Claude's answer shows in a card under the capsule. **Expand** shows more of a long one. |
 
 <div class="fz-strip">
 

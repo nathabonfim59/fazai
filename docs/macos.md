@@ -101,7 +101,11 @@ You can also use the menu bar icon, or bind a key to one of these commands with 
 
 The [command line](./cli.md) page has the rest.
 
-The capsule shows the same states as on Linux. It stays clear of the menu bar and the camera housing, appears on every Space and never takes the keyboard from your app. fazai hides the capsule and its markers before each screenshot. If it can't confirm that they are gone, it takes no screenshot.
+The capsule shows the same states as on Linux, with dots that move with your voice while fazai listens. With **Reduce motion** on in the accessibility settings, they stay still and the capsule fades in and out without growing, and the ring at a click only fades. It opens on the display with the keyboard focus and stays there until it closes. It stays clear of the menu bar and the camera housing, appears on every Space and never takes the keyboard from your app. A finished answer stays as long as the pointer is on the capsule. fazai hides the capsule and its markers before each screenshot. If it can't confirm that they are gone, it takes no screenshot.
+
+Screen readers can read the capsule, the reply and its buttons by name with VoiceOver, and a question is spoken as soon as it appears, with the shortcuts that answer it. A question of several pages says so first, with the shortcut for the next page, and each page tells how to go on. The focus stays in your app, and only your own click or key press answers.
+
+The capsule shows three lines of fazai's reply. **Expand** shows up to twelve, or as many as the screen has room for. Scroll the rest, or drag the bar at its right. Drag over the text to select it, and press **Copy** to take the selection, or the whole reply when nothing is selected. Command-C doesn't work here, because the capsule never has the keyboard. An approval and its buttons always stay in sight, however long the reply is.
 
 When fazai asks before a step, click a button, or press **Control-Option-Return** to allow or **Control-Option-Delete** to deny. The buttons show both. They work only while the button is on screen, so a long question has to be read to its last page before it can be allowed, and not in its first half second. A press counts only if you made it on a real keyboard, not if another program sent it. A plain Return never approves a step.
 
@@ -223,6 +227,9 @@ The macOS build was written on one Intel Mac with macOS 26 and a single screen. 
 - The local voice, `fazai-voice`. Its code was only checked and linked on Linux, against stand-ins for Apple's libraries.
 - The theme in the windows, the text prompt and the file chooser. That code was written without a Mac and has not been compiled or run on one yet.
 - The plugins window and its file chooser. Their code was written without a Mac: it has not been compiled or run on one yet.
+- Scrolling, selecting and copying fazai's reply in the capsule. That code was written without a Mac too, and has not been compiled or run on one yet.
+- The capsule with VoiceOver, for the same reason.
+- The capsule's moving dots, and how it opens, grows and fades. Their code was written without a Mac and has not been compiled or run on one yet.
 - Plugin screens. Their code was written without a Mac: it has not been compiled or run on one yet.
 - HTML screens, and that nothing gets out of one. Their code was written without a Mac too. The test for it, below, has never run.
 - That no page writes to the clipboard. fazai steps in where WebKit asks for the clipboard, inside fazai's own process. That WebKit asks there is known only from reading its source, not from a run. The same test clicks through every way a page could write, then copies and pastes with the user's keys, and copies as fazai itself.

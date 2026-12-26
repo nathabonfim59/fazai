@@ -87,7 +87,7 @@ type viewLook struct {
 type stagePlatform interface {
 	screens() ([]screen, error)
 	inputClock() uint64
-	// inUse is the index of the monitor the user works on.
+	// inUse is the index of the monitor the user works on, -1 when it can't tell.
 	inUse(ss []screen) int
 	// newView makes the window of a view, with html for one that shows a page.
 	newView(mode core.ViewMode, html bool, in viewSink) (viewWindow, error)

@@ -32,7 +32,7 @@ func (g *gdiFaces) font(f face) (uintptr, error) {
 	if f.mono {
 		names = monoFaces
 	}
-	h, _, err := g.t.makeFont(f.size, f.weight, false, names)
+	h, _, err := g.t.makeFont(f.size, f.weight, false, names, f.mono)
 	if err != nil {
 		return 0, err
 	}

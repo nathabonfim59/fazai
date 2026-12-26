@@ -117,13 +117,14 @@ type answerInput struct {
 	press answerPress
 	stuck bool // a failed release was logged
 
+	sys     shortcut.System
 	names   [answerKeys]string // the shortcuts as the buttons spell them
 	refused [answerKeys]bool   // for this question
 }
 
 // watch has hand tell the user's presses of the shortcuts, which sys spells its own way.
 func (a *answerInput) watch(sys shortcut.System, hand handWatch) {
-	a.hand = hand
+	a.hand, a.sys = hand, sys
 	for k, b := range answerBindings {
 		a.names[k] = b.chord.Short(sys)
 	}

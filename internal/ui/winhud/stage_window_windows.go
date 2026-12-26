@@ -188,7 +188,7 @@ func newWinView(mode core.ViewMode, html bool, in viewSink, nested func() bool) 
 	if html {
 		style |= wsClipChildren
 	}
-	w := &winView{mode: mode, html: html, in: in, nested: nested, surf: layered{view: true}, base: styleBase}
+	w := &winView{mode: mode, html: html, in: in, nested: nested, surf: layered{large: true}, base: styleBase}
 	// ABI: CreateWindowExW; see newHUDWindow. Hidden and without a size yet.
 	hwnd, lastErr := call(procCreateWindowExW, ex, uintptr(unsafe.Pointer(viewClass)), uintptr(unsafe.Pointer(title)),
 		style, 0, 0, 0, 0, 0, 0, viewInstance, 0)

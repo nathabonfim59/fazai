@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/hud/layout"
 	"github.com/nathabonfim59/fazai/internal/ui/hudmodel"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
@@ -42,7 +43,10 @@ type painter struct {
 	arena  []byte   // the masks' coverage, reused frame to frame
 	boxes  []pxRect // the masks' device boxes while rasterizing, reused
 
-	base  canvas      // the frame at rest, every button unhovered
+	icons      [2]iconAt // the mark's and the bolt's last drawing
+	mark, bolt mask      // the frame's, empty without one
+
+	base  canvas      // the frame at rest, every button unhovered and no mark (drawMark)
 	tiles []hoverTile // one per button: its device rectangle drawn hovered
 }
 
@@ -89,6 +93,10 @@ func (p *painter) prepare(v hudmodel.View, b Bounds) (changed bool, err error) {
 		return false, nil
 	}
 	if err := p.rasterize(f); err != nil {
+		p.fail()
+		return true, err
+	}
+	if err := p.prepareIcons(f); err != nil {
 		p.fail()
 		return true, err
 	}
@@ -218,8 +226,10 @@ func (p *painter) rasterize(f *Frame) error {
 	return nil
 }
 
-// allocate sizes the base for f and sets up one hover tile per visible button: its target,
-// its device rectangle and a buffer of that size. Buffers are reused when they have room.
+// allocate sizes the base for f and sets up the tiles: the capsule's body, first to be the lowest of
+// their windows; then one per visible button, hovered; then the reply, which looks the
+// same under the pointer. Each has its target, its device rectangle and a buffer of that size.
+// Buffers are reused when they have room.
 func (p *painter) allocate(f *Frame) error {
 	p.tiles = p.tiles[:0]
 	if f.Empty() {
@@ -230,10 +240,10 @@ func (p *painter) allocate(f *Frame) error {
 		return err
 	}
 	whole := p.base.bounds()
-	for _, b := range f.Buttons {
-		at := p.sc.rect(b.Box).intersect(whole)
+	add := func(t Target, box layout.Rect) error {
+		at := p.sc.rect(box).intersect(whole)
 		if at.empty() {
-			continue
+			return nil
 		}
 		// Grow by reslicing when there is room, so the tile keeps its pixel buffer.
 		if len(p.tiles) < cap(p.tiles) {
@@ -242,12 +252,18 @@ func (p *painter) allocate(f *Frame) error {
 			p.tiles = append(p.tiles, hoverTile{})
 		}
 		tile := &p.tiles[len(p.tiles)-1]
-		tile.target, tile.at = b.Target, at
-		if err := tile.pix.resize(at.w(), at.h()); err != nil {
+		tile.target, tile.at = t, at
+		return tile.pix.resize(at.w(), at.h())
+	}
+	if err := add(Target{Action: ActionBody}, f.Body); err != nil {
+		return err
+	}
+	for _, b := range f.Buttons {
+		if err := add(b.Target, b.Box); err != nil {
 			return err
 		}
 	}
-	return nil
+	return add(Target{Action: ActionReply}, f.Reply)
 }
 
 // render draws f at rest into base and each visible button's hovered look into its tile, from
@@ -274,8 +290,9 @@ func (p *painter) render(f *Frame, base *canvas, tiles []hoverTile) error {
 	if f.Border > 0 {
 		base.strokeInside(whole, sc.devf(f.Radius), max(1, sc.devf(f.Border)), opaque(f.Hairline))
 	}
-	if !f.Dot.Empty() {
-		base.fillEllipse(sc.rect(f.Dot), opaque(f.DotColor))
+	if c, ok := style.Accent(core.StateWaiting); ok && !f.Bolt.Empty() {
+		at := sc.rect(f.Bolt)
+		base.stamp(p.bolt, at.x0, at.y0, c.Dot, whole)
 	}
 	for _, fl := range f.Fills {
 		base.fillRoundRect(sc.rect(fl.Box), sc.devf(fl.Radius), opaque(fl.Color))
@@ -284,6 +301,14 @@ func (p *painter) render(f *Frame, base *canvas, tiles []hoverTile) error {
 		p.drawText(base, t, p.texts[i], 0, 0)
 	}
 	j := 0
+	if at := sc.rect(f.Body).intersect(whole); !at.empty() {
+		if len(tiles) == 0 || tiles[0].target.Action != ActionBody || tiles[0].at != at ||
+			len(tiles[0].pix.pix) != at.w()*at.h()*4 {
+			return errTiles
+		}
+		tiles[0].pix.touch()
+		j++
+	}
 	for i, b := range f.Buttons {
 		at := sc.rect(b.Box).intersect(whole)
 		if at.empty() {
@@ -300,6 +325,15 @@ func (p *painter) render(f *Frame, base *canvas, tiles []hoverTile) error {
 		}
 		p.drawButton(base, b, b.Fill, p.labels[i], 0, 0)
 		p.drawButton(tile, b, b.Hover, p.labels[i], at.x0, at.y0)
+	}
+	if at := sc.rect(f.Reply).intersect(whole); !at.empty() {
+		if j >= len(tiles) || tiles[j].target.Action != ActionReply || tiles[j].at != at {
+			return errTiles
+		}
+		if err := tiles[j].pix.copyRect(base, at); err != nil {
+			return err
+		}
+		j++
 	}
 	if j != len(tiles) {
 		return errTiles
@@ -352,7 +386,7 @@ func (p *painter) paint(dst *canvas, hover Target) error {
 		return nil
 	}
 	for i := range p.tiles {
-		if p.tiles[i].target == hover {
+		if p.tiles[i].target == hover && hover.Action != ActionBody {
 			dst.put(&p.tiles[i].pix, p.tiles[i].at.x0, p.tiles[i].at.y0)
 			return nil
 		}

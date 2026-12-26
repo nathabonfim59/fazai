@@ -759,3 +759,38 @@ func TestPainterPagesOnlyItsOwnFrame(t *testing.T) {
 		t.Fatalf("after Next: changed %v, %v, page %d", changed, err, p.current().Page)
 	}
 }
+
+// checkCommandFont: in a command l, I and 1 are as wide as each other, and two spaces as two letters.
+func checkCommandFont(t *testing.T, m Measurer) {
+	t.Helper()
+	want := m.Advance(strings.Repeat("0", 40), FontMono)
+	for _, s := range []string{"l", "I", "1", "i", "M", " ", "|"} {
+		// A space at the end of a line may count for nothing, so none is there.
+		if got := m.Advance(strings.Repeat(s, 39)+"0", FontMono); got != want || got == 0 {
+			t.Errorf("40 characters of %q are %d wide in a command, want %d", s, got, want)
+		}
+	}
+}
+
+// checkCommandPages reads a long command of wide and narrow letters with a real font.
+func checkCommandPages(t *testing.T, m Measurer) {
+	t.Helper()
+	detail := strings.Repeat("lI1  MW|il ", 600) + "Z"
+	r := read(t, decisionView("Run a command", "Runs a command", detail), m, pageBounds[0])
+	fs := r.all()
+	if got := commandText(fs); got != detail {
+		t.Errorf("%d pages read %d bytes, want %d", len(fs), len(got), len(detail))
+	}
+	if last := monoLines(*fs[len(fs)-1]); len(fs) < 2 || len(last) == 0 || !strings.HasSuffix(last[len(last)-1].S, "Z") {
+		t.Errorf("the last of %d pages doesn't end with the command's last character", len(fs))
+	}
+	for i, f := range fs {
+		for _, tx := range monoLines(*f) {
+			if w := m.Advance(tx.S, FontMono); w > tx.Box.W {
+				t.Errorf("page %d: %q is %d wide in a box of %d", i+1, tx.S, w, tx.Box.W)
+			}
+		}
+	}
+}
+
+func TestCommandPagesHoldTheLastCharacter(t *testing.T) { checkCommandPages(t, &mono{}) }

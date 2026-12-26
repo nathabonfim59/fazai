@@ -83,6 +83,8 @@ func newHUD(host macHost, o Options) *HUD {
 		Platform:   h.plat.shown,
 		NewText:    newText,
 		Now:        time.Now,
+		Reduced:    h.plat.reducedMotion,
+		Linger:     pointerLinger,
 	})
 	if err := host.available(); err != nil {
 		h.ovErr = errors.Join(h.ovErr, err)
@@ -398,6 +400,20 @@ func (p *macPlatform) screens() ([]screen, error) {
 	return ss, nil
 }
 
+// reducedMotion is "Reduce motion" in macOS's accessibility settings.
+func (p *macPlatform) reducedMotion() bool {
+	_, reduced, _ := p.host.looks()
+	return reduced
+}
+
+// inUse is the display with the keyboard focus. ss is in the order of the host's list.
+func (p *macPlatform) inUse(ss []screen) int {
+	if i := p.host.mainScreen(); i < len(ss) {
+		return i
+	}
+	return -1
+}
+
 func (p *macPlatform) newSurface(role surfaceRole, in pointerSink) (surfaceOps, error) {
 	m, err := newMacPanel(p, role, in)
 	if err != nil {
@@ -411,5 +427,7 @@ func (p *macPlatform) newText(sc scale) (textRaster, func() error, error) { retu
 func (p *macPlatform) setTimer(d time.Duration) error { return p.host.setTimer(d) }
 
 func (p *macPlatform) stopTimer() error { return p.host.stopTimer() }
+
+func (p *macPlatform) copyText(text string, done func(error)) { done(p.host.copyText(text)) }
 
 func (p *macPlatform) inputClock() uint64 { return p.host.uptime() }
