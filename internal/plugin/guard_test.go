@@ -221,23 +221,35 @@ func TestUsersOwnCallIsNotAsked(t *testing.T) {
 	g.answer(slowOut)
 }
 
-// A program that left its command is still the command's, and there is nobody to ask any more.
-func TestEscapedCommandIsRefused(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("setsid is Linux's; on Windows nothing leaves the job")
+// A program that got away from its command's group and parent is still the command's, and on Linux
+// also without the mark: everything it starts stays below the keeper.
+func TestEscapedCommandIsAsked(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("nothing leaves the job")
 	}
-	g := newGuardRig(t, core.ApproveYolo)
-	g.add("notes", `{}`, `fazai.phrase { match = "note", run = function() return "noted" end }`)
-	if err := g.SetEnabled("notes", false); err != nil {
-		t.Fatal(err)
+	ways := map[string]string{"two forks": "true; (sh -c '%s &' &)"}
+	if runtime.GOOS == "linux" {
+		ways["setsid"] = "setsid -f %s"
+		ways["two forks and setsid"] = "true; (sh -c 'setsid %s &' &)"
+		ways["without the mark"] = "true; (sh -c 'env -u FAZAI_COMMAND setsid %s &' &)"
 	}
-	line, out := g.line("plugin.enable", params{ID: "notes"}, 3*time.Second)
-	// It needs a moment to get away: what is still in the group when the command ends is stopped.
-	if _, asked := g.say("run setsid -f "+line+" >/dev/null 2>&1; sleep 1", true); len(asked) != 0 {
-		t.Errorf("asked %q", asked)
-	}
-	if got := g.answer(out); !strings.Contains(got, "a command asked for this") || g.on("notes") {
-		t.Errorf("answered %q, on %v", got, g.on("notes"))
+	for name, way := range ways {
+		t.Run(name, func(t *testing.T) {
+			g := newGuardRig(t, core.ApproveYolo)
+			g.add("notes", `{}`, `fazai.phrase { match = "note", run = function() return "noted" end }`)
+			if err := g.SetEnabled("notes", false); err != nil {
+				t.Fatal(err)
+			}
+			line, out := g.line("plugin.enable", params{ID: "notes"}, 300*time.Millisecond)
+			cmd := fmt.Sprintf(way, line) + " >/dev/null 2>&1; until test -e " + out + "; do sleep 0.05; done"
+			_, asked := g.say("run "+cmd, true)
+			if len(asked) != 1 || !strings.Contains(asked[0], "A command asked for this, not you.") {
+				t.Errorf("asked %q", asked)
+			}
+			if got := g.answer(out); got != "ok" || !g.on("notes") {
+				t.Errorf("answered %q", got)
+			}
+		})
 	}
 }
 

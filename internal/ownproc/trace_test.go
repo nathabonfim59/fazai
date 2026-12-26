@@ -149,3 +149,30 @@ func TestLimitStandsStillWhileHeld(t *testing.T) {
 		t.Errorf("cause %v, outer %v", context.Cause(lctx), ctx.Err())
 	}
 }
+
+// While its programs are being stopped a command is still known, but nobody can be asked for it.
+func TestKeptAfterItsEnd(t *testing.T) {
+	ctx, c := Begin(context.Background(), "A command", "")
+	c.Started(50, nil)
+	release := From(ctx).Keep()
+	c.End()
+	ps := procs{51: {process: process{start: 51, parent: 1, group: 50}}}
+	look := func() Origin { return trace(ps.system(), &commands, Caller{PID: 51, Accepted: 90}, time.Second) }
+	if o := look(); !o.Ours || o.Command != c || c.Context() != nil {
+		t.Errorf("kept: %+v, context %v", o, c.Context())
+	}
+	release()
+	release()
+	if o := look(); o.Ours || len(commands.all()) != 0 {
+		t.Errorf("released: %+v", o)
+	}
+}
+
+func TestOneMark(t *testing.T) {
+	_, c := Begin(context.Background(), "A command", "")
+	defer c.End()
+	env := c.Env(c.Env([]string{"A=1", markName + "=old"}))
+	if len(env) != 2 || env[0] != "A=1" || env[1] != markName+"="+c.id {
+		t.Errorf("%q", env)
+	}
+}

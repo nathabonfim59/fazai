@@ -143,6 +143,49 @@ func TestLiveReading(t *testing.T) {
 	l.click(l.h.w.allow)
 	l.wantAnswer(id + " true")
 
+	// How it runs and what the agent says start below the edge: reading the box to its end isn't enough.
+	l.how = "Runs with /bin/sh, stops after 30s, in /home/me" + strings.Repeat("/a-long-folder", 30)
+	l.note = strings.Repeat("This only lists files. ", 40)
+	id = l.ask(strings.Repeat("Is this long question fine with you? ", 6), long, "It runs a command on your computer")
+	panel, inner := l.h.w.clip.VAdjustment(), l.h.w.detailScroll.VAdjustment()
+	below := func(w gtk.Widgetter) bool {
+		b, ok := gtk.BaseWidget(w).ComputeBounds(l.h.w.clip)
+		return ok && int(b.Y()+b.Height()) > l.h.w.clip.Height()
+	}
+	if !below(l.h.w.how) || !below(l.h.w.note) {
+		t.Fatal("fixture: they are in view from the start")
+	}
+	for i := 0; inner.Value()+inner.PageSize() < inner.Upper(); i++ {
+		if i == 100 {
+			t.Fatal("the box doesn't reach its end")
+		}
+		inner.SetValue(inner.Value() + inner.PageSize()/2)
+		waitIdle(l.liveHUD, 80*time.Millisecond)
+	}
+	if !below(l.h.w.note) {
+		t.Error("fixture: the note came into view with the box")
+	}
+	l.wantAllow(false)
+	l.shoot("reading-note-below")
+	l.keys("enter")
+	l.wantAnswer("")
+	for i := 0; panel.Value()+panel.PageSize() < panel.Upper(); i++ {
+		if i == 60 {
+			t.Fatal("the panel doesn't reach its end")
+		}
+		l.wantAllow(false)
+		l.keys("pagedown")
+	}
+	// The box may have been cut by the edge while it scrolled: what was hidden then is read now.
+	for i := 0; !l.h.read.Read() && i < 60; i++ {
+		l.keys("pageup")
+	}
+	l.wantAllow(true)
+	l.shoot("reading-note-end")
+	l.keys("esc")
+	l.wantAnswer(id + " false")
+	l.how, l.note = "", ""
+
 	// No is always possible.
 	id = l.ask("Run a command?", long, "")
 	l.keys("esc")

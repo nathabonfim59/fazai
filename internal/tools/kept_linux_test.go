@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nathabonfim59/fazai/internal/ownproc"
 	"github.com/nathabonfim59/fazai/internal/proctree"
 )
 
@@ -334,5 +335,69 @@ func TestWhichKeeper(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(root, "count")); string(b) != "ran\nran\nran\n" {
 		t.Errorf("the commands ran: %q", b)
+	}
+}
+
+// An orphan in its own session that dropped the mark is still told, by the keeper alone.
+func TestOrphanWithoutTheMarkIsTraced(t *testing.T) {
+	dir := t.TempDir()
+	s, pidFile := stayer(t, dir, "stay", "exec sleep 10")
+	ctx, own := ownproc.Begin(boundedCtx(t), "A command", "")
+	defer own.End()
+	done := make(chan CmdResult, 1)
+	go func() {
+		r, _ := execRunner{}.Run(ctx, all(dir, "(env -u FAZAI_COMMAND setsid "+s+" &)", pidFile, "sleep 1"))
+		done <- r
+	}()
+	id := waitProc(t, pidFile)
+	if o := ownproc.Trace(ownproc.Caller{PID: id.pid, Accepted: ownproc.Now()}); !o.Ours || o.Command != own {
+		t.Errorf("%+v", o)
+	}
+	if o := ownproc.Trace(ownproc.Caller{PID: os.Getpid(), Accepted: ownproc.Now()}); o.Ours {
+		t.Errorf("fazai itself: %+v", o)
+	}
+	if r := <-done; len(r.Ended) != 1 || id.alive() {
+		t.Errorf("%+v", r)
+	}
+}
+
+// The mark is there once, or ownproc and what ends the leftovers could each go by another one.
+func TestCommandHasOneMark(t *testing.T) {
+	ctx, own := ownproc.Begin(boundedCtx(t), "A command", "")
+	defer own.End()
+	r, err := execRunner{}.Run(ctx, all(t.TempDir(), "env | grep -c ^FAZAI_COMMAND=", "/dev/null", ""))
+	if err != nil || string(r.Stdout) != "1\n" {
+		t.Errorf("%q, %v", r.Stdout, err)
+	}
+}
+
+// A stop returns at once; until its programs are gone they still count as the command's.
+func TestStoppedCommandStaysKnown(t *testing.T) {
+	ctx, own := ownproc.Begin(boundedCtx(t), "A command", "")
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	over := make(chan (<-chan error), 1)
+	ctx = EndBehind(ctx, func(o <-chan error) { over <- o })
+	dir := t.TempDir()
+	s, pidFile := stayer(t, dir, "deaf", "trap '' TERM; while :; do sleep 0.1; done")
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = execRunner{}.Run(ctx, all(dir, s, pidFile, "sleep 10"))
+		own.End() // as run_command does
+	}()
+	id := waitProc(t, pidFile)
+	cancel()
+	<-done
+	who := ownproc.Caller{PID: id.pid, Accepted: ownproc.Now()}
+	if o := ownproc.Trace(who); !o.Ours || o.Command != own {
+		t.Errorf("while it is being stopped: %+v", o)
+	}
+	<-<-over
+	if id.alive() {
+		t.Error("it still runs")
+	}
+	if o := ownproc.Trace(ownproc.Caller{PID: os.Getpid(), Accepted: ownproc.Now()}); o.Ours {
+		t.Errorf("fazai itself: %+v", o)
 	}
 }

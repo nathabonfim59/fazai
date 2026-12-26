@@ -24,15 +24,18 @@ func TestWeakenedSettingsAreAsked(t *testing.T) {
 		}
 		found := core.DefaultSettings()
 		found.Approvals, found.NeedTakeover, found.Language = core.ApproveYolo, false, "pt"
+		found.AllowHTML, found.Agent, found.Model = true, core.AgentCodex, "some-model"
 		use, o, err := guardSettings(store, found)
 		if err != nil || o == nil {
 			t.Fatalf("asked %v, err %v", o != nil, err)
 		}
-		if use.Approvals != core.ApproveConsequential || !use.NeedTakeover || use.Language != "pt" {
+		if use.Approvals != core.ApproveConsequential || !use.NeedTakeover || use.Language != "pt" || use.AllowHTML || use.Agent != core.AgentClaude || use.Model != "" {
 			t.Fatalf("starts with %+v", use)
 		}
-		if !strings.Contains(o.Detail, "Yolo mode") || !strings.Contains(o.Detail, "takeover detection: off") {
-			t.Errorf("asked %q", o.Detail)
+		for _, part := range []string{"Yolo mode", "takeover detection: off", "HTML pages", `Agent: Codex with the model "some-model"`} {
+			if !strings.Contains(o.Detail, part) {
+				t.Errorf("%q isn't in %q", part, o.Detail)
+			}
 		}
 		h := newHarness(t, harnessOpts{settings: &use, mod: func(d *coreDeps, _ string) { d.Store = store }})
 		evs, stop := h.ctl.Subscribe()

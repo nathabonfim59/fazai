@@ -23,18 +23,19 @@ fazai lets an AI move your mouse and type on your real desktop. These are the ru
 A command runs as you, so it could call `fazai` itself, or edit its files. Your yes to a command is not a yes to what it then wants from fazai. For every process that a `run_command` or a plugin's command started:
 
 - Installing or updating a plugin, turning one on, giving one a folder or more files, and turning Yolo mode on always ask in the capsule, in Yolo mode too. The question names the change and says that a command asked for it. The command's time limit stands still meanwhile. Yolo mode then comes on when the request is over.
-- `fazai ctl approve`, `deny` and `resume` are refused: a command can't answer for you.
-- What takes something away or only reads stays free: turning Yolo mode or a plugin off, removing one, `status`, `list`. So do `ask`, `talk`, `cancel` and `new`.
+- `fazai ctl approve`, `deny` and `resume` are refused: a command can't answer for you. So are `ask`, `talk` and `new`: a request counts as your own word, and only you give one.
+- The agent's own tools are refused to a command. Otherwise it could use them outside the question you answered and its time limit.
+- What takes something away or only reads stays free: turning Yolo mode or a plugin off, removing one, `cancel`, `show`, `status`, `list`.
 - After the request there is nobody to ask, so a program that a command left behind is refused.
 
 fazai learns from the system which process called, and looks whether it belongs to a command: by its process group, its parents and a mark in its environment on Linux and macOS, and by the command's Job Object on Windows. If it can't tell while a command runs, the call counts as the command's. Your own terminal, shortcuts and windows work as always. A program that a command opened counts as the command's, though, so use another terminal if a command opened that one.
 
-The files are guarded as well. fazai keeps its own copy of what you agreed to. If `plugins.json` gives a plugin more than that, or `settings.json` has weaker **Ask before** or **Require takeover detection** settings than you chose in fazai, the change has no effect and fazai asks you about it, at the latest when it starts. While fazai runs, `fazai plugin` changes the plugins only through it.
+The files are guarded as well. fazai keeps its own copy of what you agreed to. If `plugins.json` gives a plugin more than that, or `settings.json` has weaker **Ask before** or **Require takeover detection** settings than you chose in fazai, lets plugins show HTML pages, or names another agent or model, which would get your screen, the change has no effect and fazai asks you about it, at the latest when it starts. While fazai runs, `fazai plugin` changes the plugins only through it.
 
 This doesn't stop everything:
 
 - **Work handed to another program.** A command can ask a service that is already running to start something: `systemd-run`, `at` or a systemd unit on Linux, `launchctl` or `open` on macOS, the Task Scheduler or WMI on Windows. What starts there isn't the command's child, and fazai takes it for yours.
-- **A program that sets out to deceive.** On Linux and macOS, one that leaves its process group, loses its parent and also removes the mark isn't recognized. One that rewrites both a file and fazai's copy of it isn't either, and neither is one that controls your terminal or changes fazai itself.
+- **A program that sets out to deceive.** On macOS, one that leaves its process group, loses its parent and also removes the mark isn't recognized. On Linux that isn't enough, since everything a command starts stays below a small program of fazai's, `fazai-keeper`; it would have to end that one too. One that rewrites both a file and fazai's copy of it isn't either, and neither is one that controls your terminal or changes fazai itself.
 
 It closes the easy ways, by mistake or by a misleading instruction. It is no sandbox: a command you approve can do on your computer what you can.
 

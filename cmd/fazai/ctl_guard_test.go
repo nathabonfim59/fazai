@@ -30,6 +30,17 @@ func TestCtlHelper(t *testing.T) {
 	if _, err := os.Stdin.Read(make([]byte, 1)); err != nil {
 		t.Fatal(err)
 	}
+	if args := os.Args[i+1:]; args[0] == "raw" {
+		c, err := ipc.Dial(t.Context(), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		if err := c.Call(t.Context(), args[1], mcp.CallParams{Session: "s", RequestID: "r", Name: "screenshot"}, nil); err != nil {
+			t.Fatal("refused: ", err)
+		}
+		return
+	}
 	if err := runCtl(os.Args[i+1:]); err != nil {
 		t.Fatal("refused: ", err)
 	}
@@ -80,9 +91,15 @@ func TestCtlFromACommand(t *testing.T) {
 	h := newHarness(t, harnessOpts{})
 	mode := func() core.ApprovalMode { return h.ctl.Settings().Approvals }
 
-	for _, args := range [][]string{{"approve"}, {"deny"}, {"resume"}} {
+	for _, args := range [][]string{{"approve"}, {"deny"}, {"resume"}, {"new"}, {"ask", "say hi"}, {"talk"}, {"talk", "start"}, {"talk", "stop"}} {
 		if out, asked := h.fromCommand(true, true, args...); !strings.Contains(out, "only you can do this") || len(asked) != 0 {
 			t.Errorf("%v from a command: %q, %d questions", args, out, len(asked))
+		}
+		if args[0] == "ask" || args[0] == "talk" {
+			if st := h.ctl.Status(); st.State != core.StateIdle || len(st.Conversation.Messages) != 0 {
+				t.Errorf("%v from a command: %q, %d messages", args, st.State, len(st.Conversation.Messages))
+			}
+			continue // TestCtl… runs the user's own
 		}
 		if out, _ := h.fromCommand(false, true, args...); strings.Contains(out, "only you can do this") {
 			t.Errorf("%v of the user's own was refused: %q", args, out)
@@ -97,8 +114,10 @@ func TestCtlFromACommand(t *testing.T) {
 			t.Errorf("%v after a no: %q, now %q", args, out, mode())
 		}
 	}
-	if out, asked := h.fromCommand(true, false, "status"); strings.Contains(out, "refused") || len(asked) != 0 {
-		t.Errorf("status: %q", out)
+	for _, free := range []string{"status", "cancel"} {
+		if out, asked := h.fromCommand(true, false, free); strings.Contains(out, "refused") || len(asked) != 0 {
+			t.Errorf("%s: %q", free, out)
+		}
 	}
 	// A yes waits for the request to end; any change of the user's meanwhile wins.
 	if out, _ := h.fromCommand(true, true, "yolo", "on"); !strings.Contains(out, "when this request is over") || mode() == core.ApproveYolo {
@@ -109,6 +128,18 @@ func TestCtlFromACommand(t *testing.T) {
 	}
 	if out, asked := h.fromCommand(true, false, "yolo", "off"); len(asked) != 0 || mode() != core.ApproveConsequential {
 		t.Errorf("off from a command: %q, %d questions, now %q", out, len(asked), mode())
+	}
+}
+
+// A command could read the agent's capability from its environment. That must not give it the tools.
+func TestToolsFromACommand(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	for _, method := range []string{"tools.list", "tools.call", "tools.cancel"} {
+		for _, ours := range []bool{true, false} {
+			if out, _ := h.fromCommand(ours, true, "raw", method); strings.Contains(out, "only you can do this") != ours {
+				t.Errorf("%s, from a command %v: %q", method, ours, out)
+			}
+		}
 	}
 }
 

@@ -518,19 +518,23 @@ func (c *daemonCore) Close() error {
 // Register adds the core's private socket methods: the browser host bridge and the tool methods
 // `fazai mcp` calls. The controller checks the session capability and request id of every tool
 // call: the socket is same-user only, and nothing here grants a client more than that capability.
+// But a process of the same user can read the capability from the environment of `fazai mcp`, so
+// the commands fazai runs are refused: a call of theirs would escape the question and the time limit
+// of the command. The agent's own `fazai mcp` is no command's child.
 func (c *daemonCore) Register(srv *ipc.Server) {
 	c.browser.Register(srv)
 	if c.plugins != nil {
 		c.plugins.Register(srv)
 	}
-	srv.Handle("tools.list", func(context.Context, json.RawMessage) (any, error) {
+	own := func(h ipc.Handler) ipc.Handler { return notFromCommand("use its tools", h) }
+	srv.Handle("tools.list", own(func(context.Context, json.RawMessage) (any, error) {
 		ts := c.ctl.ListTools()
 		if ts == nil {
 			ts = []mcp.Tool{}
 		}
 		return map[string]any{"tools": ts}, nil
-	})
-	srv.Handle("tools.call", func(ctx context.Context, raw json.RawMessage) (any, error) {
+	}))
+	srv.Handle("tools.call", own(func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var p mcp.CallParams
 		if err := decodeStrict(raw, &p); err != nil {
 			return nil, fmt.Errorf("tools.call: %w", err)
@@ -540,8 +544,8 @@ func (c *daemonCore) Register(srv *ipc.Server) {
 			return nil, err
 		}
 		return res, nil
-	})
-	srv.Handle("tools.cancel", func(_ context.Context, raw json.RawMessage) (any, error) {
+	}))
+	srv.Handle("tools.cancel", own(func(_ context.Context, raw json.RawMessage) (any, error) {
 		var p mcp.CancelParams
 		if err := decodeStrict(raw, &p); err != nil {
 			return nil, fmt.Errorf("tools.cancel: %w", err)
@@ -550,7 +554,7 @@ func (c *daemonCore) Register(srv *ipc.Server) {
 			return nil, err
 		}
 		return nil, nil
-	})
+	}))
 }
 
 // decodeStrict decodes exactly one JSON object into v: no unknown fields, no trailing data, and

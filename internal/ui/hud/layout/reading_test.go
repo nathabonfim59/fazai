@@ -50,6 +50,19 @@ func TestDecision(t *testing.T) {
 		t.Error("another text counts as read")
 	}
 
+	for name, change := range map[string]func(*layout.Approval){
+		"how":  func(a *layout.Approval) { a.How = "Runs elsewhere" },
+		"note": func(a *layout.Approval) { a.Note = "The agent says: “something else”" },
+	} {
+		d = bound()
+		d.Show(whole, layout.Span{})
+		other := q
+		change(&other)
+		if d.Bind(other); d.Read() {
+			t.Errorf("another %s counts as read", name)
+		}
+	}
+
 	d = bound()
 	d.Show(layout.Span{From: 0, To: 150, Total: 200, Width: 400}, layout.Span{})
 	if d.Read() {

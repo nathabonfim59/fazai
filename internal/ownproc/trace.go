@@ -98,7 +98,8 @@ func membership(sys system, live []*Command, caller Caller) (id string, cmd *Com
 	var unsure error
 	for range maxDepth {
 		if pid == sys.self {
-			return "", nil, unsure
+			// Every parent was seen and none is a command's, as for the agent and its tools.
+			return "", nil, nil
 		}
 		for _, c := range live {
 			switch in, err := c.holdsProcess(pid, p); {

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/plugin"
 	"github.com/nathabonfim59/fazai/internal/tools"
+	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 )
 
 // askRetry is how long a question about a changed file waits for fazai to be idle again.
@@ -34,6 +36,16 @@ func guardSettings(store *config.Store, found core.Settings) (core.Settings, *pl
 	if found.NeedTakeover != use.NeedTakeover {
 		lines = append(lines, "Require takeover detection: off. fazai then also acts when it can't see that you touch the mouse or keyboard.")
 	}
+	if found.AllowHTML != use.AllowHTML {
+		lines = append(lines, "HTML pages: plugins and the agent may show pages of their own.")
+	}
+	if found.Agent != use.Agent || found.Model != use.Model {
+		model := "its usual model"
+		if found.Model != "" {
+			model = fmt.Sprintf("the model %q", found.Model)
+		}
+		lines = append(lines, fmt.Sprintf("Agent: %s with %s. It gets what you ask and pictures of your screen.", copybook.Text(copybook.AgentName(found.Agent)), model))
+	}
 	detail := "The file settings.json was changed, and not by fazai. If that wasn't you, say no. It would set this:\n• " + strings.Join(lines, "\n• ")
 	return use, &plugin.Outside{Change: tools.Change{Title: "Taking over changed settings", Detail: detail}}, nil
 }
@@ -43,11 +55,10 @@ func guardSettings(store *config.Store, found core.Settings) (core.Settings, *pl
 func settingsChange(ctl core.Controller, o plugin.Outside, found, use core.Settings) plugin.Outside {
 	save := func(set core.Settings) error {
 		now := ctl.Settings()
-		if now.Approvals != use.Approvals || now.NeedTakeover != use.NeedTakeover {
+		if !config.SameAgreed(now, use) {
 			return errors.New("the settings were changed meanwhile")
 		}
-		now.Approvals, now.NeedTakeover = set.Approvals, set.NeedTakeover
-		return ctl.UpdateSettings(now)
+		return ctl.UpdateSettings(config.TakeAgreed(now, set))
 	}
 	o.Run = func(context.Context) error {
 		if found.Approvals != core.ApproveYolo {
