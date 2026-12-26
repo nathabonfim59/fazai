@@ -67,6 +67,7 @@ func (a pluginAccess) chooser() (still func() bool, ok bool) {
 // pluginForm is the page in one window.
 type pluginForm struct {
 	pane   formPane
+	asks   asker // pane, when it has such questions
 	ops    rowOps
 	access pluginAccess
 	// choose opens the system's chooser for the button key.
@@ -84,7 +85,68 @@ type pluginForm struct {
 }
 
 func newPluginForm(pane formPane, ops rowOps, a pluginAccess, choose func(string, plugins.Pick)) *pluginForm {
-	return &pluginForm{pane: pane, ops: ops, access: a, choose: choose, ids: map[string]int{}, keys: map[int]string{}}
+	f := &pluginForm{pane: pane, ops: ops, access: a, choose: choose, ids: map[string]int{}, keys: map[int]string{}}
+	if f.asks, _ = pane.(asker); f.asks != nil {
+		f.asks.Watch(f.look)
+	}
+	return f
+}
+
+// asker is a page with questions that count only once they were on screen whole; see plugins.Pane.
+type asker interface {
+	Watch(look func())
+	Asking() (first, last string, seen int, ok bool)
+	Look(from, to, total int)
+	TakeRest() bool
+}
+
+// asking is where the open question is on the page, up to its last line.
+func (f *pluginForm) asking() (r pxRect, seen int, ok bool) {
+	if f.asks == nil {
+		return r, 0, false
+	}
+	first, last, seen, ok := f.asks.Asking()
+	i, j := f.index(first), f.index(last)
+	if !ok || i < 0 || j < i || j >= len(f.at) {
+		return r, 0, false
+	}
+	return pxRect{f.at[i].x0, f.at[i].y0, f.at[j].x1, f.at[j].y1}, seen, true
+}
+
+// look tells the page what of its question is on screen. Behind a guard nothing is.
+func (f *pluginForm) look() {
+	if r, _, ok := f.asking(); ok && f.access.open() {
+		if offset, height := f.ops.view(); height > 0 {
+			f.asks.Look(offset-r.y0, offset+height-r.y0, r.h())
+		}
+	}
+}
+
+// showQuestion brings a question that has just come up into view: all of it with its buttons, or
+// its start when that is too much. The focus is on Cancel, which may then be further down.
+func (f *pluginForm) showQuestion(cancel string) {
+	r, _, ok := f.asking()
+	if i := f.index(cancel); ok && i >= 0 {
+		r.y1 = max(r.y1, f.at[i].y1)
+	} else {
+		return
+	}
+	offset, height := f.ops.view()
+	if to := reveal(offset, height, r); to != offset || r.h() > height {
+		f.ops.scrollTo(min(to, r.y0))
+	}
+}
+
+// showRest scrolls to where the reading of the question stopped, with the last line seen on top.
+func (f *pluginForm) showRest() {
+	if r, seen, ok := f.asking(); ok {
+		f.ops.scrollTo(r.y0 + max(0, seen-f.ops.metrics().line))
+		f.look()
+	}
+}
+
+func (f *pluginForm) index(key string) int {
+	return slices.IndexFunc(f.now, func(c plugins.Control) bool { return c.Key == key })
 }
 
 func (f *pluginForm) control(id int) (plugins.Control, bool) {
@@ -128,6 +190,7 @@ func (f *pluginForm) syncOnce() {
 	}
 	had := f.keys[f.ops.focused()]
 	want := f.pane.TakeFocus()
+	asked := want
 	if _, ok := index[had]; had != "" && !ok && want == "" {
 		want = heir(f.now, had, next, index)
 	}
@@ -177,13 +240,17 @@ func (f *pluginForm) syncOnce() {
 	if want != "" {
 		f.focus(want)
 	}
+	if asked != "" {
+		f.showQuestion(asked)
+	}
+	f.look()
 }
 
 func equalControls(a, b plugins.Control) bool {
 	rows := slices.Equal(a.Rows, b.Rows)
 	a.Rows, b.Rows = nil, nil
 	return rows && a.Key == b.Key && a.Kind == b.Kind && a.Text == b.Text && a.On == b.On && a.Pos == b.Pos &&
-		a.Selected == b.Selected && a.Name == b.Name && a.Tone == b.Tone
+		a.Selected == b.Selected && a.Name == b.Name && a.Tone == b.Tone && a.Grants == b.Grants
 }
 
 // anchor is the first control in view that stays, and where the view starts from its top, so
@@ -265,6 +332,9 @@ func (f *pluginForm) click(id int, on, real bool) {
 		}
 	}
 	f.sync()
+	if f.asks != nil && f.asks.TakeRest() {
+		f.showRest()
+	}
 }
 
 func (f *pluginForm) slide(id, pos int, real bool) {

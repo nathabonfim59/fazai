@@ -23,6 +23,9 @@ const (
 	detailMax  = 3 * style.CapsuleRowH
 )
 
+// detailMin is what is left of the box on an output too small for the panel around it.
+var detailMin = 3 * style.TypeMono.Line
+
 // replyClosed is the collapsed reply: three body lines.
 var replyClosed = replyLines * style.TypeBody.Line
 
@@ -525,21 +528,25 @@ func (w *widgets) setLead(l layout.Lead) {
 
 // fitDetail lets the command's box show its vertical scrollbar only when the command is taller
 // than the box: like the reply's, the scrollbar would hold a short one open (setReplyScrolls).
-// width is the box's, its border included.
-func (w *widgets) fitDetail(width int) {
+// width is the box's, its border included, and limit how tall it may be; it returns how tall it is.
+func (w *widgets) fitDetail(width, limit int) (height int) {
 	width -= 2 * layout.Border
 	if w.wrapMarks.Visible() {
 		width -= style.Space4
 	}
 	_, natural, _, _ := w.detail.Measure(gtk.OrientationVertical, max(1, width))
-	w.detailLong = natural > detailMax
+	w.detailLong = natural > limit
 	policy := gtk.PolicyExternal
 	if w.detailLong {
 		policy = gtk.PolicyAutomatic
 	}
 	w.detailScroll.SetPolicy(gtk.PolicyNever, policy)
 	// A panel that overflows would squeeze the box to a line or two.
-	w.detailScroll.SetMinContentHeight(min(natural, detailMax))
+	// GTK takes no minimum above the maximum, nor the other way round.
+	w.detailScroll.SetMinContentHeight(-1)
+	w.detailScroll.SetMaxContentHeight(limit)
+	w.detailScroll.SetMinContentHeight(min(natural, limit))
+	return min(natural, limit)
 }
 
 // rebuildAnswer gives each question its own Deny and Allow, bound to its ID. A press that
@@ -598,7 +605,7 @@ func (w *widgets) setExpanded(expanded bool) {
 func (w *widgets) hideAll() {
 	for _, c := range []interface{ SetVisible(bool) }{
 		w.label, w.words, w.yolo, w.yoloIcon, w.count, w.halt, w.close, w.rows, w.notice, w.takeover, w.errText,
-		w.paused, w.approval, w.risk, w.detailScroll, w.answer, w.replyBox, w.expand, w.entry, w.hints,
+		w.paused, w.approval, w.risk, w.how, w.note, w.detailScroll, w.answer, w.replyBox, w.expand, w.entry, w.hints,
 	} {
 		c.SetVisible(false)
 	}

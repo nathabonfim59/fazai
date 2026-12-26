@@ -87,6 +87,7 @@ type question struct {
 	conv                                     string
 	turn                                     int
 	id, step, title, risk, how, note, detail string
+	prose                                    bool // detail is fazai's own sentences
 }
 
 func (q *question) text(s segment) string {
@@ -143,7 +144,7 @@ func (p *pager) bind(v hudmodel.View, on bool) {
 		return
 	}
 	a := &v.Approval
-	q := question{conv: v.Conversation, turn: v.Turn, id: a.ID, step: a.StepID, title: a.Title, risk: a.Risk, how: a.How, note: copybook.AgentNote(a.Note), detail: a.Detail}
+	q := question{conv: v.Conversation, turn: v.Turn, id: a.ID, step: a.StepID, title: a.Title, risk: a.Risk, how: a.How, note: copybook.AgentNote(a.Note), detail: a.Detail, prose: a.Prose}
 	if p.live && p.q == q {
 		return
 	}
@@ -278,21 +279,37 @@ func (p *pager) layAt(m Measurer) []block {
 }
 
 // line fits one drawn line of w pixels at c with fitPrefix, and gives where the next starts.
-// Prose drops the spaces at a break; the command keeps every character.
+// Prose drops the spaces at a break; the command keeps every character. fazai's own sentences in
+// the box keep their lines, but break as prose, without the mark of a command that goes on: what
+// goes on from an indented line is indented too.
 func (p *pager) line(c textCursor, w int, m Measurer) (l line, next textCursor, ok bool) {
 	prose := c.seg != segDetail
+	own := !prose && p.q.prose
 	stop := p.win.fill(p.q.text(c.seg), c, prose)
-	piece, n, ok := fitPrefix(p.win.rs, c.seg.font(), w, prose, stop == stopFull, m)
+	rs := p.win.rs
+	piece, n, ok := fitPrefix(rs, c.seg.font(), w, prose || own, stop == stopFull, m)
+	indent := 0
+	if own {
+		for n < len(rs) && rs[n] == ' ' {
+			n++
+		}
+		for indent < len(rs) && rs[indent] == ' ' {
+			indent++
+		}
+		if indent >= n {
+			indent = 0
+		}
+	}
 	switch {
-	case n < len(p.win.rs) || stop == stopFull:
+	case n < len(rs) || stop == stopFull:
 		at := p.win.at[n-1]
-		next = textCursor{seg: c.seg, off: at.off, pad: at.pad, col: c.col + n, cont: true}
+		next = textCursor{seg: c.seg, off: at.off, pad: max(at.pad, indent), col: c.col + n, cont: true}
 	case stop == stopLine:
 		next = textCursor{seg: c.seg, off: p.win.after}
 	default:
 		next = textCursor{seg: c.seg + 1}
 	}
-	return line{s: piece, cont: c.cont}, p.settle(next), ok
+	return line{s: piece, cont: c.cont && !own}, p.settle(next), ok
 }
 
 // settle moves c past what draws nothing: spaces where a prose line starts, and empty parts.

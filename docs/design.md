@@ -130,7 +130,15 @@ in place (timers, counts).
   goes on from the one above, and scrolls inside its box; a panel taller than its output scrolls
   too. Until the end was reached, without skipping a part, Allow is a plain outlined button that
   reads "Scroll to the end", and Enter does nothing. The arrow and page keys scroll. On Windows and
-  macOS the text comes in pages instead.
+  macOS the text comes in pages instead. fazai's own sentences (`Approval.Prose`) break between words
+  or after a slash and have no marks. A command keeps them, and every character. On a small output the
+  box gives way before Deny and Allow do.
+- **Folders in a question.** `permtext` writes them for every surface: up to three plain ones on a
+  line, else one on each, first those that lead elsewhere or hold other programs' settings. The
+  warning is a line of its own right under its folder and starts with "Careful". The Plugins page adds
+  its warning color, and on Linux its triangle. Screen readers hear it at Cancel, where the focus
+  starts. Turn on reads "Show the rest" and goes on with the list until all of it was
+  on screen. A part counts once the page stood still there, not while it scrolls past.
 - **Reply.** Three lines, then Expand up to 264 px of them (`hud/layout`). The rest scrolls. On
   Windows and macOS (`winhud/reply.go`) the capsule never has the keyboard, so Copy beside Expand
   takes the mouse's selection or the whole reply, and answers on its own label without changing

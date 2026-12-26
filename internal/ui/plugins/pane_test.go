@@ -9,6 +9,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/core/fake"
+	"github.com/nathabonfim59/fazai/internal/permtext"
 )
 
 // paneRig is a Pane whose UI thread is the test: posted work waits in ch, timers for ring.
@@ -181,6 +182,8 @@ func TestPaneTurningOnAsks(t *testing.T) {
 		t.Error("Cancel left the question or turned it on")
 	}
 	r.click("steps/on", true)
+	r.p.Look(0, 10, 10)
+	r.p.Look(0, 10, 10)
 	r.click("steps/yes", false)
 	if !r.info("steps").Enabled {
 		t.Error("the answer didn't turn it on")
@@ -192,6 +195,8 @@ func TestPaneAsksAgainWhenThePermissionsChanged(t *testing.T) {
 	r := newPaneRig(t, host)
 	r.click("a/on", true)
 	r.p.TakeFocus()
+	r.p.Look(0, 10, 10)
+	r.p.Look(0, 10, 10)
 	host.list = []core.PluginInfo{info("a", false, "Read files", "Run commands")}
 	r.click("a/yes", false)
 	if host.enabled {
@@ -202,6 +207,40 @@ func TestPaneAsksAgainWhenThePermissionsChanged(t *testing.T) {
 	}
 	if got := r.p.TakeFocus(); got != "a/cancel" {
 		t.Errorf("the focus goes to %q", got)
+	}
+}
+
+func TestPaneLongQuestion(t *testing.T) {
+	list := permtext.List("Read files in ", "Read files in", "", []permtext.Place{{Path: "~/.config/app", Settings: true}, {Path: "~/b"}})
+	r := newPaneRig(t, &moody{list: []core.PluginInfo{info("a", false, list)}})
+	looks := 0
+	r.p.Watch(func() { looks++ })
+	r.click("a/on", true)
+	first, last, _, ok := r.p.Asking()
+	if !ok || first != "a/ask" || last != "a/granting/2" || !r.has(last) {
+		t.Fatalf("the question goes from %q to %q", first, last)
+	}
+	if c := r.get("a/granting/1"); c.Tone != ToneWarn || !strings.Contains(c.Text, "Careful: ") {
+		t.Errorf("the warning is %+v", c)
+	}
+	for _, key := range []string{"a/cancel", "a/yes"} {
+		if c := r.get(key); !strings.Contains(c.Hint, "~/.config/app. Careful: ") {
+			t.Errorf("%s doesn't tell a screen reader of the warning: %q", key, c.Hint)
+		}
+	}
+	r.p.Look(0, 10, 30)
+	r.p.Look(0, 10, 30)
+	if c := r.get("a/yes"); c.Text != "Show the rest" {
+		t.Errorf("the button says %q", c.Text)
+	}
+	r.ring(lookEvery)
+	if r.click("a/yes", false); looks != 1 || !r.p.TakeRest() || r.p.TakeRest() || !r.has("a/yes") {
+		t.Errorf("%d looks, or the button doesn't show the rest", looks)
+	}
+	r.p.Look(10, 30, 30)
+	r.p.Look(10, 30, 30)
+	if _, _, _, ok := r.p.Asking(); ok || r.get("a/yes").Text != "Turn on" {
+		t.Error("it was read, and still waits")
 	}
 }
 

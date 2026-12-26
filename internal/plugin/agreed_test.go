@@ -10,6 +10,7 @@ import (
 	"testing/fstest"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/permtext"
 )
 
 // a folder of plugin.json exchanged for a link after the user's yes.
@@ -228,10 +229,21 @@ func TestOtherProgramsSettings(t *testing.T) {
 	if got, err := r.call(t.Context(), "conf_t", `{}`); err != nil || got != "x" {
 		t.Errorf("%q %v", got, err)
 	}
-	if s := strings.Join(r.get("conf").Permissions, "\n"); !strings.Contains(s, own("Other programs keep their settings in ~/.config/app, which may hold passwords")) {
+	if s := strings.Join(r.get("conf").Permissions, "\n"); !strings.Contains(s, own("Read files in:\n   ~/.config/app\n      ")+permtext.Settings) {
 		t.Error(s)
 	}
-	_, err := r.Install(pluginZip(t, "bad-one", `{"read":["~/.config/chromium"]}`, ""), false)
+	// So do the questions about one folder, and about a list.
+	r.put(withSettings("more", "1", `{}`, `{"key":"dirs","type":"paths","label":"Folders","access":"read","default":["~/.config/app"]}`), "")
+	r.on("more")
+	mf := r.current("more").b.manifest
+	if err := r.SetSetting("more", "dirs", []string{}); err != nil {
+		t.Fatal(err)
+	}
+	added, _, err := r.addedPaths(&mf.Settings[0], "more", nil)
+	if s := permtext.Lines("\n• ", added); err != nil || s != own("\n• ~/.config/app\n      ")+permtext.Settings {
+		t.Errorf("%q %v", s, err)
+	}
+	_, err = r.Install(pluginZip(t, "bad-one", `{"read":["~/.config/chromium"]}`, ""), false)
 	wantErr(t, err, whyKeys)
 }
 

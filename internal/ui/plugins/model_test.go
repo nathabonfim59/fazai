@@ -5,9 +5,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/core/fake"
+	"github.com/nathabonfim59/fazai/internal/permtext"
+	"github.com/nathabonfim59/fazai/internal/ui/hudmodel"
 )
 
 func info(id string, on bool, may ...string) core.PluginInfo {
@@ -36,6 +39,8 @@ func TestTurningOnAsksFirst(t *testing.T) {
 	if q, _ := m.confirm("b"); q != askNothing {
 		t.Error("a plugin with no question can be confirmed")
 	}
+	m.look("a", 0, 1, 1)
+	m.look("a", 0, 1, 1)
 	q, shown := m.confirm("a")
 	if q != askTurnOn || !slices.Equal(shown, []string{"Use the network"}) {
 		t.Errorf("confirmed %v %v", q, shown)
@@ -76,6 +81,8 @@ func TestPermissionsThatChangedAreAskedAgain(t *testing.T) {
 	m := &model{}
 	m.setInfos([]core.PluginInfo{info("a", false, "Read files")})
 	m.flip("a", true)
+	m.look("a", 0, 1, 1)
+	m.look("a", 0, 1, 1)
 	q, shown := m.confirm("a")
 	p := &moody{list: []core.PluginInfo{info("a", false, "Read files", "Run commands")}}
 	r := change(p, "a", q, true, shown)
@@ -87,6 +94,12 @@ func TestPermissionsThatChangedAreAskedAgain(t *testing.T) {
 	if v.ask != askTurnOn || !v.changed || !strings.Contains(v.granting, "Run commands") {
 		t.Errorf("the new question is %+v", v)
 	}
+	if q, _ = m.confirm("a"); q != askNothing {
+		t.Error("the new question was answered before it was read")
+	}
+	m.look("a", 0, 1, 1)
+	m.look("a", 0, 1, 1)
+	m.now = func() time.Time { return time.Now().Add(hudmodel.AllowDelay) }
 	q, shown = m.confirm("a")
 	if r = change(p, "a", q, true, shown); !p.enabled || r.stale {
 		t.Error("the second answer didn't turn it on")
@@ -146,5 +159,86 @@ func TestAgainstTheFake(t *testing.T) {
 	}
 	if r := change(p, "gallery", askRemove, false, nil); r.failure == "" || len(r.infos) != n-1 {
 		t.Errorf("removing one of fazai's own: %+v", r)
+	}
+}
+
+// A long question takes a yes only after all of it was on screen, however one gets to the button.
+func TestYesWaitsForTheWholeQuestion(t *testing.T) {
+	now := time.Unix(1000, 0)
+	m := &model{now: func() time.Time { return now }}
+	m.setInfos([]core.PluginInfo{info("a", false, "x")})
+	yes := func() bool { q, _ := m.confirm("a"); return q == askTurnOn }
+	later := func() { now = now.Add(hudmodel.AllowDelay) }
+	look := func(from, to, total int) { // the page stands there
+		m.look("a", from, to, total)
+		m.look("a", from, to, total)
+	}
+	m.flip("a", true)
+	if yes() {
+		t.Fatal("answered before it was on screen")
+	}
+	later()
+	if look(0, 100, 300); !m.find("a").view().more || yes() {
+		t.Fatal("answered after a third of it")
+	}
+	later()
+	for at := range 201 { // Tab has the page scroll to its end
+		m.look("a", at, at+100, 300)
+	}
+	if look(200, 300, 300); yes() {
+		t.Fatal("answered after a jump to its end")
+	}
+	later()
+	look(90, 190, 300)
+	if look(0, 100, 400); yes() { // the window was made narrower
+		t.Fatal("what was read of another layout counts")
+	}
+	later()
+	if look(150, 400, 400); yes() {
+		t.Fatal("what was read of another layout counts")
+	}
+	look(100, 400, 400)
+	if m.find("a").view().more {
+		t.Error("it still says that there is more")
+	}
+	// Enter held down: it comes again and again.
+	for range 20 {
+		now = now.Add(30 * time.Millisecond)
+		if yes() {
+			t.Fatal("a held key said yes")
+		}
+	}
+	if later(); !yes() {
+		t.Error("the whole question was read, and yes does nothing")
+	}
+
+	m = &model{now: m.now}
+	m.setInfos([]core.PluginInfo{info("a", false, "x")})
+	m.flip("a", true)
+	look(0, 9, 9)
+	m.cancel("a")
+	if m.flip("a", true); yes() {
+		t.Error("asked again, it counts as read")
+	}
+	later()
+	look(0, 9, 9)
+	if m.setInfos([]core.PluginInfo{info("a", false, "x", "y")}); yes() {
+		t.Error("what it asks for changed, and it counts as read")
+	}
+}
+
+func TestWarningsStandOut(t *testing.T) {
+	list := permtext.List("Read files in ", "Read files in", "", []permtext.Place{{Path: "~/a"}, {Path: "~/.config/app", Settings: true}})
+	m := &model{}
+	m.setInfos([]core.PluginInfo{info("a", false, "Use the network", list, "Show its own screens")})
+	m.flip("a", true)
+	v := m.find("a").view()
+	got := blocks(v.granting)
+	want := []block{{"Use the network\nRead files in:\n   ~/.config/app", false}, {"      " + permtext.Settings, true}, {"   ~/a\nShow its own screens", false}}
+	if !slices.Equal(got, want) {
+		t.Errorf("%+v", got)
+	}
+	if want := v.question + "\n~/.config/app. " + permtext.Settings + "."; v.spoken != want {
+		t.Errorf("a screen reader hears %q", v.spoken)
 	}
 }

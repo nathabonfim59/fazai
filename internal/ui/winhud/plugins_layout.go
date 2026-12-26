@@ -170,8 +170,9 @@ func (m plugMetrics) fit(c plugins.Control, w int) (string, int) {
 	case plugins.KindList:
 		return "", min(max(len(c.Rows), 1), plugRows)*m.item + m.sc.dev(4)
 	case plugins.KindCheck, plugins.KindRadio:
-		_, h := m.size(c.Kind, c.Text, max(1, w-m.sc.dev(plugMark)))
-		return c.Text, max(h, m.sc.dev(plugMarkH))
+		text := m.wrap(c, w-m.sc.dev(plugMark))
+		_, h := m.size(c.Kind, text, max(1, w-m.sc.dev(plugMark)))
+		return text, max(h, m.sc.dev(plugMarkH))
 	}
 	if c.Text == "" {
 		return "", 0
@@ -179,8 +180,17 @@ func (m plugMetrics) fit(c plugins.Control, w int) (string, int) {
 	if c.OneLine {
 		return m.cut(c.Kind, c.Text, "", w), m.line
 	}
-	_, h := m.size(c.Kind, c.Text, w)
-	return c.Text, max(h, m.line)
+	text := m.wrap(c, w)
+	_, h := m.size(c.Kind, text, w)
+	return text, max(h, m.line)
+}
+
+// wrap breaks the paths in c's text for a width of w.
+func (m plugMetrics) wrap(c plugins.Control, w int) string {
+	return wrapPaths(c.Text, max(1, w), func(s string) int {
+		tw, _ := m.size(c.Kind, s, 0)
+		return tw
+	})
 }
 
 // cut is text and end on one line of w, losing the end of text to "…" when it is too long.

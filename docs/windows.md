@@ -193,7 +193,7 @@ The agent can't use this window either.
 
 **Plugins…** in the tray menu and at the top of the settings window opens it. It is the Plugins page of the Linux window: a short row for each [plugin](./plugins.md), and a click on its name opens its settings, folders, permissions and commands. Changes apply at once, without a Save button. A field you typed in applies when you press Enter or leave it, and Esc drops what you typed.
 
-Turning on a plugin that didn't come with fazai shows what it may do and asks first. **Add folder…** and **Add file…** open the file dialog of Windows, and not while fazai is working.
+Turning on a plugin that didn't come with fazai shows what it may do and asks first. A long list has the button **Show the rest** until all of it was on screen. Page Up and Page Down scroll too. **Add folder…** and **Add file…** open the file dialog of Windows, and not while fazai is working.
 
 The agent can't use this window, for the same reasons as the settings window. fazai closes an open file dialog before it takes a screenshot, clicks or types, and nothing is added.
 

@@ -42,6 +42,8 @@ const (
 	PluginsCancel Key = "Cancel"
 	PluginsTurnOn Key = "Turn on"
 	PluginsRemove Key = "Remove"
+	// PluginsMore is in place of Turn on until the whole question was on screen, and goes on with it.
+	PluginsMore Key = "Show the rest"
 
 	// PluginsChanged is said when a plugin asks for something else than the list just shown.
 	PluginsChanged Key = "What this plugin asks for has changed. Read the list again."

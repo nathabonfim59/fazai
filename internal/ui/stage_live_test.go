@@ -682,6 +682,9 @@ func (l *liveStage) pluginsPage(ctl *fake.Controller) {
 			continue
 		}
 		l.pluginOptions(at)
+		l.longQuestion(click, text, toggles)
+		time.Sleep(2500 * time.Millisecond)
+		l.settled("the page without it")
 		// Steps asks before it is on.
 		click("the switch of Steps", toggles, 1)
 		l.scene("plugins-ask", l.settled("the question"))

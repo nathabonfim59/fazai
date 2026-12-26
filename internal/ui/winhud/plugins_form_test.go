@@ -2,13 +2,17 @@ package winhud
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/core/fake"
+	"github.com/nathabonfim59/fazai/internal/permtext"
+	"github.com/nathabonfim59/fazai/internal/ui/hudmodel"
 	"github.com/nathabonfim59/fazai/internal/ui/plugins"
 )
 
@@ -103,6 +107,7 @@ type formRig struct {
 	turn   bool
 	gen    uint64
 	chosen []string
+	on     func() bool // longRig: the plugin is
 }
 
 func newFormRig(t *testing.T) *formRig {
@@ -431,5 +436,106 @@ func TestPluginLayoutNeverSqueezesChoices(t *testing.T) {
 				t.Errorf("window %d: %q got %v", w, c.Text, got)
 			}
 		}
+	}
+}
+
+// longRig asks about a plugin with forty folders, in a small window.
+func longRig(t *testing.T) *formRig {
+	g := newFormRig(t)
+	var places []permtext.Place
+	for i := range 40 {
+		places = append(places, permtext.Place{Path: fmt.Sprintf("~/Folder number %02d/with/a/long/way/down", i), Settings: i%13 == 1})
+	}
+	g.f.pane.Close()
+	host := &oneMore{Plugins: g.host, info: core.PluginInfo{ID: "long", Name: "Long", Permissions: []string{permtext.List("Read files in ", "Read files in", "", places)}}}
+	pane := plugins.NewPane(host, func(fn func()) bool { g.posts <- fn; return true }, func() { g.f.sync() })
+	g.r.w, g.r.h = plugMinWidth, 200
+	g.r.ctls, g.r.at, g.r.text, g.r.order = map[int]plugins.Control{}, map[int]pxRect{}, map[int]string{}, nil
+	g.f = newPluginForm(pane, g.r, g.f.access, g.f.choose)
+	g.f.sync()
+	pane.Open()
+	t.Cleanup(pane.Close)
+	g.until("the plugins", func() bool { return g.has("long/on") })
+	g.press("long/on", true)
+	g.on = host.on.Load
+	return g
+}
+
+type oneMore struct {
+	*fake.Plugins
+	info core.PluginInfo
+	on   atomic.Bool
+}
+
+func (p *oneMore) List() []core.PluginInfo {
+	i := p.info
+	i.Enabled = p.on.Load()
+	return append(p.Plugins.List(), i)
+}
+
+func (p *oneMore) SetEnabled(_ string, on bool) error { p.on.Store(on); return nil }
+
+func TestPluginFormLongQuestion(t *testing.T) {
+	g := longRig(t)
+	yes := func() plugins.Control { return g.r.ctls[g.id("long/yes")] }
+	top, end := g.r.at[g.id("long/ask")], g.r.at[g.id("long/yes")]
+	if g.key(g.r.focus_) != "long/cancel" || top.y0 < g.r.offset || end.y1 <= g.r.offset+g.r.h {
+		t.Fatalf("the focus is on %q, the question at %+v to %+v, the view at %d", g.key(g.r.focus_), top, end, g.r.offset)
+	}
+	if yes().Text != "Show the rest" {
+		t.Fatalf("the button says %q", yes().Text)
+	}
+	// Tab brings the button into view, and what is between was not on screen.
+	g.r.focus_ = g.id("long/yes")
+	g.f.reveal(g.r.focus_)
+	g.f.look()
+	seen := g.r.offset
+	for i := 0; yes().Text != "Turn on"; i++ {
+		was := g.r.offset
+		g.press("long/yes", true)
+		g.quiet()
+		if g.on() || i > 40 {
+			t.Fatalf("on %v after %d presses, before all of it was on screen", g.on(), i)
+		}
+		if i > 0 && g.r.offset <= was {
+			t.Fatalf("press %d shows nothing new", i)
+		}
+	}
+	if g.r.offset < seen-g.r.h {
+		t.Errorf("read to the end at %d, which was at %d", g.r.offset, seen)
+	}
+	g.press("long/yes", true)
+	if g.quiet(); g.on() {
+		t.Error("the press right after the last page said yes")
+	}
+	time.Sleep(hudmodel.AllowDelay)
+	g.press("long/yes", true)
+	g.until("the yes", g.on)
+}
+
+// Scrolling with the wheel tells nobody: the page looks by itself.
+func TestPluginFormSeesScrolling(t *testing.T) {
+	g := longRig(t)
+	for g.r.offset+g.r.h < g.r.content {
+		g.r.offset += 150
+		at := g.r.offset
+		end := time.Now().Add(350 * time.Millisecond)
+		for time.Now().Before(end) {
+			g.quiet()
+		}
+		g.r.offset = at
+	}
+	if s := g.r.ctls[g.id("long/yes")].Text; s != "Turn on" {
+		t.Errorf("scrolled through, the button says %q", s)
+	}
+
+	g = longRig(t)
+	g.shut = true
+	g.r.h = 100000
+	for range 6 {
+		g.quiet()
+	}
+	if s := g.r.ctls[g.id("long/yes")].Text; s != "Show the rest" {
+		t.Errorf("behind a guard it counts as read: %q", s)
 	}
 }

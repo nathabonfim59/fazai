@@ -11,6 +11,7 @@ import (
 	"github.com/nathabonfim59/fazai/docs"
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/mcp"
+	"github.com/nathabonfim59/fazai/internal/permtext"
 	"github.com/nathabonfim59/fazai/internal/tools"
 )
 
@@ -248,7 +249,11 @@ func (m *Manager) listText() string {
 		}
 		writeList(&b, "Tools", i.Tools)
 		writeList(&b, "Phrases", i.Phrases)
-		writeList(&b, "Allowed to", i.Permissions)
+		may := make([]string, len(i.Permissions))
+		for n, s := range i.Permissions {
+			may[n] = permtext.Flat(s)
+		}
+		writeList(&b, "Allowed to", may)
 		b.WriteByte('\n')
 	}
 	return clipBytes(strings.TrimSpace(b.String()), maxResult)

@@ -202,6 +202,13 @@ func (w *pluginsWindow) filter(m *msg) bool {
 				w.close()
 			}
 			return true
+		case m.message == wmKeyDown && (m.wParam == vkPrior || m.wParam == vkNext) && w.scrollsWithKeys(m.hwnd):
+			by := max(w.rows.line, w.rows.height()-2*w.rows.line)
+			if m.wParam == vkPrior {
+				by = -by
+			}
+			w.rows.scrollTo(w.rows.scroll + by)
+			return true
 		case m.message == wmMouseWheel && !w.rows.isList(m.hwnd):
 			w.rows.scrollTo(w.rows.scroll - int(int16(uint16(m.wParam>>16)))*3*w.rows.line/120)
 			return true
@@ -216,6 +223,15 @@ func (w *pluginsWindow) filter(m *msg) bool {
 	runtime.KeepAlive(m)
 	if r != 0 && m.message >= wmKeyFirst && m.message <= wmKeyLast {
 		w.revealFocus()
+	}
+	return true
+}
+
+// scrollsWithKeys reports a control that has no use for Page Up and Page Down itself.
+func (w *pluginsWindow) scrollsWithKeys(focus uintptr) bool {
+	switch w.rows.shown[w.rows.ids[focus]].Kind {
+	case plugins.KindList, plugins.KindSlider:
+		return false
 	}
 	return true
 }

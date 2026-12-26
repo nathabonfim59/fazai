@@ -37,6 +37,7 @@ type readingLive struct {
 	dir       string
 	turn      int
 	how, note string // of the next question
+	prose     bool
 }
 
 // TestLiveReading answers long and short questions with a real pointer and real keys: a long one
@@ -79,6 +80,28 @@ func TestLiveReading(t *testing.T) {
 	if w := l.h.w; w.how.Text() != l.how || w.note.Text() != "The agent says: “Lists the files\" of the folder”" || !w.how.Mapped() || !w.note.Mapped() {
 		t.Errorf("how %q, note %q", w.how.Text(), w.note.Text())
 	}
+	l.keys("esc")
+	l.wantAnswer(id + " false")
+	l.how, l.note = "", ""
+
+	// Long, in fazai's own words, on this small output: the answers are in view from the start.
+	l.prose = true
+	id = l.ask("Allow this for good?", "It will be allowed to:\n• Read files in:\n"+strings.Repeat("   ~/Work/clients/north/contracts\n", 20)+"The end", "It stays after this request, so fazai asks in Yolo mode too")
+	l.wantAllow(false)
+	l.shoot("reading-own-words")
+	if w := l.h.w; w.how.Visible() || w.note.Visible() || w.wrapMarks.Visible() || l.h.overflow {
+		t.Errorf("how %v, note %v, marks %v, overflow %v", w.how.Visible(), w.note.Visible(), w.wrapMarks.Visible(), l.h.overflow)
+	}
+	l.answersInView()
+	l.keys("esc")
+	l.wantAnswer(id + " false")
+	l.prose = false
+	// With more around it the box gives way.
+	l.how, l.note = "Runs with /bin/sh, stops after 30s, in /home/me/a/folder/with/a/long/name", "Lists the files of the folder"
+	id = l.ask("Run this command?", long, "It runs a command on your computer")
+	l.wantAllow(false)
+	l.shoot("reading-box-gives-way")
+	l.answersInView()
 	l.keys("esc")
 	l.wantAnswer(id + " false")
 	l.how, l.note = "", ""
@@ -146,7 +169,7 @@ func TestLiveReading(t *testing.T) {
 	// How it runs and what the agent says start below the edge: reading the box to its end isn't enough.
 	l.how = "Runs with /bin/sh, stops after 30s, in /home/me" + strings.Repeat("/a-long-folder", 30)
 	l.note = strings.Repeat("This only lists files. ", 40)
-	id = l.ask(strings.Repeat("Is this long question fine with you? ", 6), long, "It runs a command on your computer")
+	id = l.ask(strings.Repeat("Is this long question fine with you? ", 11), long, "It runs a command on your computer")
 	panel, inner := l.h.w.clip.VAdjustment(), l.h.w.detailScroll.VAdjustment()
 	below := func(w gtk.Widgetter) bool {
 		b, ok := gtk.BaseWidget(w).ComputeBounds(l.h.w.clip)
@@ -200,13 +223,22 @@ func (l *readingLive) ask(title, detail, risk string) string {
 	id := fmt.Sprintf("q%d", l.turn)
 	l.h.model.Apply(core.Event{Kind: core.EvState, Conversation: "reading", Turn: l.turn, State: core.StateWaiting})
 	l.h.model.Apply(core.Event{Kind: core.EvApprovalRequested, Conversation: "reading", Turn: l.turn, Approval: &core.Approval{
-		ID: id, StepID: "s", Title: title, Detail: detail, Risk: risk, How: l.how, Note: l.note, Expires: time.Now().Add(5 * time.Minute)}})
+		ID: id, StepID: "s", Title: title, Detail: detail, Risk: risk, How: l.how, Note: l.note, Prose: l.prose, Expires: time.Now().Add(5 * time.Minute)}})
 	l.h.Refresh()
 	l.settle(nil)
 	l.click(l.h.w.label)
 	l.iterate("the capsule to get the keyboard", l.h.w.win.IsActive)
 	waitIdle(l.liveHUD, hudmodel.AllowDelay+100*time.Millisecond)
 	return id
+}
+
+// answersInView wants Deny and Allow whole on screen without scrolling.
+func (l *readingLive) answersInView() {
+	l.t.Helper()
+	b, ok := l.h.w.answer.ComputeBounds(l.h.w.clip)
+	if !ok || b.Y() < 0 || int(b.Y()+b.Height()) > l.h.w.clip.Height() {
+		l.t.Errorf("the answers are at %v to %v of %d", b.Y(), b.Y()+b.Height(), l.h.w.clip.Height())
+	}
 }
 
 func (l *readingLive) input(what string, fn func(context.Context) error) {

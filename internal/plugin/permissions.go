@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/nathabonfim59/fazai/internal/permtext"
 )
 
 // pluginTools in front of an id, in permissions.tools, stands for all the tools of that plugin.
@@ -141,6 +143,11 @@ var toolMeans = func() map[string]string {
 
 // Sentences says each permission in plain words.
 func (p *Permissions) Sentences() []string {
+	return p.sentences(plainPlaces(p.Read), plainPlaces(p.Write))
+}
+
+// sentences is Sentences with read and write for the folders.
+func (p *Permissions) sentences(read, write []permtext.Place) []string {
 	var out []string
 	// One line for each kind, naming everything in it.
 	add := func(before string, items []string, after string) {
@@ -150,8 +157,12 @@ func (p *Permissions) Sentences() []string {
 	}
 	add("Reach ", p.HTTP, " on the network")
 	add("Run without asking, with anything after it: ", inQuotes(p.Commands), "")
-	add("Read files in ", p.Read, "")
-	add("Read, change and delete files in ", p.Write, "")
+	if len(read) > 0 {
+		out = append(out, filesLine(false, false, "", read))
+	}
+	if len(write) > 0 {
+		out = append(out, filesLine(true, false, "", write))
+	}
 	for _, s := range p.Secrets {
 		out = append(out, "Use the secret "+s+", once you set it")
 	}
