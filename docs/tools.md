@@ -56,6 +56,8 @@ Browser tab screenshots are separate and don't affect these coordinates.
 
 Everything a command starts ends when the command does, on Linux, Windows and macOS. That includes programs started with `&`, `nohup`, `setsid` or `start`. On Linux and macOS they are asked to end first and have 2 seconds to finish what they are writing; Windows ends them at once. The result names what was still running, by program name only. The same goes for a command that a plugin runs.
 
+Esc or taking over stops the request at once, and you can ask for something else right away. A command that doesn't end when asked is ended behind that, within a few seconds and without touching what a newer command started. fazai says so if something can't be ended.
+
 To open something that stays, fazai uses `launch_app`, `open_url` or `open_file`.
 
 - **Helpers end too.** If the command itself starts `gpg-agent`, `ssh-agent`, a Gradle daemon or a `tmux` server, that ends with it. The next command starts a new one. If you want one to stay, start it yourself. A program that keeps the clipboard filled, such as `wl-copy`, ends as well: `clipboard_set` is the tool for that.

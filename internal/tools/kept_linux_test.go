@@ -243,3 +243,48 @@ func TestOpenedAppsOutliveCommands(t *testing.T) {
 		})
 	}
 }
+
+// A stop returns at once under EndBehind and its outcome follows; a time limit still waits.
+func TestEndBehind(t *testing.T) {
+	for _, timeout := range []bool{false, true} {
+		dir := t.TempDir()
+		deaf, pidFile := stayer(t, dir, "deaf", `trap '' TERM; while :; do sleep 0.05; done`)
+		ctx, cancel := context.WithCancel(boundedCtx(t))
+		defer cancel()
+		taken := make(chan (<-chan error), 1)
+		ctx = EndBehind(ctx, func(over <-chan error) { taken <- over })
+		if timeout {
+			var done context.CancelFunc
+			ctx, done = context.WithTimeout(ctx, time.Second)
+			defer done()
+		}
+		var stopped time.Time
+		var id procID
+		seen := make(chan struct{})
+		go func() {
+			defer close(seen)
+			for ok := false; !ok; time.Sleep(5 * time.Millisecond) {
+				id, ok = readProcFile(pidFile)
+			}
+			if stopped = time.Now(); !timeout {
+				cancel()
+			}
+		}()
+		_, err := execRunner{}.Run(ctx, all(dir, "setsid "+deaf+" &", pidFile, "sleep 10"))
+		<-seen
+		took := time.Since(stopped)
+		if timeout {
+			if !errors.Is(err, context.DeadlineExceeded) || id.alive() || len(taken) != 0 {
+				t.Errorf("a time limit: %v, still there %t", err, id.alive())
+			}
+			continue
+		}
+		if !errors.Is(err, context.Canceled) || took > 500*time.Millisecond || !id.alive() {
+			t.Fatalf("a stop: %v after %s", err, took)
+		}
+		var ke *GroupKillError
+		if err := <-<-taken; errors.As(err, &ke) || id.alive() {
+			t.Errorf("behind it: %v, still there %t", err, id.alive())
+		}
+	}
+}
