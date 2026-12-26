@@ -80,6 +80,12 @@ func (l *hudLoop) paintFrame() error {
 	if err := l.painter.paint(&l.rest, Target{}); err != nil {
 		return err
 	}
+	opening := l.frame == nil
+	if opening {
+		l.motion.setReduced(l.plat.reducedMotion(), l.now())
+	}
+	l.motion.show(l.painter.current(), opening)
+	l.painter.drawMark(&l.rest, l.motion.field, l.motion.tint.Color())
 	for i := range l.painter.tiles {
 		if l.painter.tiles[i].target.Action == ActionBody {
 			l.cuts[i].touch() // the capsule's own window shows it

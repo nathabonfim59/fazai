@@ -150,6 +150,56 @@ func (l *layered) present(hwnd windows.HWND, c *canvas, x, y int) error {
 	return nil
 }
 
+// presentPart is present for a canvas of which only part changed since the last one: that part's
+// rows are copied, and Windows composes no more than that. When that fails the whole is shown.
+func (l *layered) presentPart(hwnd windows.HWND, c *canvas, x, y int, part pxRect) error {
+	part = part.intersect(c.bounds())
+	if l.d == nil || l.d.w != c.w || l.d.h != c.h || part.empty() || l.updatePart(hwnd, c, x, y, part) != nil {
+		return l.present(hwnd, c, x, y)
+	}
+	return nil
+}
+
+func (l *layered) updatePart(hwnd windows.HWND, c *canvas, x, y int, part pxRect) error {
+	px, err := int32Of(x)
+	if err != nil {
+		return err
+	}
+	py, err := int32Of(y)
+	if err != nil {
+		return err
+	}
+	// The DIB may still be read by an earlier batched call; flush before overwriting it.
+	if err := flush(); err != nil {
+		return err
+	}
+	to := l.d.pixels()
+	for row := part.y0; row < part.y1; row++ {
+		i, j := (row*c.w+part.x0)*4, (row*c.w+part.x1)*4
+		copy(to[i:j], c.pix[i:j])
+	}
+	pos, sz, src := point{px, py}, size{int32(c.w), int32(c.h)}, point{}
+	blend := blendFunction{op: acSrcOver, alpha: 0xff, format: acSrcAlpha}
+	dirty := rect{int32(part.x0), int32(part.y0), int32(part.x1), int32(part.y1)}
+	info := updateLayeredInfo{pos: &pos, sz: &sz, src: l.d.dc, srcPos: &src, blend: &blend, flags: ulwAlpha, dirty: &dirty}
+	info.size = uint32(unsafe.Sizeof(info))
+	// ABI: UpdateLayeredWindowIndirect(HWND, const UPDATELAYEREDWINDOWINFO*) returns BOOL. The
+	// structure points at Go memory, pinned with it for the call; Windows keeps none of it.
+	var pin runtime.Pinner
+	defer pin.Unpin()
+	pin.Pin(&pos)
+	pin.Pin(&sz)
+	pin.Pin(&src)
+	pin.Pin(&blend)
+	pin.Pin(&dirty)
+	r, lastErr := call(procUpdateLayeredWindowIndirect, uintptr(hwnd), uintptr(unsafe.Pointer(&info)))
+	runtime.KeepAlive(&info)
+	if r == 0 {
+		return failed("update part of a layered window", lastErr)
+	}
+	return nil
+}
+
 // ensure keeps a w×h DIB, reusing the current one when it already has that size.
 func (l *layered) ensure(w, h int) error {
 	if l.d != nil && l.d.w == w && l.d.h == h {

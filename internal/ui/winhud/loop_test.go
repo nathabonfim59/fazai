@@ -82,6 +82,7 @@ func TestApprovalShowsCapsuleWithButtonWindowsOverIt(t *testing.T) {
 
 func TestLevelEventsNeverRepresent(t *testing.T) {
 	r := newLoopRig(t, core.Status{State: core.StateListening})
+	r.l.settle() // the dots' picture due by now
 	before := r.passive().presents
 	for i := range 20 {
 		r.event(core.Event{Kind: core.EvLevel, Level: float64(i) / 20})

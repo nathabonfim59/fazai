@@ -41,6 +41,8 @@ type loopPlatform interface {
 	// setTimer arms the one timer to fire once after d, replacing an armed one.
 	setTimer(d time.Duration) error
 	stopTimer() error
+	// reducedMotion reads whether the user turned the system's animations off.
+	reducedMotion() bool
 	// copyText puts text on the clipboard and then calls done, on the UI thread before a settle.
 	// It never makes the caller wait for another program.
 	copyText(text string, done func(error))
@@ -161,6 +163,8 @@ type hudLoop struct {
 	pages      pagingInput
 	reply      replyInput
 
+	motion motion
+
 	dirty, placeDirty, displaysDirty bool
 
 	// views are the screens plugins show, nil without any stage. They come after the capsule in
@@ -178,7 +182,7 @@ func newHUDLoop(plat loopPlatform, ov loopOverlay, ctl core.Controller, now func
 	if now == nil {
 		now = time.Now
 	}
-	return &hudLoop{plat: plat, ov: ov, ctl: ctl, now: now, fail: fail}
+	return &hudLoop{plat: plat, ov: ov, ctl: ctl, now: now, fail: fail, motion: newMotion()}
 }
 
 // start seeds the HUD from st, which the caller read after subscribing so no event falls
@@ -319,6 +323,9 @@ func (l *hudLoop) step() error {
 	if err := l.syncHover(); err != nil {
 		return err
 	}
+	if err := l.syncMotion(); err != nil {
+		return err
+	}
 	l.syncPages()
 	if l.views != nil {
 		l.viewsNext = l.views.step(l.now())
@@ -439,6 +446,9 @@ func (l *hudLoop) rearm() error {
 	}
 	if v := live(l.viewsNext); !v.IsZero() && (next.IsZero() || v.Before(next)) {
 		next = v
+	}
+	if m := live(l.motion.next); !m.IsZero() && (next.IsZero() || m.Before(next)) {
+		next = m
 	}
 	if next.Equal(l.armed) {
 		return nil

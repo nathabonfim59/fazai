@@ -195,7 +195,6 @@ func TestPaintRefusesAnUnfittedDestination(t *testing.T) {
 func TestPaintLeavesNoStalePixels(t *testing.T) {
 	p, _ := newTestPainter(t, 144)
 	prepareOK(t, p, fullView(core.StateWaiting), Bounds{W: 1706, H: 924})
-	want := paintFor(t, p)(Target{})
 	var dst canvas
 	if err := p.fit(&dst); err != nil {
 		t.Fatal(err)
@@ -206,7 +205,7 @@ func TestPaintLeavesNoStalePixels(t *testing.T) {
 	if err := p.paint(&dst, Target{}); err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(dst.pix, want.pix) {
+	if !bytes.Equal(dst.pix, p.base.pix) {
 		t.Error("stale pixels survived a paint")
 	}
 }

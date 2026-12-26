@@ -196,25 +196,6 @@ func (c *canvas) strokeInside(r pxRect, rad, lw float64, p premul) {
 	}
 }
 
-// fillEllipse fills the ellipse inscribed in r.
-func (c *canvas) fillEllipse(r pxRect, p premul) {
-	if r.empty() {
-		return
-	}
-	rx, ry := float64(r.w())/2, float64(r.h())/2
-	cx, cy := float64(r.x0)+rx, float64(r.y0)+ry
-	clip := r.intersect(c.bounds())
-	for y := clip.y0; y < clip.y1; y++ {
-		i := (y*c.w + clip.x0) * 4
-		for x := clip.x0; x < clip.x1; x, i = x+1, i+4 {
-			dx, dy := (float64(x)+0.5-cx)/rx, (float64(y)+0.5-cy)/ry
-			// Distance to the edge in pixels, scaled by the shorter radius.
-			d := (math.Hypot(dx, dy) - 1) * min(rx, ry)
-			c.over(i, p, coverage(0.5-d))
-		}
-	}
-}
-
 // mask is a coverage image, one byte per pixel (0 none, 255 full), w*h bytes.
 type mask struct {
 	cov  []byte

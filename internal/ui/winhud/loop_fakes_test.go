@@ -75,6 +75,8 @@ type loopPlatformFake struct {
 	ss         []screen
 	ssErr      error
 	current    int // the monitor in use
+	reduced    bool
+	looks      int // times reduced was read
 	surfaces   []*loopSurface
 	surfaceErr error
 	texts      []*cells
@@ -93,6 +95,8 @@ func (p *loopPlatformFake) copyText(text string, done func(error)) {
 }
 
 func (p *loopPlatformFake) screens() ([]screen, error) { return slices.Clone(p.ss), p.ssErr }
+
+func (p *loopPlatformFake) reducedMotion() bool { p.looks++; return p.reduced }
 
 func (p *loopPlatformFake) inUse([]screen) int { return p.current }
 

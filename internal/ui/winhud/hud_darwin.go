@@ -371,6 +371,12 @@ func (p *macPlatform) screens() ([]screen, error) {
 	return ss, nil
 }
 
+// reducedMotion is "Reduce motion" in macOS's accessibility settings.
+func (p *macPlatform) reducedMotion() bool {
+	_, reduced := p.host.looks()
+	return reduced
+}
+
 // inUse is the display with the keyboard focus. ss is in the order of the host's list.
 func (p *macPlatform) inUse(ss []screen) int {
 	if i := p.host.mainScreen(); i < len(ss) {

@@ -17,10 +17,11 @@ var (
 	gdi32  = windows.NewLazySystemDLL("gdi32.dll")
 	shcore = windows.NewLazySystemDLL("shcore.dll")
 
-	procUpdateLayeredWindow = user32.NewProc("UpdateLayeredWindow")
-	procMonitorFromRect     = user32.NewProc("MonitorFromRect")
-	procMonitorFromWindow   = user32.NewProc("MonitorFromWindow")
-	procGetMonitorInfoW     = user32.NewProc("GetMonitorInfoW")
+	procUpdateLayeredWindow         = user32.NewProc("UpdateLayeredWindow")
+	procUpdateLayeredWindowIndirect = user32.NewProc("UpdateLayeredWindowIndirect")
+	procMonitorFromRect             = user32.NewProc("MonitorFromRect")
+	procMonitorFromWindow           = user32.NewProc("MonitorFromWindow")
+	procGetMonitorInfoW             = user32.NewProc("GetMonitorInfoW")
 
 	procCreateCompatibleDC    = gdi32.NewProc("CreateCompatibleDC")
 	procDeleteDC              = gdi32.NewProc("DeleteDC")
@@ -89,6 +90,20 @@ type bitmapInfo struct {
 
 // blendFunction is BLENDFUNCTION: four bytes.
 type blendFunction struct{ op, flags, alpha, format uint8 }
+
+// updateLayeredInfo is UPDATELAYEREDWINDOWINFO, with Go's own padding where C puts it.
+type updateLayeredInfo struct {
+	size   uint32
+	dst    uintptr
+	pos    *point
+	sz     *size
+	src    uintptr
+	srcPos *point
+	key    uint32
+	blend  *blendFunction
+	flags  uint32
+	dirty  *rect
+}
 
 // The documented sizes, the same on every architecture; native tests assert them as well.
 const (

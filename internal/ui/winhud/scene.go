@@ -18,6 +18,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/hud/layout"
 	"github.com/nathabonfim59/fazai/internal/ui/hudmodel"
+	"github.com/nathabonfim59/fazai/internal/ui/icon"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
@@ -143,9 +144,13 @@ type Frame struct {
 	Plate    style.RGB
 	Hairline style.RGB
 
-	// Dot is the status mark; empty when there is none.
-	Dot      layout.Rect
+	// Lead is where the header's mark goes, empty when there is none: the moving dots, or the
+	// icon Mark names. The loop draws it (painter.drawMark), in DotColor once it settles.
+	Lead     layout.Rect
+	Mark     icon.Icon
 	DotColor style.RGB
+	// Bolt is the icon before the Yolo marker; empty when there is no room for it.
+	Bolt layout.Rect
 
 	Fills   []Fill
 	Texts   []Text
@@ -297,7 +302,7 @@ const (
 	boxPadX    = style.Space12
 	boxPadY    = style.Space8
 	// minLead is the room the label or words keep before the capsule widens for them.
-	minLead = style.Space48
+	minLead = 2 * style.Space48
 )
 
 // composeScene lays out s, which v was presented as: Scene carries the glow accent, while the
@@ -321,7 +326,7 @@ func composeScene(s layout.Scene, v hudmodel.View, m Measurer, b Bounds, pg *pag
 
 	h := newHeader(s, st, m)
 	acts := actionButtons(s, m)
-	w := max(layout.Width(s.Shape, b.W), h.width(true), buttonsWidth(acts)+2*padX)
+	w := max(layout.FitWidth(s.Shape, h.width(true)-2*layout.Border, b.W), h.width(true), buttonsWidth(acts)+2*padX)
 	if b.W > 0 {
 		w = min(w, b.W)
 	}

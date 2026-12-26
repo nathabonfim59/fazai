@@ -8,6 +8,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
+	"github.com/nathabonfim59/fazai/internal/ui/hud/dots"
 	"github.com/nathabonfim59/fazai/internal/ui/hud/layout"
 	"github.com/nathabonfim59/fazai/internal/ui/hudmodel"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
@@ -67,8 +68,13 @@ func checkFrame(t *testing.T, name string, f Frame, m Measurer) {
 	}
 	var boxes []layout.Rect
 	var what []string
-	if !f.Dot.Empty() {
-		boxes, what = append(boxes, f.Dot), append(what, "dot")
+	for name, r := range map[string]layout.Rect{"mark": f.Lead, "bolt": f.Bolt} {
+		if !r.Empty() {
+			boxes, what = append(boxes, r), append(what, name)
+			if !inside(r, f.W, f.H) {
+				t.Errorf("%s: %s at %+v outside %dx%d", name, name, r, f.W, f.H)
+			}
+		}
 	}
 	for _, tx := range f.Texts {
 		if tx.S == "" {
@@ -272,6 +278,9 @@ func TestStateColorsUseReadableRoles(t *testing.T) {
 	if idle.DotColor != style.HUDMuted {
 		t.Errorf("idle Yolo dot %v, want muted", idle.DotColor)
 	}
+	if !idle.Lead.Empty() || idle.Bolt.Empty() {
+		t.Errorf("the idle marker has the mark %v and the bolt %v, want the bolt alone", idle.Lead, idle.Bolt)
+	}
 	allow, _ := button(compose(fullView(core.StateWaiting), &mono{}, Bounds{}), ActionAllow)
 	if !allow.Primary || allow.Fill != style.HUDPrimaryFill || allow.Label.Color != style.HUDPrimaryText {
 		t.Errorf("Allow is not the primary action: %+v", allow)
@@ -292,7 +301,7 @@ func TestYoloReservedWithLongContent(t *testing.T) {
 	for name, v := range views {
 		v.Yolo = true
 		// 54 is the marker alone at mono's 6 px meta advance; 70 is the marker with less than
-		// its padding; 100 drops the dot and controls.
+		// its padding; 100 drops the mark and controls.
 		for _, mw := range []int{0, 54, 70, 100, 160, 260, 320, 480, 1920} {
 			m := &mono{}
 			f := compose(v, m, Bounds{W: mw, H: 600})
@@ -319,7 +328,7 @@ func TestNarrowHeaderGivesWayInOrder(t *testing.T) {
 		Step: hudmodel.Step{Title: "Abrindo as configurações de rede"}}
 	yoloW, countW := m.Advance(yoloLabel, FontMeta), m.Advance(copybook.StepN(12), FontMeta)
 	stopW := m.Advance(copybook.Text(copybook.HUDStop), FontLabel) + 2*buttonPadX
-	all := 2*padX + style.StatusDot + yoloW + countW + stopW + 3*gap
+	all := 2*padX + int(dots.Width) + boltSize + boltGap + yoloW + countW + stopW + 3*gap
 	cases := []struct {
 		w                   int
 		count, dot, control bool
@@ -333,9 +342,9 @@ func TestNarrowHeaderGivesWayInOrder(t *testing.T) {
 		f := compose(v, m, Bounds{W: c.w})
 		checkFrame(t, fmt.Sprint(c.w), f, m)
 		_, stop := button(f, ActionStop)
-		if f.W > c.w || hasText(f, copybook.StepN(12)) != c.count || f.Dot.Empty() == c.dot || stop != c.control || !hasText(f, yoloLabel) {
+		if f.W > c.w || hasText(f, copybook.StepN(12)) != c.count || f.Lead.Empty() == c.dot || stop != c.control || !hasText(f, yoloLabel) {
 			t.Errorf("on %d: %dx%d count=%v dot=%v stop=%v %q", c.w, f.W, f.H,
-				hasText(f, copybook.StepN(12)), !f.Dot.Empty(), stop, texts(f))
+				hasText(f, copybook.StepN(12)), !f.Lead.Empty(), stop, texts(f))
 		}
 	}
 }
@@ -534,7 +543,7 @@ func TestHitEdgesAndGaps(t *testing.T) {
 			t.Errorf("the gap at x=%d hits %+v", x, got)
 		}
 	}
-	if _, ok := hitButton(&f, f.Dot.X, f.Dot.Y); ok {
+	if _, ok := hitButton(&f, f.Lead.X, f.Lead.Y); ok {
 		t.Error("the status dot is a button")
 	}
 	for _, tx := range f.Texts {
@@ -557,8 +566,13 @@ func TestWidthsFollowLayout(t *testing.T) {
 	}
 	for shape, v := range cases {
 		f := compose(v, m, Bounds{W: 1920, H: 1080})
-		if f.Scene.Shape != shape || f.W != layout.Width(shape, 1920) {
-			t.Errorf("shape %d: %dx%d, want width %d", shape, f.W, f.H, layout.Width(shape, 1920))
+		want := layout.Width(shape, 1920)
+		if shape == layout.Island { // it hugs its header
+			last := f.Buttons[len(f.Buttons)-1].Box
+			want = last.X + last.W + padX
+		}
+		if f.Scene.Shape != shape || f.W < want || f.W > want+1 {
+			t.Errorf("shape %d: %dx%d, want width %d", shape, f.W, f.H, want)
 		}
 		if shape != layout.Panel && f.H != layout.Height(shape, 0, 1080) {
 			t.Errorf("shape %d: height %d", shape, f.H)

@@ -99,14 +99,16 @@ in place (timers, counts).
 - Radii: xs 2, sm 4, md 6 (buttons, fields), lg 8 (cards, panels), xl 10 (modals).
   Capsule 14 with concentric insides (chip 10, row 8, button 6).
 - Capsule grammar: island 40 high and as wide as its header, banner 44, expanded panel ~360–420
-  wide, header 36, rows 44, close box 28, answer buttons and the entry 32, status dot 8.
+  wide, header 36, rows 44, close box 28, answer buttons and the entry 32.
 
 ## Capsule
 
 - **Mark.** The dot field shows while fazai listens or works. States that hold still show a line
   icon in the state's color: a hand while waiting, bars in a circle when paused, a circled check
   when done and a circled exclamation after an error. The entry has a pencil and a lone notice an
-  "i". The idle Yolo marker is a bolt and its words, with nothing else.
+  "i". The idle Yolo marker is a bolt and its words, with nothing else. All systems draw the same
+  field and icons. Windows and macOS show about 32 pictures a second (`winhud/loop_motion.go`),
+  and no timer runs once the mark holds still, or while fazai captures the screen or clicks.
 - **Words.** The state's name, the step and the settled words use the label color. Words that may
   still change are muted, in the same upright type.
 - **Corner button.** One cross at the right end. At rest it is Close, which dismisses and never

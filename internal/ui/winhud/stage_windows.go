@@ -64,13 +64,18 @@ func (winStage) look() viewLook {
 		}
 		k.Close()
 	}
+	l.reduced = animationsOff()
+	return l
+}
+
+// animationsOff reads "Animation effects" in Windows' accessibility settings.
+func animationsOff() bool {
 	on := int32(1)
 	// ABI: SystemParametersInfoW(UINT action, UINT, PVOID, UINT) returns BOOL and stores a BOOL
 	// at the pointer, Go memory kept alive for the call.
 	call(procSystemParametersInfoW, spiGetClientAreaAnimation, 0, uintptr(unsafe.Pointer(&on)), 0)
 	runtime.KeepAlive(&on)
-	l.reduced = on == 0
-	return l
+	return on == 0
 }
 
 // typing: the HUD's other windows here take the foreground themselves, and a view under them

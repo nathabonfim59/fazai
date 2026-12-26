@@ -113,6 +113,8 @@ func (*winPlatform) inUse(ss []screen) int {
 	return -1
 }
 
+func (p *winPlatform) reducedMotion() bool { return animationsOff() }
+
 // isWork reports whether the foreground window says where the user works. The desktop and the
 // taskbar don't, nor does a hidden window: fazai's tray menu leaves one in the foreground.
 func isWork(fg windows.HWND) bool {

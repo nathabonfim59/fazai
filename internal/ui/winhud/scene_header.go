@@ -3,15 +3,25 @@ package winhud
 import (
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
+	"github.com/nathabonfim59/fazai/internal/ui/hud/dots"
 	"github.com/nathabonfim59/fazai/internal/ui/hud/layout"
 	"github.com/nathabonfim59/fazai/internal/ui/hudmodel"
+	"github.com/nathabonfim59/fazai/internal/ui/icon"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
-// header is the capsule's top row before it has a width: the dot and lead (status label, step
-// title or live words) on the left; the Yolo marker, step counter and one control on the right.
+// The Yolo marker's bolt, a little under the text it stands beside, and its gap.
+const (
+	boltSize = style.Space12
+	boltGap  = style.Space4
+)
+
+// header is the capsule's top row before it has a width: the mark and lead (status label,
+// step title or live words) on the left; the Yolo marker, step counter and one control on the right.
 type header struct {
-	dot          bool
+	mark         icon.Icon // "" for the dots
+	markW        int       // 0 without a mark
+	bolt         bool
 	label        string
 	stable, tent string
 	leadNeed     int // the lead width the capsule widens for, up to the monitor
@@ -23,7 +33,12 @@ type header struct {
 }
 
 func newHeader(s layout.Scene, st core.State, m Measurer) header {
-	h := header{dot: true}
+	h := header{markW: int(dots.Width)}
+	if l := layout.LeadFor(s); l.None {
+		h.markW = 0
+	} else if l.Icon != "" {
+		h.mark, h.markW = l.Icon, style.IconSize
+	}
 	if s.Stable != "" || s.Tentative != "" {
 		h.stable, h.tent = oneLine(s.Stable, true), oneLine(s.Tentative, false)
 		h.leadNeed = min(m.Advance(h.stable+" "+h.tent, FontLabel), minLead)
@@ -36,7 +51,7 @@ func newHeader(s layout.Scene, st core.State, m Measurer) header {
 	if s.Yolo {
 		// The exact copybook label, never cut: it is the one sign that approvals are skipped.
 		h.yolo = copybook.Text(copybook.HUDYolo)
-		h.yoloW = m.Advance(h.yolo, FontMeta)
+		h.yoloW, h.bolt = m.Advance(h.yolo, FontMeta), true
 	}
 	if s.Count != "" {
 		h.count = oneLine(s.Count, false)
@@ -59,9 +74,9 @@ func statusLabel(st core.State) string {
 
 // width is what the row needs at full padding, with the lead's minimum when lead is set.
 func (h *header) width(lead bool) int {
-	w := 2 * padX
-	if h.dot {
-		w += style.StatusDot
+	w := 2*padX + h.markW
+	if h.bolt {
+		w += boltSize + boltGap
 	}
 	n := 0
 	for _, iw := range []int{h.yoloW, h.countW, h.controlW()} {
@@ -74,7 +89,7 @@ func (h *header) width(lead bool) int {
 		w += h.leadNeed
 		n++
 	}
-	if h.dot && n > 0 {
+	if h.markW > 0 && n > 0 {
 		n++
 	}
 	return w + max(0, n-1)*gap
@@ -88,15 +103,17 @@ func (h *header) controlW() int {
 }
 
 // fit gives way on a narrow monitor, least important first: the lead shrinks (in place), then
-// the counter, the dot and the control go. The Yolo marker stays whole; when the monitor is
+// the counter, the mark, the bolt and the control go. The Yolo marker's words stay whole; when the monitor is
 // narrower than it and its padding, the padding gives way. It returns the padding to use.
 func (h *header) fit(w int) int {
 	for h.width(false) > w {
 		switch {
 		case h.count != "":
 			h.count, h.countW = "", 0
-		case h.dot:
-			h.dot = false
+		case h.markW > 0:
+			h.markW = 0
+		case h.bolt:
+			h.bolt = false
 		case h.control != nil:
 			h.control = nil
 		default:
@@ -111,9 +128,13 @@ func (h *header) place(f *Frame, w, hh int, accentText style.RGB, m Measurer) {
 	pad := h.fit(w)
 	y := layout.Border
 	x, right := pad, w-pad
-	if h.dot {
-		f.Dot = layout.Rect{X: x, Y: y + (hh-style.StatusDot)/2, W: style.StatusDot, H: style.StatusDot}
-		x += style.StatusDot + gap
+	if h.markW > 0 {
+		mh := style.IconSize
+		if h.mark == "" {
+			mh = int(dots.Height)
+		}
+		f.Mark, f.Lead = h.mark, layout.Rect{X: x, Y: y + (hh-mh)/2, W: h.markW, H: mh}
+		x += h.markW + gap
 	}
 	if h.control != nil {
 		right -= h.control.Box.W
@@ -130,6 +151,10 @@ func (h *header) place(f *Frame, w, hh int, accentText style.RGB, m Measurer) {
 		}
 		right -= it.w
 		f.Texts = append(f.Texts, Text{S: it.s, Font: FontMeta, Color: style.HUDMuted, Box: layout.Rect{X: right, Y: y, W: it.w, H: hh}})
+		if h.bolt && it.s == h.yolo {
+			right -= boltSize + boltGap
+			f.Bolt = layout.Rect{X: right, Y: y + (hh-boltSize)/2, W: boltSize, H: boltSize}
+		}
 		right -= gap
 	}
 	avail := right - x // right sits one gap left of the nearest item, or at the padding

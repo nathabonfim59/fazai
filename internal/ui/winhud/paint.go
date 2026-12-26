@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/hud/layout"
 	"github.com/nathabonfim59/fazai/internal/ui/hudmodel"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
@@ -41,7 +42,10 @@ type painter struct {
 	arena  []byte   // the masks' coverage, reused frame to frame
 	boxes  []pxRect // the masks' device boxes while rasterizing, reused
 
-	base  canvas      // the frame at rest, every button unhovered
+	icons      [2]iconAt // the mark's and the bolt's last drawing
+	mark, bolt mask      // the frame's, empty without one
+
+	base  canvas      // the frame at rest, every button unhovered and no mark (drawMark)
 	tiles []hoverTile // one per button: its device rectangle drawn hovered
 }
 
@@ -87,6 +91,10 @@ func (p *painter) prepare(v hudmodel.View, b Bounds) (changed bool, err error) {
 		return false, nil
 	}
 	if err := p.rasterize(f); err != nil {
+		p.fail()
+		return true, err
+	}
+	if err := p.prepareIcons(f); err != nil {
 		p.fail()
 		return true, err
 	}
@@ -280,8 +288,9 @@ func (p *painter) render(f *Frame, base *canvas, tiles []hoverTile) error {
 	if f.Border > 0 {
 		base.strokeInside(whole, sc.devf(f.Radius), max(1, sc.devf(f.Border)), opaque(f.Hairline))
 	}
-	if !f.Dot.Empty() {
-		base.fillEllipse(sc.rect(f.Dot), opaque(f.DotColor))
+	if c, ok := style.Accent(core.StateWaiting); ok && !f.Bolt.Empty() {
+		at := sc.rect(f.Bolt)
+		base.stamp(p.bolt, at.x0, at.y0, c.Dot, whole)
 	}
 	for _, fl := range f.Fills {
 		base.fillRoundRect(sc.rect(fl.Box), sc.devf(fl.Radius), opaque(fl.Color))

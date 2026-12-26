@@ -292,6 +292,14 @@ func (w *hudWindow) present(c *canvas, x, y int) error {
 	return w.surf.present(w.hwnd, c, x, y)
 }
 
+// presentPart shows a change inside part of what the window already shows.
+func (w *hudWindow) presentPart(c *canvas, x, y int, part pxRect) error {
+	if w.hwnd == 0 {
+		return errors.New("winhud: HUD window is destroyed")
+	}
+	return w.surf.presentPart(w.hwnd, c, x, y, part)
+}
+
 // destroy destroys the window and frees its bitmap. It is idempotent.
 func (w *hudWindow) destroy() error {
 	var errs []error
