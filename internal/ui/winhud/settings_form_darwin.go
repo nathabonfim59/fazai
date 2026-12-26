@@ -74,17 +74,6 @@ func macControls(perms []Permission) []ctlSpec {
 	return append(out, slices.DeleteFunc(settings[at:], func(s ctlSpec) bool { return s.id >= ctlStartHeading && s.id <= ctlStartNote })...)
 }
 
-// plainLabel is a label without its Alt mnemonic, which macOS does not have. A mnemonic's "&" is
-// right before its letter; one between spaces is text.
-func plainLabel(s string) string {
-	for i := 0; i+1 < len(s); i++ {
-		if s[i] == '&' && s[i+1] != ' ' {
-			return s[:i] + s[i+1:]
-		}
-	}
-	return s
-}
-
 // permState is what the window knows of one permission.
 type permState struct {
 	known, granted bool

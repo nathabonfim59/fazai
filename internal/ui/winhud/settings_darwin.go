@@ -146,19 +146,11 @@ func (m *macSettings) make() (err error) {
 			group[g.first+ctlID(j)] = i
 		}
 	}
-	before := ""
+	names := fieldNames(m.specs)
 	for _, s := range m.specs {
 		c := cocoa.Control{
 			ID: int(s.id), Kind: macKinds[s.kind], Text: plainLabel(s.text), Body: !s.id.header(),
-			Muted: mutedText(s.id), Group: group[s.id],
-		}
-		switch s.kind {
-		case kindEdit, kindList:
-			c.Name = before
-		case kindText:
-			if !c.Muted {
-				before = c.Text
-			}
+			Muted: mutedText(s.id) || s.id == ctlSetupIntro || s.id == ctlPermissionHint, Group: group[s.id], Name: names[s.id],
 		}
 		if i, ok := permissionOf(s.id, len(m.perms)); ok {
 			c.Name = copybook.SetupPermissionButton(m.perms[i].Title)
@@ -187,16 +179,6 @@ var macKinds = map[ctlKind]cocoa.ControlKind{
 	kindText: cocoa.ControlText, kindHeading: cocoa.ControlHeading, kindButton: cocoa.ControlButton,
 	kindRadio: cocoa.ControlRadio, kindCheck: cocoa.ControlCheck, kindEdit: cocoa.ControlEdit,
 	kindList: cocoa.ControlList, kindMessage: cocoa.ControlMessage,
-}
-
-// mutedText reports the texts that explain the control beside them.
-func mutedText(id ctlID) bool {
-	switch id {
-	case ctlApplied, ctlAgentHint, ctlEffortHint, ctlApprovalsHint, ctlTakeoverHint, ctlLanguageHint, ctlFollowUpHint,
-		ctlSpeakStepsHint, ctlSpeakRepliesHint, ctlSpeakLocalHint, ctlSpeakEngineHint, ctlVoiceENHint, ctlVoicePTHint, ctlVoicesHidden, ctlOverlayHint, ctlEdgeHint, ctlThemeHint, ctlHTMLHint, ctlTalkHint, ctlTypeHint, ctlStartHint, ctlSetupIntro, ctlPermissionHint:
-		return true
-	}
-	return false
 }
 
 // refresh sets every control from the models and lays the window out.
