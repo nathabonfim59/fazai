@@ -2,11 +2,13 @@
 
 package main
 
-// Opt-in live test of windows, focus_window, elements, click_element and set_text under sway, with
-// real GTK windows (Wayland and X11) that write down what reaches them. It gets everything from
-// desktopBackends, as the daemon does. Run it on Boat only:
+// Opt-in live test of windows, focus_window, elements, click_element and set_text under sway and
+// Hyprland, with real GTK windows (Wayland and X11) that write down what reaches them. It gets
+// everything from desktopBackends, as the daemon does. What only the compositor can do, such as
+// making tabs, is in windows_wm_live_test.go. Run it on Boat only:
 //
 //	scripts/ci.sh env FAZAI_LIVE_UI=1 internal/ui/testdata/live-outputs.sh windows
+//	scripts/ci.sh env FAZAI_LIVE_UI=1 internal/ui/testdata/live-hyprland.sh windows
 
 import (
 	"bytes"
@@ -83,18 +85,10 @@ func runWindowApp(title, log string) int {
 type windowRig struct {
 	t    *testing.T
 	env  uitest.OutputEnv
+	wm   liveWM
 	be   backends
 	reg  *tools.Registry
 	logs map[string]string
-}
-
-func (r *windowRig) swaymsg(args ...string) string {
-	r.t.Helper()
-	out, err := exec.Command("swaymsg", append([]string{"-s", r.env.SwaySock, "-r"}, args...)...).CombinedOutput()
-	if err != nil {
-		r.t.Fatalf("swaymsg %q: %v: %s", args, err, out)
-	}
-	return string(out)
 }
 
 func (r *windowRig) until(what string, ok func() bool) {
@@ -155,7 +149,7 @@ func (r *windowRig) window(title string) desktop.Window {
 	return desktop.Window{}
 }
 
-// start opens a window on the focused workspace and waits until sway shows it.
+// start opens a window on the focused workspace and waits until the compositor shows it.
 func (r *windowRig) start(title string, env ...string) desktop.Window {
 	r.t.Helper()
 	pid, _ := r.launch(title, env...)
@@ -192,7 +186,7 @@ func (r *windowRig) logged(title string) string {
 }
 
 // landed clicks at a place of the window and has the window say where that was, so Bounds is
-// checked against the application itself and not against another number of sway's.
+// checked against the application itself and not against another number of the compositor's.
 func (r *windowRig) landed(title string) {
 	r.t.Helper()
 	w := r.window(title)
@@ -266,6 +260,65 @@ func (r *windowRig) elements(title string) {
 	r.until(fmt.Sprintf("a pointer click at the bounds %+v of the button in %s", b, title), func() bool { return presses() == n+2 })
 }
 
+// typed puts text into the window's field with keys or the input method, as the type tool does.
+func (r *windowRig) typed(title string) {
+	r.t.Helper()
+	ctx := context.Background()
+	r.focus(title)
+	b := r.window(title).Bounds
+	if err := r.be.Input.Click(ctx, desktop.Point{X: b.X + 80, Y: b.Y + 97}, desktop.ButtonLeft, 1); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := r.be.Input.Keys(ctx, []string{"ctrl", "a"}); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := r.be.Input.Type(ctx, "Ação 5€ "+title); err != nil {
+		r.t.Fatal(err)
+	}
+	r.until("typing in "+title+": "+r.logged(title), func() bool { return strings.HasSuffix(r.logged(title), "text Ação 5€ "+title+"\n") })
+}
+
+// sameAsGrim compares fazai's picture of a monitor with grim's, which has its own code for the
+// scale and the rotation.
+func (r *windowRig) sameAsGrim(output string) {
+	r.t.Helper()
+	got, err := r.be.Screen.Capture(context.Background(), output)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	file := filepath.Join(r.t.TempDir(), "grim.ppm")
+	if out, err := exec.Command("grim", "-t", "ppm", "-s", fmt.Sprint(got.Output.Scale), "-o", output, file).CombinedOutput(); err != nil {
+		r.t.Fatalf("grim: %v: %s", err, out)
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	var w, h, depth int
+	if _, err := fmt.Sscanf(string(data[:min(len(data), 40)]), "P6\n%d %d\n%d", &w, &h, &depth); err != nil {
+		r.t.Fatal(err)
+	}
+	data = data[len(data)-3*w*h:]
+	b := got.Image.Bounds()
+	if b.Dx() != w || b.Dy() != h {
+		r.t.Errorf("%s: fazai's picture is %v, grim's %dx%d (%+v)", output, b.Size(), w, h, got.Output)
+		return
+	}
+	differ := 0
+	for y := range h {
+		for x := range w {
+			c, g := got.Image.RGBAAt(b.Min.X+x, b.Min.Y+y), data[3*(y*w+x):]
+			if d := func(a, b byte) bool { return max(a, b)-min(a, b) > 24 }; d(c.R, g[0]) || d(c.G, g[1]) || d(c.B, g[2]) {
+				differ++
+			}
+		}
+	}
+	r.t.Logf("%s: %d of %d pixels differ from grim's", output, differ, w*h)
+	if differ > w*h/100 {
+		r.t.Errorf("%s: fazai's picture isn't grim's: %d of %d pixels differ", output, differ, w*h)
+	}
+}
+
 func (r *windowRig) shoot(scene string) {
 	r.t.Helper()
 	for _, o := range r.env.Names() {
@@ -279,7 +332,7 @@ func TestLiveWindows(t *testing.T) {
 	uitest.Live(t)
 	env := uitest.RequireLiveOutputs(t)
 
-	// As in a sway started inside niri: the outer NIRI_SOCKET is still there, and answers.
+	// As in a compositor started inside niri: the outer NIRI_SOCKET is still there, and answers.
 	outer, err := net.Listen("unix", filepath.Join(t.TempDir(), "niri.sock"))
 	if err != nil {
 		t.Fatal(err)
@@ -288,6 +341,7 @@ func TestLiveWindows(t *testing.T) {
 	t.Setenv("NIRI_SOCKET", outer.Addr().String())
 
 	r := &windowRig{t: t, env: env, be: desktopBackends(), logs: map[string]string{}}
+	r.wm = newLiveWM(r)
 	defer r.be.Input.ReleaseAll(context.Background())
 	if r.reg, err = tools.New(tools.Dependencies{Screen: r.be.Screen, Input: r.be.Input, Windows: r.be.Windows, A11y: r.be.A11y}); err != nil {
 		t.Fatal(err)
@@ -310,13 +364,13 @@ func TestLiveWindows(t *testing.T) {
 	}
 
 	// Two tiled windows on the scaled monitor, then as tabs.
-	output("HEADLESS-1")
+	output(env.Focus)
 	r.start("A")
 	r.start("B")
 	r.landed("A")
 	r.landed("B")
 	r.elements("A")
-	r.swaymsg("layout tabbed")
+	r.wm.tabs()
 	r.until("the tab behind has no bounds", func() bool { return r.window("B").Bounds.Empty() && !r.window("A").Bounds.Empty() })
 	r.focus("B")
 	r.landed("B")
@@ -326,72 +380,85 @@ func TestLiveWindows(t *testing.T) {
 	r.elements("A")
 
 	// A floating window left of the origin.
-	r.swaymsg("focus output HEADLESS-3")
+	r.wm.focusOutput("HEADLESS-3")
 	r.start("C")
-	r.swaymsg("floating enable, border normal, resize set 420 300, move absolute position -900 200")
-	r.until("C floats", func() bool { w := r.window("C"); return w.Floating && w.Bounds.X < -800 && w.Bounds.Y > 200 })
+	r.wm.float()
+	r.until("C floats", func() bool { w := r.window("C"); return w.Floating && w.Bounds.X < -800 && w.Bounds.Y >= 200 })
 	r.landed("C")
 	r.elements("C")
 	output("HEADLESS-3")
 
 	// An X11 window, on a monitor with a broken scale.
-	r.swaymsg("focus output HEADLESS-2")
-	r.swaymsg("output HEADLESS-2 scale 1.25")
+	r.wm.focusOutput("HEADLESS-2")
+	r.wm.rescale()
 	display := filepath.Join(t.TempDir(), "display")
-	r.swaymsg("exec printf %s $DISPLAY > " + display)
+	r.wm.exec("printf %s $DISPLAY > " + display)
 	r.until("Xwayland's display", func() bool { b, _ := os.ReadFile(display); return len(b) > 0 })
 	x, _ := os.ReadFile(display)
 	w := r.start("X", "GDK_BACKEND=x11", "DISPLAY="+string(x), "WAYLAND_DISPLAY=")
-	if !strings.Contains(r.swaymsg("-t", "get_tree"), `"shell": "xwayland"`) || w.AppID == "" || w.Output != "HEADLESS-2" {
+	if !r.wm.anyX11() || w.AppID == "" || w.Output != "HEADLESS-2" {
 		t.Errorf("the X11 window: %+v", w)
 	}
 	r.landed("X")
 	r.elements("X")
+	// A Wayland one beside it, and what fazai sees of a monitor that is scaled, or on its side.
+	r.start("D")
+	r.landed("D")
+	r.typed("D")
+	r.typed("X")
+	r.sameAsGrim("HEADLESS-2")
 	r.shoot("windows")
 
 	// A hidden workspace and the scratchpad.
-	r.swaymsg("workspace other")
+	r.wm.otherWorkspace()
 	if w := r.window("X"); !w.Bounds.Empty() || w.Workspace == "other" {
 		t.Errorf("X on a hidden workspace: %+v", w)
 	}
 	r.focus("X")
 	output("HEADLESS-2")
 	r.focus("C")
-	r.swaymsg("move scratchpad")
-	if w := r.window("C"); w.Workspace != "scratchpad" || !w.Bounds.Empty() || w.Output != "" {
-		t.Errorf("C in the scratchpad: %+v", w)
+	r.wm.stash()
+	r.until("C is put away", func() bool { return r.window("C").Bounds.Empty() })
+	if w := r.window("C"); !r.wm.stashed(w) || w.Focused {
+		t.Errorf("C put away: %+v", w)
 	}
 	r.focus("C")
 	r.landed("C")
 
 	// Behind a full-screen window.
 	r.focus("A")
-	r.swaymsg("layout splith")
-	r.swaymsg("fullscreen enable")
+	r.wm.untabs()
+	r.wm.fullscreen()
 	r.until("B behind the full screen", func() bool { return r.window("B").Bounds.Empty() })
 	r.landed("A")
 	r.focus("B")
 	r.landed("B")
 
-	// While a capsule has the keyboard, the window under it still counts as focused, and
-	// focus_window still works.
+	// While a capsule has the keyboard to itself, the window under it still counts as focused.
+	// focus_window works on, or says what is in the way.
 	_, stop := r.launch("Capsule")
-	r.until("sway gives the capsule the keyboard", func() bool { return !strings.Contains(r.swaymsg("-t", "get_tree"), `"focused": true`) })
+	r.until("the capsule gets the keyboard", r.wm.capsuleHasKeyboard)
 	if w, ok, err := r.be.Windows.Focused(context.Background()); err != nil || !ok || w.Title != "Window B" {
 		t.Errorf("focused under the capsule: %+v, %v, %v", w, ok, err)
 	}
-	output("HEADLESS-1")
-	r.focus("C")
-	output("HEADLESS-3")
-	r.focus("B")
+	output(env.Focus)
+	if r.wm.focusUnderCapsule() {
+		r.focus("C")
+		output("HEADLESS-3")
+		r.focus("B")
+	} else if _, err := r.try("focus_window", map[string]any{"id": r.window("C").ID}); err == nil || !strings.Contains(err.Error(), "holding the keyboard") {
+		t.Errorf("focus under the capsule: %v", err)
+	}
 	r.shoot("windows-capsule")
 	stop()
+	r.until("the keyboard is free again", func() bool { return r.be.Windows.Focus(context.Background(), r.window("C").ID) == nil })
+	r.focus("B")
 
 	// A window that closed.
 	id := r.window("B").ID
-	r.swaymsg("[con_id=" + strings.TrimPrefix(id, "sway:") + "] kill")
+	r.wm.close(id)
 	r.until("B closes", func() bool { return r.window("B").ID == "" })
-	if err := r.be.Windows.Focus(context.Background(), id); err == nil || !strings.Contains(err.Error(), "sway: focus") {
+	if err := r.be.Windows.Focus(context.Background(), id); err == nil || !strings.Contains(err.Error(), ": focus "+id) {
 		t.Errorf("focusing a closed window: %v", err)
 	}
 	t.Log("\n" + r.call("windows", nil))

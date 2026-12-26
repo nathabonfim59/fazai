@@ -3,6 +3,7 @@
 package hud
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -292,7 +293,8 @@ func (l *readingLive) wantAnswer(want string) {
 func (l *readingLive) shoot(scene string) {
 	l.t.Helper()
 	l.offThread("picture of "+scene, func() error {
-		out, err := exec.Command("grim", "-s", "2", "-o", "HEADLESS-1", filepath.Join(l.dir, scene+".HEADLESS-1.png")).CombinedOutput()
+		output := cmp.Or(os.Getenv("FAZAI_LIVE_OUTPUT"), "HEADLESS-1")
+		out, err := exec.Command("grim", "-s", "2", "-o", output, filepath.Join(l.dir, scene+"."+output+".png")).CombinedOutput()
 		if err != nil {
 			return fmt.Errorf("%w: %s", err, out)
 		}

@@ -449,7 +449,9 @@ func (l *imeLive) focusHUD(surface string, at desktop.Point, ready func() bool) 
 	l.t.Helper()
 	l.placed(surface)
 	l.lost, l.ready = true, nil
-	if !l.target.IsActive() || l.h.w.win.IsActive() {
+	// Hyprland, like niri, gives a layer that may have the keyboard the keyboard as it appears.
+	taken := os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") != "" && l.h.w.win.IsActive()
+	if !taken && (!l.target.IsActive() || l.h.w.win.IsActive()) {
 		l.t.Errorf("%s: before the click the focus target must hold the keyboard (target active %v, HUD active %v)",
 			surface, l.target.IsActive(), l.h.w.win.IsActive())
 		return false

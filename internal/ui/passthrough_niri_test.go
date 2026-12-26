@@ -112,7 +112,22 @@ type ptrReceiver struct {
 
 func TestLiveNiriPassThrough(t *testing.T) {
 	uitest.Live(t)
-	env := uitest.RequireNiriOutputs(t)
+	runPassThrough(t, uitest.RequireNiriOutputs(t))
+}
+
+// TestLiveHyprlandPassThrough is the same proof on the private Hyprland of live-hyprland.sh, at
+// scale 2 and with its order of layers.
+func TestLiveHyprlandPassThrough(t *testing.T) {
+	uitest.Live(t)
+	env := uitest.RequireLiveOutputs(t)
+	if env.Hyprland == "" {
+		t.Fatal("not a private Hyprland")
+	}
+	runPassThrough(t, env)
+}
+
+func runPassThrough(t *testing.T, env uitest.OutputEnv) {
+	t.Helper()
 	out, ok := env.Layout[env.Focus]
 	if !ok {
 		t.Fatalf("focused output %q is not in the layout %v", env.Focus, env.Names())
@@ -173,7 +188,7 @@ func TestLiveNiriPassThrough(t *testing.T) {
 		t.Fatalf("activation barrier: %v", err)
 	}
 
-	// A normal, undecorated GTK window whose single button fills the output niri tiles it
+	// A normal, undecorated GTK window whose single button fills the output the compositor tiles it
 	// into, on the GTK thread of App.Run.
 	recv := &ptrReceiver{}
 	if err := ptrOnGTK("create receiving window", func() error {
@@ -256,7 +271,7 @@ func TestLiveNiriPassThrough(t *testing.T) {
 	// Once two identical frames carry both real button fills, the layer assertion is not a race.
 	hud, allowBox, denyBox := ptrWaitApproval(t, env, "initial approval capsule", shot)
 	save("ptr-hud", hud)
-	ptrRequireHUDLayer(t, env.Focus)
+	ptrRequireHUDLayer(t, env)
 
 	recvBox, recvN := ptrBox(bare.Image, ptrReceiverFill, bare.Image.Bounds())
 	if recvN < ptrMinFill {
@@ -811,10 +826,41 @@ func ptrUntil(d time.Duration, cond func() bool) bool {
 
 // ptrRequireHUDLayer asks the private niri that exactly one HUD layer surface is mapped on
 // the overlay layer of output.
-func ptrRequireHUDLayer(t *testing.T, output string) {
+func ptrRequireHUDLayer(t *testing.T, env uitest.OutputEnv) {
 	t.Helper()
+	output := env.Focus
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
+	if env.Hyprland != "" {
+		out, err := exec.CommandContext(ctx, "hyprctl", "-i", env.Hyprland, "-j", "layers").Output()
+		if err != nil {
+			t.Fatalf("hyprctl layers: %v", err)
+		}
+		var monitors map[string]struct {
+			Levels map[string][]struct{ Namespace string } // "3" is the overlay
+		}
+		if err := json.Unmarshal(out, &monitors); err != nil {
+			t.Fatalf("hyprctl layers: %v in %s", err, out)
+		}
+		n := 0
+		for name, m := range monitors {
+			for level, layers := range m.Levels {
+				for _, l := range layers {
+					if l.Namespace != "fazai-hud" {
+						continue
+					}
+					n++
+					if name != output || level != "3" {
+						t.Errorf("fazai-hud is on level %s of %s, want 3 on %s", level, name, output)
+					}
+				}
+			}
+		}
+		if n != 1 {
+			t.Fatalf("%d fazai-hud layer surfaces, want 1 (all: %s)", n, out)
+		}
+		return
+	}
 	out, err := exec.CommandContext(ctx, "niri", "msg", "--json", "layers").Output()
 	if err != nil {
 		t.Fatalf("niri msg layers: %v", err)
