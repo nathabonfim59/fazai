@@ -20,7 +20,7 @@ import (
 const (
 	wmHScroll        = 0x0114
 	wmDrawItem       = 0x002B
-	wmCtlColorStatic = 0x0138
+	wmCtlColorStatic = 0x0138 // see skin.message
 	bnDoubleClicked  = 5
 	enKillFocus      = 0x0200
 )
@@ -45,6 +45,7 @@ type pluginsWindow struct {
 	pane *plugins.Pane
 	form *pluginForm
 	rows *winRows
+	skin *skin
 
 	hwnd                uintptr
 	lastFocus, revealed uintptr
@@ -100,6 +101,9 @@ func (w *pluginsWindow) create() (err error) {
 	settingsByHandle[hwnd], settingsByHandle[body] = w, w
 	settingsByHandleMu.Unlock()
 	w.rows = newWinRows(w, body)
+	w.skin = newSkin(hwnd, w.on.ctl.Settings().Theme, nil)
+	w.skin.ink = w.rows.ink
+	w.skin.scrolls(body, w.rows.scrollTo)
 	if err := w.rows.setDPI(windowDPI(hwnd)); err != nil {
 		return err
 	}
@@ -144,6 +148,10 @@ func (w *pluginsWindow) destroy() error {
 	settingsByHandleMu.Unlock()
 	if rows != nil {
 		rows.freeFonts()
+	}
+	if w.skin != nil {
+		w.skin.free()
+		w.skin = nil
 	}
 	return err
 }
@@ -281,6 +289,9 @@ func (w *pluginsWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr
 	if w.rows == nil || w.form == nil || w.hwnd == 0 {
 		return 0, false
 	}
+	if r, ok := w.skin.message(hwnd, m, wp, lp); ok {
+		return r, true
+	}
 	if hwnd == w.rows.body {
 		switch m {
 		case wmCommand:
@@ -299,10 +310,6 @@ func (w *pluginsWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr
 		case wmDrawItem:
 			w.rows.draw((*drawItem)(pointerOf(lp)))
 			return 1, true
-		case wmCtlColorStatic:
-			if brush := w.rows.colour(wp, lp); brush != 0 {
-				return brush, true
-			}
 		}
 		return 0, false
 	}

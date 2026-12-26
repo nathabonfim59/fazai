@@ -27,6 +27,7 @@ type promptOps interface {
 	Key() bool
 	Clear() error
 	Close()
+	themedWindow
 }
 
 // macPrompt is the field to type a request in, on the main thread. It is made at its first
@@ -117,6 +118,7 @@ func (m *macPrompt) make() error {
 		m.p, m.ref, m.win = nil, nil, nil
 		return err
 	}
+	m.h.wear(p)
 	return nil
 }
 
@@ -170,14 +172,17 @@ func (m *macPrompt) free() {
 	if err := m.ref.unregister(); err != nil {
 		slog.Debug("winhud: unregister the prompt", "err", err)
 	}
+	m.h.unwear(m.p)
 	m.p.Close()
 	m.p = nil
 }
 
 func promptLook() cocoa.PromptLook {
 	rgb := func(c style.RGB) uint32 { return uint32(c.R)<<16 | uint32(c.G)<<8 | uint32(c.B) }
+	ink := func(light, dark style.RGB) cocoa.Ink { return cocoa.Ink{Light: rgb(light), Dark: rgb(dark)} }
 	return cocoa.PromptLook{
-		Plate: rgb(style.HUDPlate), Border: rgb(style.HUDHairline), Text: rgb(style.HUDLabel), Muted: rgb(style.HUDMuted),
+		Plate: ink(style.Light.Panel, style.HUDPlate), Border: ink(style.Light.ButtonEdge, style.HUDHairline),
+		Text: ink(style.Light.Text, style.HUDLabel), Muted: ink(style.Light.Muted, style.HUDMuted),
 		Radius: 14, Inset: 18, Size: 16,
 		Placeholder: copybook.Text(copybook.HUDEntryPrompt), Name: copybook.Text(copybook.HUDA11yEntry),
 	}

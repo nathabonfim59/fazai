@@ -107,6 +107,7 @@ func (m *macPlugins) make() error {
 		return err
 	}
 	m.f, m.win, m.ref = f, win, ref
+	m.h.wear(f)
 	m.pane = plugins.NewPane(m.src, func(fn func()) bool { return m.h.q.post(fn) == nil }, func() { m.form.sync() })
 	m.form = newPluginForm(m.pane, m, pluginAccess{open: m.h.ov.inputAllowed, busy: m.busy, gate: m.h.ov.menuGate}, m.choose)
 	m.form.sync()
@@ -185,6 +186,7 @@ func (m *macPlugins) free() {
 	if err := m.ref.unregister(); err != nil {
 		slog.Debug("winhud: unregister the plugins window", "err", err)
 	}
+	m.h.unwear(m.f)
 	m.f.Close()
 	m.f, m.form = nil, nil
 }
@@ -306,12 +308,14 @@ type openOps interface {
 	Show() (visible bool, number int, err error)
 	Hide() (visible, key bool, err error)
 	Close()
+	themedWindow
 }
 
 // macChooser is the system's file chooser, shown once. What the user does in it is not fazai's to
 // check, so every guard cancels it for good, before fazai captures or clicks anything.
 type macChooser struct {
 	*macWindow
+	h     *HUD
 	p     openOps
 	ref   *surfaceRef
 	begun bool
@@ -333,6 +337,7 @@ func (c *macChooser) end() {
 	if err := errors.Join(c.ref.setIntended(false), c.ref.unregister()); err != nil {
 		slog.Debug("winhud: release the file chooser", "err", err)
 	}
+	c.h.unwear(c.p)
 	c.p.Close()
 }
 
@@ -366,7 +371,7 @@ func (m *macPlugins) choose(key string, what plugins.Pick) {
 		finish(nil, err)
 		return
 	}
-	c = &macChooser{p: p, macWindow: &macWindow{
+	c = &macChooser{h: m.h, p: p, macWindow: &macWindow{
 		name: "file chooser", shown: m.h.plat.shown, isKey: func() bool { return false },
 		show: func(bool) (bool, int, error) { return p.Show() }, hide: p.Hide,
 	}}
@@ -377,6 +382,7 @@ func (m *macPlugins) choose(key string, what plugins.Pick) {
 		return
 	}
 	m.open = c
+	m.h.wear(p)
 	if err := c.ref.setIntended(true); err != nil || !c.begun {
 		finish(nil, err)
 	}

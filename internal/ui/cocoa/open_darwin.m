@@ -51,6 +51,13 @@ char *fz_ui_open_show(void *panel, int *visible, int *number) {
 	FZ_UI_CATCH
 }
 
+char *fz_ui_open_theme(void *panel, int theme) {
+	FZ_UI_TRY
+		FZ_UI_MAIN
+		fz_ui_dress(((__bridge FZUIOpen *)panel).panel, theme);
+	FZ_UI_CATCH
+}
+
 char *fz_ui_open_hide(void *panel, int *visible, int *key) {
 	FZ_UI_TRY
 		FZ_UI_MAIN

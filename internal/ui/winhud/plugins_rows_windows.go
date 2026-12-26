@@ -7,6 +7,7 @@ import (
 	"unsafe"
 
 	"github.com/nathabonfim59/fazai/internal/ui/plugins"
+	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
 // winRows is the plugins window's column of native controls: rowOps on Windows.
@@ -15,7 +16,6 @@ var (
 	procGetCapture            = user32.NewProc("GetCapture")
 	procGetActiveWindow       = user32.NewProc("GetActiveWindow")
 	procGetSysColor           = user32.NewProc("GetSysColor")
-	procGetSysColorBrush      = user32.NewProc("GetSysColorBrush")
 	procFillRect              = user32.NewProc("FillRect")
 	procDrawFocusRect         = user32.NewProc("DrawFocusRect")
 	procSystemParametersInfoW = user32.NewProc("SystemParametersInfoW")
@@ -24,7 +24,7 @@ var (
 
 const (
 	bsOwnerDraw    = 0x000B
-	ssEtchedHorz   = 0x0010
+	ssOwnerDraw    = 0x000D
 	tbsNoTicks     = 0x0010
 	tbmGetPos      = 0x0400
 	tbmSetPos      = 0x0405
@@ -39,11 +39,6 @@ const (
 
 	colorButtonTxt = 18
 	colorHotLight  = 26
-	colorShadow    = 22         // COLOR_3DLIGHT: a button held down
-	colourMuted    = 0x005A5A5A // not the system's grey, which says that a thing is off
-	colourLink     = 0x00B85F00 // some themes' own link colour can't be read on a button's
-	colourWarn     = 0x00004F8A // 0x00BBGGRR
-	colourBad      = 0x001C2BC4
 
 	spiGetHighContrast = 0x0042
 	hcfOn              = 0x0001
@@ -158,7 +153,7 @@ func (r *winRows) add(id int, c plugins.Control) error {
 	case plugins.KindText, plugins.KindTitle:
 		class, style = "STATIC", wsChild|wsVisible|ssEditControl|ssNoPrefix
 	case plugins.KindRule:
-		class, style = "STATIC", wsChild|wsVisible|ssEtchedHorz
+		class, style = "STATIC", wsChild|wsVisible|ssOwnerDraw
 	case plugins.KindRow, plugins.KindQuiet:
 		style |= bsOwnerDraw
 	case plugins.KindCheck:
@@ -183,6 +178,7 @@ func (r *winRows) add(id int, c plugins.Control) error {
 		return err
 	}
 	r.ctls[id], r.ids[hwnd] = hwnd, id
+	r.w.skin.dress(hwnd)
 	sendMsg(hwnd, wmSetFont, r.fontOf(c.Kind), 0)
 	switch c.Kind {
 	case plugins.KindList:
@@ -411,53 +407,55 @@ func contrast() bool {
 	return r != 0 && hc.flags&hcfOn != 0
 }
 
-// colour colours a text by its tone and returns the brush behind it, or 0 to leave it alone.
-func (r *winRows) colour(dc, hwnd uintptr) uintptr {
-	c, ok := r.shown[r.ids[hwnd]]
-	if !ok || c.Kind != plugins.KindText || c.Tone == plugins.TonePlain || contrast() {
-		return 0
+// ink is the colour of a text by its tone; see skin.ink.
+func (r *winRows) ink(hwnd uintptr) (style.RGB, bool) {
+	c := r.shown[r.ids[hwnd]]
+	switch {
+	case c.Kind != plugins.KindText:
+	case c.Tone == plugins.ToneMuted:
+		return r.w.skin.colors.muted, true
+	case c.Tone == plugins.ToneWarn:
+		return r.w.skin.colors.warn, true
+	case c.Tone == plugins.ToneBad:
+		return r.w.skin.colors.bad, true
 	}
-	ink := uintptr(colourBad)
-	switch c.Tone {
-	case plugins.ToneMuted:
-		ink = colourMuted
-	case plugins.ToneWarn:
-		ink = colourWarn
-	}
-	call(procSetTextColor, dc, ink)
-	call(procSetBkColor, dc, sysColour(colorButtonFace))
-	brush, _ := call(procGetSysColorBrush, colorButtonFace)
-	return brush
+	return style.RGB{}, false
 }
 
-// draw draws a flat button: a plugin's name, or one that reads like a link.
+// draw draws a rule, or a flat button: a plugin's name, or one that reads like a link.
 func (r *winRows) draw(d *drawItem) {
 	id := r.ids[d.hwnd]
 	c, ok := r.shown[id]
 	if !ok {
 		return
 	}
-	back := uintptr(colorButtonFace)
-	if d.state&odsSelected != 0 {
-		back = colorShadow
+	skin := r.w.skin
+	back := skin.colors.window
+	if c.Kind == plugins.KindRule {
+		skin.fill(d.dc, d.r, back)
+		skin.fill(d.dc, rect{d.r.left, d.r.top, d.r.right, d.r.top + 1}, skin.colors.line)
+		return
 	}
-	brush, _ := call(procGetSysColorBrush, back)
-	call(procFillRect, d.dc, uintptr(unsafe.Pointer(&d.r)), brush)
+	if d.state&odsSelected != 0 {
+		back = skin.colors.down
+	}
+	skin.fill(d.dc, d.r, back)
 	old, _ := call(procSelectObject, d.dc, r.fontOf(c.Kind))
 	defer call(procSelectObject, d.dc, old)
 	call(procSetBkMode, d.dc, transparentBk)
-	ink, flags := uintptr(colourLink), uintptr(dtCenter)
-	switch {
-	case c.Kind == plugins.KindRow:
-		ink, flags = sysColour(colorButtonTxt), 0
-	case contrast():
-		ink = sysColour(colorHotLight)
+	ink, flags := skin.colors.link, uintptr(dtCenter)
+	if c.Kind == plugins.KindRow {
+		ink, flags = skin.colors.text, 0
 	}
-	call(procSetTextColor, d.dc, ink)
+	call(procSetTextColor, d.dc, colorRef(ink))
 	in := d.r
 	in.left += int32(r.sc.dev(2))
 	drawText(d.dc, r.text[id], &in, flags|dtVCenter|dtSingleLine|dtNoPrefix)
-	if d.state&odsFocus != 0 {
+	switch {
+	case d.state&odsFocus == 0:
+	case skin.look == lookDark:
+		skin.outline(d.dc, d.r, skin.colors.accent)
+	default:
 		call(procDrawFocusRect, d.dc, uintptr(unsafe.Pointer(&d.r)))
 	}
 }
