@@ -145,6 +145,12 @@ Open it with `fazai ctl show window`.
   or ":dark" means dark, and anything else means light. Each setting is read and watched only
   where this GTK provides it. Both stylesheets are parsed when the window is built, so a change
   while it is open swaps them without an unstyled frame.
+- **Appearance on Windows and macOS.** The same setting colours every native window. On Windows
+  the colours are by role in `winhud/looks.go`, and each window asks its `skin` for them. In the
+  dark look fazai draws the buttons, checks, sliders, edges and scroll bars, because Windows has
+  no documented dark mode for them. High contrast always wins, in the system's own colours; a plugin's window only turns light or dark with it. On
+  macOS the window's `NSAppearance` does it, and `cocoa/theme.go` has the few text colours that
+  the system's own don't make readable. Text has at least 4.5:1 in both looks; tests check it.
 - **Showing.** The window is built on the first show and reused. A page is built the first time
   it is shown. Conversations comes first, and later shows return to the page last shown. Opening
   from hidden puts keyboard focus on the current page's sidebar button.
@@ -306,13 +312,21 @@ API](plugins-api.md) says what authors can put in a view; this is how it looks a
   megapixels, and at most 160 MB of pixels are kept, except that the image on screen always is.
   Small images grow four times at most. See-through ones lie on a gray checkerboard. A missing,
   damaged or unsupported file is a plain sentence in the image's place. Windows and macOS decode
-  in Go: WebP always works there, but SVG and animated WebP don't.
+  in Go, so WebP always works there, and an animated one shows its first frame. SVG is drawn there
+  by resvg, built to WebAssembly without any access to the system (`internal/ui/svg`): no scripts,
+  nothing loaded from outside the file, 512 MB and 20 seconds at most. On macOS a large SVG is
+  drawn at 1.6 megapixels and stretched.
 - **HTML pages.** With "Custom HTML screens" on, a view can be a page, drawn by WebKitGTK 6 below
   the title bar. In a panel it is 270 px high. The library is opened the first time a page is
   shown and is no dependency. A page has no network, no clipboard, no dialogs and no files but
-  its own folder. Its menus close and can't reopen while the HUD wants the keyboard. A page that
+  its own folder. Only the user's own keys for copying put something of a page on the clipboard;
+  fazai refuses what a script writes, also on Linux to the one of the middle button. fazai's own
+  use of the pointer passes a page by. Its menus close and can't reopen while the HUD wants the keyboard. A page that
   hangs, crashes or sends too much is covered or replaced by one plain sentence, and Esc closes
-  it as usual. Windows and macOS can't draw pages yet and say so.
+  it as usual. Windows draws pages with WebView2 in a window inside the view's, and macOS with its
+  own WebKit, under the same rules (`webview/page`). Both change with the system, so each page
+  starts with a check of fazai's that looks for ways out; if it finds one, no page is shown until
+  fazai starts again. Where the engine lacks something the rules need, no page is shown either.
 
 Views take part in screenshot hiding and pointer pass-through like every surface.
 `fazai-stage.css` holds their rules on Linux, scoped under `.fazai-stage` with `.fz-dark` or

@@ -17,13 +17,14 @@ export FAKE_LOG="$tmp/log" FAKE_MODCACHE="$tmp/mod cache" FAKE_VERSION FAKE_LEAK
 export FAKE_VOICE_LEAK= FAKE_VOICE_FAIL= FAKE_CHECK_FAIL= CARGO_HOME="$tmp/cargo home" RUSTFLAGS="-C debuginfo=2"
 unset FAZAI_SIGN_IDENTITY
 
-mkdir -p "$fakes" "$root/scripts/macos" "$root/packaging/macos" "$root/docs/public" "$root/extension" "$root/voice"
+mkdir -p "$fakes" "$root/scripts/macos" "$root/packaging/macos" "$root/docs/public" "$root/extension" "$root/voice" "$root/internal/ui/svg"
 cp "$source_root/scripts/macos/build.sh" "$root/scripts/macos/"
 cp "$source_root/packaging/macos/Info.plist" "$root/packaging/macos/"
 cp "$source_root/docs/public/mark.svg" "$root/docs/public/"
 cp "$source_root/extension/"*.js* "$root/extension/"
 cp "$source_root/LICENSE" "$root/"
 cp "$source_root/voice/THIRD-PARTY-NOTICES.txt" "$root/voice/"
+cp "$source_root/internal/ui/svg/THIRD-PARTY-NOTICES.txt" "$root/internal/ui/svg/"
 
 cat >"$fakes/git" <<'FAKE'
 #!/bin/bash
@@ -115,6 +116,7 @@ check "fazai-voice is checked" logged "go run ./internal/voicecheck "
 check "fazai-voice's notices" test -s "$app/Contents/Resources/THIRD-PARTY-NOTICES-fazai-voice.txt"
 check "fazai-voice is signed by itself" logged "--timestamp=none --identifier io.github.nathabonfim59.fazai.voice --sign - "
 check "fazai-voice has the hardened runtime" bash -c '/usr/bin/codesign -dv "$1" 2>&1 | grep -q "flags=.*adhoc,runtime"' _ "$voice"
+check "fazai's own notices" test -s "$app/Contents/Resources/THIRD-PARTY-NOTICES-fazai.txt"
 check "icon" test -s "$app/Contents/Resources/fazai.icns"
 check "extension" test -f "$app/Contents/Resources/extension/manifest.json"
 check "no extension tests" refuse ls "$app/Contents/Resources/extension/"*.test.js

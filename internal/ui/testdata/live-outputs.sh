@@ -40,7 +40,8 @@
 #   stage          ./internal/ui               ^TestLiveStage$ (plugin views and the Plugins
 #                  page, on one 1600x900 output)
 #   html           ./internal/ui               ^TestLivePages$ (plugins' own HTML pages, on the
-#                  same output; needs WebKitGTK 6, bubblewrap and xdg-dbus-proxy)
+#                  same output; needs WebKitGTK 6, bubblewrap,
+#                  xdg-dbus-proxy and wl-clipboard)
 #   both     canvas then overlay, each in a fresh runtime with all outputs clean.
 # A run where the named test does not pass (including "no tests to run" and
 # skips) fails; the page and window modes also fail when they export no PNG, and the

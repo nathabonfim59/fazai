@@ -6,8 +6,6 @@ import (
 	"runtime"
 	"unsafe"
 
-	"golang.org/x/sys/windows/registry"
-
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
@@ -40,8 +38,8 @@ func (h *HUD) startViews(t *uiThread) {
 	}})
 }
 
-func (p winStage) newView(mode core.ViewMode, in viewSink) (viewWindow, error) {
-	w, err := newWinView(mode, in, p.nested)
+func (p winStage) newView(mode core.ViewMode, html bool, in viewSink) (viewWindow, error) {
+	w, err := newWinView(mode, html, in, p.nested)
 	if err != nil {
 		return nil, err
 	}
@@ -57,15 +55,8 @@ func (winStage) newFaces(sc scale) (faces, error) {
 }
 
 func (winStage) look() viewLook {
-	var l viewLook
-	if k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, registry.QUERY_VALUE); err == nil {
-		if v, _, err := k.GetIntegerValue("AppsUseLightTheme"); err == nil {
-			l.light = v != 0
-		}
-		k.Close()
-	}
-	l.reduced = animationsOff()
-	return l
+	sys := systemLookNow()
+	return viewLook{light: sys.light, contrast: sys.contrast, reduced: animationsOff()}
 }
 
 // animationsOff reads "Animation effects" in Windows' accessibility settings.

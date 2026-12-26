@@ -18,10 +18,12 @@ vet:
 	$(GO) vet $(PKGS)
 
 # Windows and macOS share most packages with Linux, so a change here must still compile there.
-# Pure Go (no cgo): it needs neither toolchain, and it keeps the exported GOFLAGS above.
+# Pure Go (no cgo): it needs neither toolchain, and it keeps the exported GOFLAGS above. That skips
+# the files that call macOS, so typecheck reads those with cgo on.
 cross:
 	GOOS=windows CGO_ENABLED=0 $(GO) vet $(PKGS)
 	GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 $(GO) vet $(PKGS)
+	$(GO) run ./scripts/macos/typecheck
 
 test:
 	$(GO) test -count=1 $(PKGS)
@@ -59,6 +61,6 @@ voice-check: voice
 	cd voice && $(CARGO) fmt --check
 	cd voice && $(CARGO) clippy $(VOICE_FLAGS) --all-targets -- -D warnings
 	cd voice && $(CARGO) test $(VOICE_FLAGS)
-	python3 -I scripts/voice-notices.py --check
+	python3 -I scripts/notices.py --check
 	@if grep -aqF -- "$(HOME)/" bin/fazai-voice; then echo "bin/fazai-voice contains a local path"; exit 1; fi
 	go run ./internal/voicecheck bin/fazai-voice

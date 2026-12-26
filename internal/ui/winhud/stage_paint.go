@@ -61,6 +61,7 @@ func (n *nativeView) draw(now time.Time) (time.Time, error) {
 		return next, err
 	}
 	n.drawnX, n.drawnY = n.x, n.y
+	n.placePage()
 	if !n.shown {
 		if err := n.ref.setIntended(true); err != nil {
 			return next, err

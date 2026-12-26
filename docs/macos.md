@@ -105,6 +105,10 @@ Move the mouse or press a key while fazai is working and it pauses at once. Pres
 
 Under **Voice** you choose what reads aloud, and what you see depends on it. The system voice lists the English and Portuguese voices fazai knows to work offline, each language with a button to test its voice, and counts the ones it leaves out. For the local model the window shows its size and source, then **Download**, its progress and **Cancel the download**. The model runs in the program `fazai-voice`, which is inside the app. Without it the window says so and offers no download. Only your own click or key starts a download. Testing, downloading and removing happen at once; the choices wait for **Save**. Closing the window silences a test, and a download goes on.
 
+## The theme
+
+**Theme** in the settings window sets how fazai's windows look, with the text prompt and the file chooser: like your Mac, always light or always dark. On **System** they follow the appearance in System Settings as it changes. The capsule is always dark.
+
 ## The plugins window
 
 **Plugins…** in the menu bar icon's menu and at the top of the settings window opens it. It is the Plugins page of the Linux window: a short row for each [plugin](./plugins.md), and a click on its name opens its settings, folders, permissions and commands. Changes apply at once. A field you typed in applies when you press Return or leave it, and Esc drops what you typed.
@@ -119,7 +123,9 @@ To reach the buttons with Tab, turn on **Keyboard navigation** in System Setting
 
 A full screen takes the keyboard without making fazai the active app, and gives it back while fazai works, asks you something, or has its text field open. fazai hides plugin screens before each screenshot.
 
-Plugin screens can't draw SVG pictures, animated WebP or [HTML screens](./plugins.md#html-screens) yet.
+[HTML screens](./plugins.md#html-screens) use the WebKit that comes with macOS, so there is nothing to install. They are as closed off as on Linux. If fazai can't close WebKit off that way on your macOS version, it shows no HTML screens and says why.
+
+An animated WebP shows its first frame.
 
 ## Agents
 
@@ -195,11 +201,13 @@ The macOS build was written on one Intel Mac with macOS 26 and a single screen. 
 
 - The voices in the settings window. That code was written without a Mac and has not been compiled or run on one yet.
 - The local voice, `fazai-voice`. Its code was only checked and linked on Linux, against stand-ins for Apple's libraries.
+- The theme in the windows, the text prompt and the file chooser. That code was written without a Mac and has not been compiled or run on one yet.
 - The plugins window and its file chooser. Their code was written without a Mac: it has not been compiled or run on one yet.
 - Scrolling, selecting and copying fazai's reply in the capsule. That code was written without a Mac too, and has not been compiled or run on one yet.
 - The capsule with VoiceOver, for the same reason.
 - The capsule's moving dots, and how it opens, grows and fades. Their code was written without a Mac and has not been compiled or run on one yet.
 - Plugin screens. Their code was written without a Mac: it has not been compiled or run on one yet.
+- HTML screens, and that nothing gets out of one. Their code was written without a Mac too. The test for it, below, has never run.
 - Everything on Apple silicon. The app is built for it, and no one has run it there.
 - macOS 14, 15 and 27, and Macs with a camera housing.
 - Several screens, screens with different scaling, and apps in full screen.
@@ -219,11 +227,16 @@ If something goes wrong, please open an issue with your macOS version, your Mac'
 | App, signature and icon | `scripts/macos/build.sh`, `packaging/macos/Info.plist` |
 | Codex's folder on disk | `internal/agent/private_dir_darwin.go`, `internal/agent/codex_logs_darwin.go` |
 | Processes | `internal/macsys` |
+| HTML screens | `internal/ui/webview/webkit`, `internal/ui/cocoa/web_darwin.m` |
 | Wiring | `cmd/fazai/*_darwin.go` |
 
 ```bash
 go build ./cmd/fazai           # a quick build without the app around it
 scripts/macos/build.test.sh    # tests the build script; signs nothing with a certificate
+go run ./scripts/macos/typecheck  # on Linux: type-checks the Go code that only a Mac compiles
+
+# shows test pages in a corner of the screen for a few minutes, one of which tries every way out
+FAZAI_LIVE_MACOS_WEBKIT=1 go test -run TestLiveWebKit -v ./internal/ui/cocoa
 ```
 
 Tests never touch your desktop. The ones that need a real screen, input or permission skip themselves unless a `FAZAI_LIVE_MACOS_*` variable is set, and belong on a Mac you can spare. `make check` needs GTK, so it doesn't run on macOS.

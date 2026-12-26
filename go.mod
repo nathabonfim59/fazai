@@ -5,6 +5,7 @@ go 1.27.4
 require (
 	github.com/diamondburned/gotk4/pkg v0.4.1
 	github.com/godbus/dbus/v5 v5.2.4
+	github.com/tetratelabs/wazero v1.12.0
 	golang.org/x/image v0.46.0
 	golang.org/x/sys v0.51.0
 )

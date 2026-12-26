@@ -12,6 +12,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
 	"github.com/nathabonfim59/fazai/internal/ui/tray"
+	"github.com/nathabonfim59/fazai/internal/ui/webview/webkit"
 )
 
 // fakeMac stands in for AppKit and the window server, so the whole HUD runs in a test with
@@ -335,6 +336,11 @@ func (h *fakeHotKey) Close() error {
 	return nil
 }
 
+// fakeTheme is a window's look.
+type fakeTheme struct{ theme cocoa.Theme }
+
+func (f *fakeTheme) SetTheme(t cocoa.Theme) error { f.theme = t; return nil }
+
 // fakePrompt is the prompt's panel, with the text typed into it. keeps is one that would not
 // give the keyboard up.
 type fakePrompt struct {
@@ -346,6 +352,7 @@ type fakePrompt struct {
 	text                 string
 	at                   cocoa.Rect
 	shows                int
+	fakeTheme
 }
 
 func (m *fakeMac) newPrompt(l cocoa.PromptLook, ev cocoa.PromptEvents) (promptOps, error) {
@@ -412,6 +419,7 @@ type fakeForm struct {
 	names                map[int]string
 	shows, keyed         int
 	w, h                 float64
+	fakeTheme
 }
 
 func (m *fakeMac) newForm(title string, w, h, minW, minH float64, ev cocoa.FormEvents) (formOps, error) {
@@ -771,7 +779,40 @@ type fakeView struct {
 	at                            cocoa.Rect
 	pw, ph                        int
 	shows                         int
+	web                           *fakeWeb // its page
 }
+
+// fakeWeb is a page's web view that loads what it is told to at once.
+type fakeWeb struct {
+	ev                   webkit.Events
+	at                   webkit.Rect
+	radius               float64
+	got                  []string
+	shown, focused, held bool
+	muted                bool
+	closed               bool
+}
+
+func (v *fakeView) NewWeb(s webkit.Settings, ev webkit.Events) (webkit.Web, error) {
+	v.web = &fakeWeb{ev: ev, radius: s.Radius}
+	return v.web, nil
+}
+
+func (w *fakeWeb) Load(uri string) error                       { w.ev.Navigate(uri, true); return nil }
+func (w *fakeWeb) Receive(data string) error                   { w.got = append(w.got, data); return nil }
+func (w *fakeWeb) Ping() error                                 { return nil }
+func (w *fakeWeb) Respond(uint64, int, map[string]string) bool { return true }
+func (w *fakeWeb) Data(uint64, []byte) bool                    { return true }
+func (w *fakeWeb) Finish(uint64)                               {}
+func (w *fakeWeb) Refuse(uint64)                               {}
+func (w *fakeWeb) Place(at webkit.Rect) error                  { w.at = at; return nil }
+func (w *fakeWeb) Show(on bool)                                { w.shown = on }
+func (w *fakeWeb) Focus()                                      { w.focused = true }
+func (w *fakeWeb) Blur()                                       { w.focused = false }
+func (w *fakeWeb) HoldMenus(on bool)                           { w.held = on }
+func (w *fakeWeb) Mute(on bool)                                { w.muted = on }
+func (w *fakeWeb) Memory() (int64, error)                      { return 0, nil }
+func (w *fakeWeb) Close()                                      { w.closed = true }
 
 // fakeOpen is the system's file chooser.
 type fakeOpen struct {
@@ -781,6 +822,7 @@ type fakeOpen struct {
 	message         string
 	visible, closed bool
 	done            func([]string)
+	fakeTheme
 }
 
 func (m *fakeMac) newOpenPanel(files bool, message, _ string, done func([]string)) (openOps, error) {

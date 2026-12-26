@@ -143,13 +143,16 @@ func registerViewClass() error {
 type winView struct {
 	hwnd uintptr
 	mode core.ViewMode
+	html bool // it holds a plugin's page
+	web  *winPage
+	at   pxRect // where a painted window without a frame is
 	in   viewSink
 	// nested runs the HUD's work from inside a frame press; it asks for the press to end when
 	// the HUD is quitting.
 	nested func() (quit bool)
 
 	surf  layered
-	frame *canvas // what a framed window paints; the stage's own
+	frame *canvas // what a painted window shows; the stage's own
 	base  style.RGB
 
 	through, tracking bool
@@ -163,7 +166,7 @@ type winView struct {
 
 var _ viewWindow = (*winView)(nil)
 
-func newWinView(mode core.ViewMode, in viewSink, nested func() bool) (*winView, error) {
+func newWinView(mode core.ViewMode, html bool, in viewSink, nested func() bool) (*winView, error) {
 	if err := registerViewClass(); err != nil {
 		return nil, err
 	}
@@ -181,7 +184,10 @@ func newWinView(mode core.ViewMode, in viewSink, nested func() bool) (*winView, 
 		// No minimize button: a view out of sight would keep its plugin working for nothing.
 		style = wsOverlappedWindow &^ wsMinimizeBox
 	}
-	w := &winView{mode: mode, in: in, nested: nested, surf: layered{large: true}, base: styleBase}
+	if html {
+		style |= wsClipChildren
+	}
+	w := &winView{mode: mode, html: html, in: in, nested: nested, surf: layered{large: true}, base: styleBase}
 	// ABI: CreateWindowExW; see newHUDWindow. Hidden and without a size yet.
 	hwnd, lastErr := call(procCreateWindowExW, ex, uintptr(unsafe.Pointer(viewClass)), uintptr(unsafe.Pointer(title)),
 		style, 0, 0, 0, 0, 0, 0, viewInstance, 0)
@@ -193,7 +199,7 @@ func newWinView(mode core.ViewMode, in viewSink, nested func() bool) (*winView, 
 	windowsMu.Lock()
 	viewsByHandle[hwnd] = w
 	windowsMu.Unlock()
-	if w.framed() {
+	if w.painted() {
 		// Layered for the pointer guard alone, which needs it to let clicks through to other
 		// processes; fully opaque.
 		// ABI: SetLayeredWindowAttributes(HWND, COLORREF, BYTE alpha, DWORD flags) returns BOOL.
@@ -206,6 +212,9 @@ func newWinView(mode core.ViewMode, in viewSink, nested func() bool) (*winView, 
 
 func (w *winView) framed() bool    { return w.mode == core.ViewWindow }
 func (w *winView) handle() uintptr { return w.hwnd }
+
+// painted reports a window that is painted when asked, instead of handing its pixels over.
+func (w *winView) painted() bool { return w.framed() || w.html }
 
 var errViewGone = errors.New("winhud: view window is destroyed")
 
@@ -238,8 +247,13 @@ func (w *winView) draw(c *canvas, x, y int, dirty pxRect) error {
 	if w.hwnd == 0 {
 		return errViewGone
 	}
-	if !w.framed() {
+	if !w.painted() {
 		return w.surf.present(windows.HWND(w.hwnd), c, x, y)
+	}
+	if !w.framed() {
+		if err := w.settle(pxRect{x, y, x + c.w, y + c.h}); err != nil {
+			return err
+		}
 	}
 	w.frame = c
 	if len(c.pix) >= 4 {
@@ -311,13 +325,7 @@ func (w *winView) setLight(on bool) {
 	if !w.framed() || w.hwnd == 0 {
 		return
 	}
-	dark := int32(1)
-	if on {
-		dark = 0
-	}
-	// ABI: DwmSetWindowAttribute(HWND, DWORD, const void*, DWORD size) returns an HRESULT.
-	call(procDwmSetWindowAttribute, w.hwnd, dwmDarkFrame, uintptr(unsafe.Pointer(&dark)), 4)
-	runtime.KeepAlive(&dark)
+	frameLook(w.hwnd, !on && !contrast())
 }
 
 func (w *winView) setVisible(on bool) error {
@@ -332,6 +340,7 @@ func (w *winView) setVisible(on bool) error {
 			return errors.New("winhud: a view window did not hide")
 		}
 		w.visible = false
+		w.syncMenus()
 		return nil
 	}
 	// SW_SHOWNA shows it as it was, maximized too, and takes nothing from another window.
@@ -346,6 +355,7 @@ func (w *winView) setVisible(on bool) error {
 		return errors.New("winhud: a view window did not show")
 	}
 	w.visible = true
+	w.syncMenus()
 	if w.hold {
 		if err := w.take(); err != nil {
 			slog.Info("winhud: a view has no keyboard", "err", err)
@@ -384,8 +394,10 @@ func (w *winView) setPassThrough(on bool) error {
 		if w.foreground() {
 			return errors.New("winhud: a view keeps the keyboard")
 		}
-		return nil
+		w.syncMenus()
+		return w.letsThrough()
 	}
+	w.syncMenus()
 	if w.hold && w.visible {
 		if err := w.take(); err != nil {
 			slog.Debug("winhud: a view has no keyboard", "err", err)
@@ -447,6 +459,9 @@ func (w *winView) take() error {
 
 // yield gives the foreground back to the window that had it, or to the next one below.
 func (w *winView) yield() {
+	if w.web != nil {
+		w.web.Blur()
+	}
 	if !w.foreground() {
 		return
 	}
@@ -621,8 +636,17 @@ func (w *winView) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 	case wmEraseBkgnd:
 		return 1, true
 	case wmPaint:
-		if w.framed() {
+		if w.painted() {
 			w.paint()
+			return 0, true
+		}
+	case wmMove:
+		if w.web != nil {
+			w.web.Moved()
+		}
+	case wmSetFocus:
+		if w.web != nil && !w.through {
+			w.web.Focus()
 			return 0, true
 		}
 	case wmSize:
@@ -648,7 +672,7 @@ func (w *winView) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 			mm.minTrack = point{int32(viewMinW * dpi / baseDPI), int32(viewMinH * dpi / baseDPI)}
 			return 0, true
 		}
-	case wmSettingChange:
+	case wmSettingChange, wmSysColorChange:
 		w.tell(viewInput{kind: viewLooks})
 	case wmNCDestroy:
 		windowsMu.Lock()

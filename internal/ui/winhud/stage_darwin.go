@@ -10,6 +10,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
 	"github.com/nathabonfim59/fazai/internal/ui/stage/kit"
+	"github.com/nathabonfim59/fazai/internal/ui/webview/webkit"
 )
 
 // viewOps is a cocoa.View.
@@ -23,6 +24,8 @@ type viewOps interface {
 	Hit() (bool, error)
 	Key() bool
 	Size() (w, h, scale float64)
+	// NewWeb puts a page over the pixels.
+	NewWeb(webkit.Settings, webkit.Events) (webkit.Web, error)
 	Close()
 }
 
@@ -47,7 +50,7 @@ func (p macStage) newFaces(sc scale) (faces, error) {
 	return &macFaces{sc: sc, fonts: map[face]*cocoa.Font{}}, nil
 }
 
-func (p macStage) newView(mode core.ViewMode, in viewSink) (viewWindow, error) {
+func (p macStage) newView(mode core.ViewMode, _ bool, in viewSink) (viewWindow, error) {
 	w := &macView{plat: p.h.plat, mode: mode, in: in, per: 1}
 	kind := cocoa.ViewWindow
 	switch mode {
@@ -75,6 +78,7 @@ type macView struct {
 	plat   *macPlatform
 	mode   core.ViewMode
 	in     viewSink
+	page   *macPage // nil without one
 	number int
 	per    float64 // pixels a point
 
@@ -111,6 +115,7 @@ func (w *macView) show(key bool) error {
 	}
 	w.plat.shown.meant(number, true, !w.framed())
 	w.visible, w.yield, w.had = true, false, false
+	w.syncPage()
 	if w.framed() {
 		w.hold = false // once: after that it is a window like any other
 	}
@@ -132,6 +137,7 @@ func (w *macView) hide() error {
 		return fmt.Errorf("winhud: a view %w", errKeepsKeys)
 	}
 	w.visible = false
+	w.syncPage()
 	return nil
 }
 
@@ -146,6 +152,7 @@ func (w *macView) setPassThrough(on bool) error {
 		return fmt.Errorf("winhud: a view's pass-through did not change to %t", on)
 	}
 	w.through = on
+	w.syncPage()
 	if !on {
 		return nil
 	}

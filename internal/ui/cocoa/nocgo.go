@@ -2,7 +2,11 @@
 
 package cocoa
 
-import "time"
+import (
+	"time"
+
+	"github.com/nathabonfim59/fazai/internal/ui/webview/webkit"
+)
 
 // Without cgo every call fails, so the package still compiles for `make cross`.
 
@@ -69,6 +73,7 @@ type Prompt struct{}
 func NewPrompt(PromptLook, PromptEvents) (*Prompt, error) { return nil, ErrUnavailable }
 func (*Prompt) Show(Rect, bool) (bool, int, error)        { return false, 0, ErrUnavailable }
 func (*Prompt) Hide() (bool, bool, error)                 { return false, false, ErrUnavailable }
+func (*Prompt) SetTheme(Theme) error                      { return ErrUnavailable }
 func (*Prompt) Clear() error                              { return ErrUnavailable }
 func (*Prompt) Close()                                    {}
 
@@ -92,6 +97,7 @@ func (*Form) Remove(int) error                   { return ErrUnavailable }
 func (*Form) Slide(int, int, int, string) error  { return ErrUnavailable }
 func (*Form) Describe(int, string, string) error { return ErrUnavailable }
 func (*Form) Order([]int) error                  { return ErrUnavailable }
+func (*Form) SetTheme(Theme) error               { return ErrUnavailable }
 func (*Form) Focused() int                       { return 0 }
 func (*Form) Scroll(float64) (float64, float64)  { return 0, 0 }
 func (*Form) Show(bool, bool) (bool, int, error) { return false, 0, ErrUnavailable }
@@ -111,6 +117,7 @@ func NewOpenPanel(bool, string, string, func([]string)) (*OpenPanel, error) {
 }
 func (*OpenPanel) Show() (bool, int, error)  { return false, 0, ErrUnavailable }
 func (*OpenPanel) Hide() (bool, bool, error) { return false, false, ErrUnavailable }
+func (*OpenPanel) SetTheme(Theme) error      { return ErrUnavailable }
 func (*OpenPanel) Close()                    {}
 
 // View is never made in this build.
@@ -127,6 +134,11 @@ func (*View) Hit() (bool, error)                       { return false, ErrUnavai
 func (*View) Key() bool                                { return false }
 func (*View) Size() (float64, float64, float64)        { return 0, 0, 0 }
 func (*View) Close()                                   {}
+
+func (*View) NewWeb(webkit.Settings, webkit.Events) (webkit.Web, error) { return nil, ErrUnavailable }
+
+// PrepareWeb needs WebKit.
+func PrepareWeb(string, string) error { return ErrUnavailable }
 
 func Looks() (dark, reduced bool) { return false, false }
 func MainScreen() int             { return -1 }

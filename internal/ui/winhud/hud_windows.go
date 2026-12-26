@@ -19,8 +19,7 @@ import (
 )
 
 // HUD is fazai's face on Windows: the capsule on its own locked OS thread, with the overlay
-// that guards captures and pointer input, and the settings window. The Windows HUD has no text
-// entry, main window or history; those stay with `fazai ctl` and the tray.
+// that guards captures and pointer input, and the prompt, settings, plugins and Setup windows.
 //
 // From PR #3 (4e23de0): the native layered-window HUD and its message loop, rebuilt on the
 // phase 2 model, overlay guards and controller contracts.
@@ -42,6 +41,10 @@ type HUD struct {
 	prefsHWND uintptr
 	plugsRef  *surfaceRef // the same for the plugins window
 	plugsHWND uintptr
+	setupRef  *surfaceRef // and for the Setup window
+	setupHWND uintptr
+	promptRef *surfaceRef // and for the prompt
+	promptWin *promptSurface
 
 	views *stageHost
 }
@@ -51,6 +54,8 @@ type HUD struct {
 func New() *HUD {
 	h := &HUD{q: newUIQueue()}
 	h.prefs = newSettingsWindow(h.settingsHost())
+	h.addSetup()
+	h.addPrompt()
 	h.ov, h.ovErr = newOverlay(overlayDeps{
 		Post:       h.q.post,
 		Done:       h.q.done(),
@@ -65,7 +70,7 @@ func New() *HUD {
 		h.ov = nil
 		h.q.stop()
 	}
-	h.views = newStageHost(h.q.post, h.ovErr)
+	h.views = newStageHost(h.q.post, h.ovErr, systemWeb{})
 	return h
 }
 
@@ -91,10 +96,12 @@ func (h *HUD) Overlay() core.Overlay {
 	return h.ov
 }
 
-// Show opens the settings window for "window" (and "settings"), from any goroutine. There is
-// no text entry on Windows, so "hud" shows nothing.
+// Show opens the prompt for "hud" and the settings window for "window" and "settings", from any
+// goroutine.
 func (h *HUD) Show(what string) {
 	switch what {
+	case "hud":
+		h.prefs.prompt.open()
 	case "window", "settings":
 		h.prefs.open()
 	default:
@@ -267,6 +274,7 @@ func (h *HUD) startTray(ctl core.Controller, st core.Status, quit func()) *winTr
 			h.prefs.event(ev)
 		}),
 		Open:    func() { h.Show("window") },
+		Type:    func() { h.Show("hud") },
 		Plugins: plugs,
 	}, st)
 	if err != nil {

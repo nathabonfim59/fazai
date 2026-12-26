@@ -104,7 +104,7 @@ func hideWindow(ref *surfaceRef) {
 }
 
 func (h *HUD) releaseSettings() {
-	for _, ref := range []**surfaceRef{&h.prefsRef, &h.plugsRef} {
+	for _, ref := range []**surfaceRef{&h.prefsRef, &h.plugsRef, &h.setupRef, &h.promptRef} {
 		if *ref != nil {
 			if err := (*ref).unregister(); err != nil {
 				slog.Debug("winhud: release a settings window", "err", err)
