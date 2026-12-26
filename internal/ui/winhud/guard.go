@@ -398,6 +398,7 @@ func (o *overlay) unhold(k guardKind) error {
 	for _, s := range o.surfaces {
 		if k == guardCapture {
 			s.capHold = false
+			s.holdBeside(false)
 		} else {
 			if s.ptrSet && s.role == roleInteractive {
 				if err := s.ops.setPassThrough(false); err != nil {
@@ -420,6 +421,7 @@ func (o *overlay) unhold(k guardKind) error {
 func (o *overlay) suppressCapture() error {
 	excluded := true
 	for _, s := range o.surfaces {
+		s.holdBeside(true)
 		s.excluded = o.d.Platform.exclude(s.ops.handle()) == nil
 		excluded = excluded && s.excluded
 	}

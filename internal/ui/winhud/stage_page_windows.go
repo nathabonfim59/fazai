@@ -83,10 +83,16 @@ func (p *winPage) Close() {
 	p.View.Close()
 }
 
-// syncMenus closes the page's menus with its window, and while clicks go through it.
+// holdBeside is for a capture, which would show a list of the page over the excluded window.
+func (w *winView) holdBeside(on bool) {
+	w.capturing = on
+	w.syncMenus()
+}
+
+// syncMenus closes the page's menus with its window, for a capture, and while clicks go through it.
 func (w *winView) syncMenus() {
 	if w.web != nil {
-		w.web.View.HoldMenus(w.web.held || w.through || !w.visible)
+		w.web.View.HoldMenus(w.web.held || w.capturing || w.through || !w.visible)
 	}
 }
 

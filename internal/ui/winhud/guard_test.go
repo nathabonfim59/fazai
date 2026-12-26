@@ -44,6 +44,41 @@ func TestCaptureWithExclusionKeepsSurfacesUp(t *testing.T) {
 	}
 }
 
+// withList is a surface like a page's view, which can open a window no exclusion covers.
+type withList struct {
+	*fakeSurface
+	held bool
+}
+
+func (s *withList) holdBeside(on bool) { s.held = on }
+
+func TestCaptureHoldsWhatOpensBesideASurface(t *testing.T) {
+	r := newRig(t)
+	add := func() *withList {
+		t.Helper()
+		s := &withList{fakeSurface: r.surface()}
+		ref, err := r.o.register(roleInteractive, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := ref.setIntended(true); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	early := add()
+	g := r.held(t, context.Background(), guardCapture, nil)
+	if late := add(); !early.held || !late.held || !early.visible {
+		t.Errorf("during a capture: held %t, one made meanwhile %t, the view up %t", early.held, late.held, early.visible)
+	}
+	if err := g.finish(t, r.loop); err != nil {
+		t.Fatal(err)
+	}
+	if early.held {
+		t.Error("held after the capture")
+	}
+}
+
 func TestCaptureHidesEverythingWhenAnyExclusionFails(t *testing.T) {
 	r := newRig(t)
 	a, _ := r.shown(t, roleInteractive)

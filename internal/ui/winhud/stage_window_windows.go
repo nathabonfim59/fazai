@@ -156,6 +156,7 @@ type winView struct {
 	base  style.RGB
 
 	through, tracking bool
+	capturing         bool // a capture guard holds
 	visible           bool
 	hold              bool // it should have the keyboard while it is on screen
 	prior             uintptr
