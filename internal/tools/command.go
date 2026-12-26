@@ -236,7 +236,7 @@ func snippet(b []byte) string {
 var envAllow = map[string]bool{
 	"PATH": true, "HOME": true, "USER": true, "LOGNAME": true, "SHELL": true, "LANG": true,
 	"LANGUAGE": true, "TZ": true, "TMPDIR": true,
-	"WAYLAND_DISPLAY": true, "DISPLAY": true, "NIRI_SOCKET": true, "SWAYSOCK": true, "DBUS_SESSION_BUS_ADDRESS": true,
+	"WAYLAND_DISPLAY": true, "DISPLAY": true, "NIRI_SOCKET": true, "SWAYSOCK": true, "HYPRLAND_INSTANCE_SIGNATURE": true, "DBUS_SESSION_BUS_ADDRESS": true,
 	// XDG keys are listed one by one: a prefix rule would also pass whatever else is named XDG_….
 	"XDG_RUNTIME_DIR": true, "XDG_SESSION_TYPE": true, "XDG_CURRENT_DESKTOP": true, "XDG_SESSION_DESKTOP": true,
 	"XDG_DATA_DIRS": true, "XDG_CONFIG_DIRS": true, "XDG_DATA_HOME": true, "XDG_CONFIG_HOME": true,
