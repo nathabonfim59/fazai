@@ -2,6 +2,7 @@ package winhud
 
 import (
 	"context"
+	"fmt"
 	"image"
 	"slices"
 	"testing"
@@ -119,6 +120,7 @@ func TestLivePluginsWindow(t *testing.T) {
 	p.open()
 	sbWaitFor(ctx, t, "the window", func() bool { return has("gallery/row") && visible(p.hwnd) })
 	settle()
+	traceInput(t, on, p.since.Load, p.on.host.guarded, func() string { return fmt.Sprintf("the focus is on %#x", getFocus()) })
 	frame("plugins-01-closed")
 	click("gallery/row")
 	frame("plugins-02-folders")

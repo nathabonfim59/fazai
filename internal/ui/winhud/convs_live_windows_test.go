@@ -128,6 +128,7 @@ func TestLiveConvsWindow(t *testing.T) {
 	h.Show("conversations")
 	sbWaitFor(ctx, t, "the window", is(func() bool { return shown(w.hwnd) && len(w.entries) == 43 }))
 	settle()
+	traceInput(t, on, w.since.Load, w.on.host.guarded, w.traced)
 	frame("convs-01-open")
 
 	row(1)
