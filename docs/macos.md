@@ -84,6 +84,7 @@ You can also use the menu bar icon, or bind a key to one of these commands with 
 | `fazai ctl talk` | Starts listening, or stops and sends if it is listening. Needs Hex. |
 | `fazai ctl ask <text>` | Sends a typed request. |
 | `fazai ctl cancel`, `resume`, `new` | Ends the turn, continues after a pause, or starts a new conversation. |
+| `fazai ctl show conversations` | Opens the [conversations window](#the-conversations-window). |
 | `fazai ctl status` | Prints the state, any pending approval and the setup checks as JSON. |
 | `fazai ctl approve`, `deny` | Answers the pending approval. Read `pending` in `fazai ctl status` first, since these commands don't show the question. |
 | `fazai doctor` | Checks the setup. |
@@ -97,6 +98,16 @@ Move the mouse or press a key while fazai is working and it pauses at once. Pres
 ## Voices in the settings window
 
 Under **Voice** you choose what reads aloud, and what you see depends on it. The system voice lists the English and Portuguese voices fazai knows to work offline, each language with a button to test its voice, and counts the ones it leaves out. The local model needs the program `fazai-voice`, which fazai for macOS doesn't include. Without it the window says so and offers no download. If you [built it](./development.md#voice), the window shows the size and source of the model, then **Download**, its progress and **Cancel the download**. Only your own click or key starts a download. Testing, downloading and removing happen at once; the choices wait for **Save**. Closing the window silences a test, and a download goes on.
+
+## The conversations window
+
+**Conversations…** in the menu bar icon's menu and at the top of the settings window opens it, and so does `fazai ctl show conversations`. It is the Conversations page of the Linux window: past conversations at the left, and the messages and steps of the selected one beside them. In a narrow window you see one at a time, and **Back** or Esc returns to the list.
+
+Reading an old conversation doesn't continue it. Your next request always goes to the current one, and **New conversation** starts another. **Delete**, or the Delete key on a row, asks first and can't be undone.
+
+A step with a long command or text shows its start. Click **Show more** to open it, or turn on **Show every step in full**. You can select and copy text. New messages come in while you read, without moving the text or your selection.
+
+The arrow keys move through the list. In the text they scroll, like Page Up, Page Down, Home and End. fazai hides the window before it takes a screenshot, clicks or types.
 
 ## The plugins window
 
@@ -162,7 +173,7 @@ cp -R /Applications/Fazai.app/Contents/Resources/extension ~/fazai-extension
 
 To edit the settings by hand, quit fazai first. [Settings](./settings.md#where-things-are-kept) describes the fields. An absolute `XDG_CONFIG_HOME` or `XDG_STATE_HOME` moves the settings or the history, and `FAZAI_SOCKET` moves the socket.
 
-History holds text and step summaries. Screenshots and audio are never written to disk.
+History holds text and step summaries. Screenshots and audio are never written to disk. You can delete a conversation in the [conversations window](#the-conversations-window).
 
 To uninstall, quit fazai and delete the app and the folders above that belong to fazai. Remove the [browser files](./browser.md#uninstall) and the entries in **Privacy & Security** too.
 
@@ -187,6 +198,7 @@ To uninstall, quit fazai and delete the app and the folders above that belong to
 The macOS build was written on one Intel Mac with macOS 26 and a single screen. Its automatic tests use stand-ins for the parts that see or control the screen. The beta was built and tested on that Mac, and its demo was tried by hand there. The real sessions below ran on a slightly older build. These still need a check on a real desktop.
 
 - The voices in the settings window. That code was written without a Mac and has not been compiled or run on one yet.
+- The conversations window. Its code was written without a Mac: it has not been compiled or run on one yet.
 - The plugins window and its file chooser. Their code was written without a Mac: it has not been compiled or run on one yet.
 - Plugin screens. Their code was written without a Mac: it has not been compiled or run on one yet.
 - Everything on Apple silicon. The app is built for it, and no one has run it there.

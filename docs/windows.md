@@ -49,6 +49,7 @@ fazai has no global shortcut for talking or typing. Use a tool of your choice to
 | `fazai ctl ask <text>` | Sends a typed request. |
 | `fazai ctl cancel`, `resume`, `new` | Ends the turn, continues after a pause, or starts a new conversation. |
 | `fazai ctl show` | Opens the [settings window](#the-settings-window). |
+| `fazai ctl show conversations` | Opens the [conversations window](#the-conversations-window). |
 | `fazai ctl status` | Prints the state, any pending approval and the setup checks as JSON. |
 | `fazai ctl approve`, `deny` | Answers the pending approval. Read `pending` in `fazai ctl status` first, since these commands don't show the question. |
 | `fazai doctor` | Checks the setup. |
@@ -91,6 +92,7 @@ The notification area icon opens a menu with these entries.
 | **Talk** or **Stop listening** | Starts dictation, or stops and sends. |
 | **New conversation** | Starts fresh. |
 | **Open fazai** | Opens the [settings window](#the-settings-window). |
+| **Conversations…** | Opens the [conversations window](#the-conversations-window). |
 | **Plugins…** | Opens the [plugins window](#the-plugins-window). |
 | **Yolo mode** | Turns approvals off or back on. A check mark shows that it is on. |
 | **Pause** or **Resume** | Pauses a running turn or continues it. |
@@ -125,6 +127,18 @@ Under **Voice** you choose what reads aloud, and what you see depends on it. The
 
 The agent can't use this window. It is left out of screenshots and of the window list, so the window and element tools can't reach it. While fazai clicks or types, the window is hidden, and it ignores input until that ends. When it comes back it doesn't take the keyboard focus, so it may be behind the window the agent was working in. It has no right-click menus.
 
+## The conversations window
+
+**Conversations…** in the tray menu and at the top of the settings window opens it, and so does `fazai ctl show conversations`. It is the Conversations page of the Linux window: past conversations at the left, and the messages and steps of the selected one beside them. In a narrow window you see one at a time, and **Back** or Esc returns to the list.
+
+Reading an old conversation doesn't continue it. Your next request always goes to the current one, and **New conversation** starts another. **Delete**, or the Delete key on a row, asks first and can't be undone.
+
+A step with a long command or text shows its start. Click **Show more** to open it, or turn on **Show every step in full**. You can select and copy text. New messages come in while you read, without moving the text or your selection.
+
+Tab moves between the parts, and the arrow keys through the list. In the text, Enter on a **Show more** opens the step.
+
+The agent can't use this window, for the same reasons as the settings window.
+
 ## The plugins window
 
 **Plugins…** in the tray menu and at the top of the settings window opens it. It is the Plugins page of the Linux window: a short row for each [plugin](./plugins.md), and a click on its name opens its settings, folders, permissions and commands. Changes apply at once, without a Save button. A field you typed in applies when you press Enter or leave it, and Esc drops what you typed.
@@ -150,13 +164,13 @@ The GTK window is part of the Linux build only. Windows has a native [settings w
 | Text field in the capsule | `fazai ctl ask <text>` |
 | Settings page in the main window | The settings window, without the link to Setup. The model list scrolls instead of using pages |
 | Plugins page in the main window | The [plugins window](#the-plugins-window) |
-| Conversations page | History files on disk |
+| Conversations page | The [conversations window](#the-conversations-window) |
 | Setup page | `fazai doctor` |
 | **Type a request** in the tray | Left out of the menu |
 | **Open fazai** in the tray | Opens the settings window |
 | Enter and Esc in the capsule | The capsule's buttons, and Esc through takeover detection |
 
-`fazai ctl show` and `fazai ctl show window` (or `settings`) open the settings window. `fazai ctl show hud` does nothing, since the capsule has no text field.
+`fazai ctl show` and `fazai ctl show window` (or `settings`) open the settings window, and `fazai ctl show conversations` the conversations window. `fazai ctl show hud` does nothing, since the capsule has no text field.
 
 ### What replaces what
 
@@ -197,7 +211,7 @@ An absolute `XDG_CONFIG_HOME` or `XDG_STATE_HOME` moves the settings or the hist
 
 These folders are readable by your account only, apart from Windows itself and administrators. fazai refuses a settings or history path that is a link or that other accounts can open. The socket accepts only programs running as your user.
 
-History holds text and step summaries. Screenshots and audio are never written to disk. To delete a conversation, quit fazai and remove its file from the history folder.
+History holds text and step summaries. Screenshots and audio are never written to disk. You can delete a conversation in the [conversations window](#the-conversations-window).
 
 ### Timing trace
 
@@ -281,6 +295,7 @@ Windows code lives beside the Linux code. [Keeping Linux and Windows in step](./
 | Takeover hooks | `internal/takeover/hook_windows.go` |
 | Capsule, overlay and tray | `internal/ui/winhud` |
 | Settings window | `internal/ui/winhud/settingswin_*.go` and `settings_voice.go`, with the rules shared with Linux in `internal/ui/settings` |
+| Conversations window | `internal/ui/winhud/convs_*.go`, with the page itself in `internal/ui/conversations/pane.go` and `transcript.go` |
 | Plugins window | `internal/ui/winhud/plugins_*.go`, with the page itself in `internal/ui/plugins/pane.go` |
 | Plugin screens | `internal/ui/winhud/stage_*.go`, with the rules shared with Linux in `internal/ui/stage/kit` |
 | Private files, jobs, clipboard | `internal/winsys` |

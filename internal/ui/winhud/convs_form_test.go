@@ -132,8 +132,8 @@ func (r *fakeConvs) fill(rows []conversations.Entry, selected int) {
 	r.sel = selected
 }
 func (r *fakeConvs) place(at convRects, _ conversations.Sheet) { r.at = at; r.places++ }
-func (r *fakeConvs) size() (int, int)                         { return r.w, r.h }
-func (r *fakeConvs) focused() convPart                        { return r.focus_ }
+func (r *fakeConvs) size() (int, int)                          { return r.w, r.h }
+func (r *fakeConvs) focused() convPart                         { return r.focus_ }
 func (r *fakeConvs) focus(c convPart) {
 	if r.parts.Parts[c].Hidden || r.parts.Parts[c].Off {
 		r.t.Errorf("the focus went to part %d, which can't have it", c)

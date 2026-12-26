@@ -90,6 +90,7 @@ HUD cancels the current turn (or bind `fazai ctl cancel` to a key, see
     fazai ctl talk start|stop|cancel     explicit hold-style control
     fazai ctl ask <text>                 send a typed request
     fazai ctl show [hud|window]          HUD in text mode / the main window
+    fazai ctl show conversations         the past conversations
     fazai ctl cancel | resume            cancel the turn / resume after a pause
     fazai ctl new                        start a new conversation
     fazai ctl approve | deny             answer a pending approval

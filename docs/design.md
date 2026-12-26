@@ -125,7 +125,8 @@ in place (timers, counts).
 
 ## Main window
 
-Open it with `fazai ctl show window`.
+Open it with `fazai ctl show window`, or on its Conversations page with
+`fazai ctl show conversations`.
 
 - **Appearance.** The Theme setting picks light or dark; on System, the default, the window
   follows the desktop. The HUD is always dark. For the desktop, an explicit dark or light color
@@ -158,7 +159,11 @@ Open it with `fazai ctl show window`.
   at a time, off the main thread. In the transcript each step starts with its mark: a check,
   a circled exclamation (failed), a barred circle (denied) or a small ring (didn't finish). A step
   that worked needs no word, and its outcome and time are in the tooltip. Delete asks for one
-  confirmation.
+  confirmation. Windows and macOS have the page as a window of native controls, with the same
+  rules, words and widths. There the transcript is one text to select from: the outcome and time
+  are written after a step, a long step ends in a "Show more" link, and one checkbox opens them
+  all for the keyboard. It follows new messages only while its end is in view, and nothing that
+  arrives moves the text, the selection or the focus.
 - **Settings.** Controls edit a draft. The draft is saved only by Save or by Enter in the
   language or follow-up field. Save and Discard changes are enabled only while it differs from
   the saved settings. Before writing, untouched fields follow the current settings and deliberate
