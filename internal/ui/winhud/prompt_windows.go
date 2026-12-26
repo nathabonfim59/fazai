@@ -107,14 +107,12 @@ type promptWindow struct {
 // promptLook is the prompt's colours, as COLORREFs.
 type promptLook struct{ plate, border, text, muted uintptr }
 
-func colourRef(c style.RGB) uintptr { return uintptr(c.R) | uintptr(c.G)<<8 | uintptr(c.B)<<16 }
-
-// promptColours are the capsule's, or the user's own with a high-contrast theme.
+// promptColours are the capsule's, whatever the theme, or the user's own with a high-contrast theme.
 func promptColours() promptLook {
-	if contrast() {
+	if systemLookNow().contrast {
 		return promptLook{sysColour(colorWindow), sysColour(colorWindowFrame), sysColour(colorWindowText), sysColour(colorGrayText)}
 	}
-	return promptLook{colourRef(style.HUDPlate), colourRef(style.HUDHairline), colourRef(style.HUDLabel), colourRef(style.HUDMuted)}
+	return promptLook{colorRef(style.HUDPlate), colorRef(style.HUDHairline), colorRef(style.HUDLabel), colorRef(style.HUDMuted)}
 }
 
 func newPromptWindow(on *settingsWindow, host promptHost) *promptWindow {
@@ -307,7 +305,7 @@ func (p *promptWindow) place() error {
 	return p.fit()
 }
 
-// dress gives the window its colours, which follow the user's contrast setting at each opening.
+// dress gives the window its colours, at each opening and when the user's contrast setting changes.
 func (p *promptWindow) dress() error {
 	look := promptColours()
 	if p.brush != 0 && look == p.look {
@@ -328,6 +326,7 @@ func (p *promptWindow) dress() error {
 		runtime.KeepAlive(&v)
 	}
 	call(procInvalidateRect, p.hwnd, 0, 1)
+	call(procInvalidateRect, p.edit, 0, 1)
 	return nil
 }
 
@@ -575,6 +574,10 @@ func (p *promptWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr,
 	case wmDisplayChange:
 		p.close(true) // its place is the old display's
 		return 0, true
+	case wmSettingChange, wmSysColorChange:
+		if err := p.dress(); err != nil {
+			slog.Debug("winhud: colour the prompt", "err", err)
+		}
 	case wmDPIChanged:
 		return 0, true // it is placed anew at each opening
 	case wmSysCommand:

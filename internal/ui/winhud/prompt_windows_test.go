@@ -18,6 +18,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/desktop"
 	"github.com/nathabonfim59/fazai/internal/desktop/win32"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
+	"github.com/nathabonfim59/fazai/internal/ui/style"
 	"github.com/nathabonfim59/fazai/internal/winsys/wintest"
 )
 
@@ -469,4 +470,30 @@ func TestLivePrompt(t *testing.T) {
 	}
 	sbWaitFor(ctx, t, "the app in front at the end", func() bool { return front() == uintptr(app.Hwnd) })
 	runtime.KeepAlive(unsafe.Pointer(app))
+}
+
+// The prompt is dark like the capsule, whatever the theme, but for the user's high contrast.
+func TestPromptFollowsHighContrast(t *testing.T) {
+	pretend(t, systemLook{light: true})
+	g := newPromptRig(t)
+	hwnd := g.show(t)
+	g.on(t, func() {
+		capsule := func() {
+			t.Helper()
+			if text, back := colours(t, hwnd, g.p.edit, wmCtlColorEdit); text != style.HUDLabel || back != style.HUDPlate {
+				t.Errorf("the field is %v on %v", text, back)
+			}
+		}
+		capsule()
+		g.w.retheme(core.ThemeLight)
+		capsule()
+		systemLookNow = func() systemLook { return systemLook{light: true, contrast: true} }
+		sendMsg(hwnd, wmSettingChange, 0, 0)
+		if text, back := colours(t, hwnd, g.p.edit, wmCtlColorEdit); text != sysRGB(colorWindowText) || back != sysRGB(colorWindow) {
+			t.Errorf("in high contrast the field is %v on %v", text, back)
+		}
+		systemLookNow = func() systemLook { return systemLook{light: true} }
+		sendMsg(hwnd, wmSettingChange, 0, 0)
+		capsule()
+	})
 }
