@@ -112,7 +112,9 @@ To reach the buttons with Tab, turn on **Keyboard navigation** in System Setting
 
 A full screen takes the keyboard without making fazai the active app, and gives it back while fazai works, asks you something, or has its text field open. fazai hides plugin screens before each screenshot.
 
-Plugin screens can't draw SVG pictures, animated WebP or [HTML screens](./plugins.md#html-screens) yet.
+[HTML screens](./plugins.md#html-screens) use the WebKit that comes with macOS, so there is nothing to install. They are as closed off as on Linux. If fazai can't close WebKit off that way on your macOS version, it shows no HTML screens and says why.
+
+Plugin screens can't draw SVG pictures or animated WebP yet.
 
 ## Agents
 
@@ -189,6 +191,7 @@ The macOS build was written on one Intel Mac with macOS 26 and a single screen. 
 - The voices in the settings window. That code was written without a Mac and has not been compiled or run on one yet.
 - The plugins window and its file chooser. Their code was written without a Mac: it has not been compiled or run on one yet.
 - Plugin screens. Their code was written without a Mac: it has not been compiled or run on one yet.
+- HTML screens, and that nothing gets out of one. Their code was written without a Mac too. The test for it, below, has never run.
 - Everything on Apple silicon. The app is built for it, and no one has run it there.
 - macOS 14, 15 and 27, and Macs with a camera housing.
 - Several screens, screens with different scaling, and apps in full screen.
@@ -208,11 +211,15 @@ If something goes wrong, please open an issue with your macOS version, your Mac'
 | App, signature and icon | `scripts/macos/build.sh`, `packaging/macos/Info.plist` |
 | Codex's folder on disk | `internal/agent/private_dir_darwin.go`, `internal/agent/codex_logs_darwin.go` |
 | Processes | `internal/macsys` |
+| HTML screens | `internal/ui/webview/webkit`, `internal/ui/cocoa/web_darwin.m` |
 | Wiring | `cmd/fazai/*_darwin.go` |
 
 ```bash
 go build ./cmd/fazai           # a quick build without the app around it
 scripts/macos/build.test.sh    # tests the build script; signs nothing with a certificate
+
+# shows test pages in a corner of the screen for a few minutes, one of which tries every way out
+FAZAI_LIVE_MACOS_WEBKIT=1 go test -run TestLiveWebKit -v ./internal/ui/cocoa
 ```
 
 Tests never touch your desktop. The ones that need a real screen, input or permission skip themselves unless a `FAZAI_LIVE_MACOS_*` variable is set, and belong on a Mac you can spare. `make check` needs GTK, so it doesn't run on macOS.

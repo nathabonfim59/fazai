@@ -300,7 +300,9 @@ API](plugins-api.md) says what authors can put in a view; this is how it looks a
   shown and is no dependency. A page has no network, no clipboard, no dialogs and no files but
   its own folder. Its menus close and can't reopen while the HUD wants the keyboard. A page that
   hangs, crashes or sends too much is covered or replaced by one plain sentence, and Esc closes
-  it as usual. Windows and macOS can't draw pages yet and say so.
+  it as usual. macOS draws pages with its own WebKit, inside the view's window, under the same
+  rules (`webview/page`). Where that WebKit lacks something the rules need, no page is shown.
+  Windows can't draw pages yet and says so.
 
 Views take part in screenshot hiding and pointer pass-through like every surface.
 `fazai-stage.css` holds their rules on Linux, scoped under `.fazai-stage` with `.fz-dark` or
