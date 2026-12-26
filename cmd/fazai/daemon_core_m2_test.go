@@ -540,7 +540,7 @@ func TestM2ConsequentialElementActionAsksAndDenyDoesNothing(t *testing.T) {
 	m.ask("star it")
 
 	req := c.untilKind(core.EvApprovalRequested)
-	if req.Approval == nil || !strings.Contains(req.Approval.Detail, "Stars the repo") || !strings.Contains(req.Approval.Detail, `action "click"`) {
+	if req.Approval == nil || req.Approval.Note != "Stars the repo" || !strings.Contains(req.Approval.Detail, `action "click"`) {
 		t.Fatalf("approval = %+v, want the action and the model's detail", req.Approval)
 	}
 	if len(m.a11y.Log) != 0 {

@@ -306,7 +306,7 @@ The tools of fazai, by the name to put in `permissions.tools`. Arguments in `[ ]
 | `annotate` | kind, x, y [color, height, output, text, ttl_seconds, width, x2, y2] |
 | `clear_annotations` | [id] |
 | `wait` | seconds |
-| `run_command` | command [timeout_seconds, shell] |
+| `run_command` | command [timeout_seconds] |
 | `browser_tabs` |  |
 | `browser_activate` | tab_id |
 | `browser_open` | url |

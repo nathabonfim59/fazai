@@ -231,8 +231,9 @@ func TestEscapedCommandIsRefused(t *testing.T) {
 	if err := g.SetEnabled("notes", false); err != nil {
 		t.Fatal(err)
 	}
-	line, out := g.line("plugin.enable", params{ID: "notes"}, 700*time.Millisecond)
-	if _, asked := g.say("run setsid -f "+line+" >/dev/null 2>&1", true); len(asked) != 0 {
+	line, out := g.line("plugin.enable", params{ID: "notes"}, 3*time.Second)
+	// It needs a moment to get away: what is still in the group when the command ends is stopped.
+	if _, asked := g.say("run setsid -f "+line+" >/dev/null 2>&1; sleep 1", true); len(asked) != 0 {
 		t.Errorf("asked %q", asked)
 	}
 	if got := g.answer(out); !strings.Contains(got, "a command asked for this") || g.on("notes") {
