@@ -236,7 +236,6 @@ jobs:
           "image $env:ImageOS $env:ImageVersion"
       - uses: actions/checkout@v7
         env:
-          FAZAI_LIVE_CLICKS: 6m
           GIT_CONFIG_COUNT: '1'
           GIT_CONFIG_KEY_0: core.autocrlf
           GIT_CONFIG_VALUE_0: 'false'
@@ -285,6 +284,7 @@ jobs:
       - name: Live tests
         timeout-minutes: 50
         env:
+          FAZAI_LIVE_CLICKS: 6m
           FAZAI_LIVE_WIN32: '1'
           FAZAI_LIVE_WIN32_INPUT: '1'
           FAZAI_LIVE_WEBVIEW: '1'
