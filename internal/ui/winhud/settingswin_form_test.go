@@ -68,6 +68,26 @@ func TestSettingsControlsAreUniqueAndCoverEveryChoice(t *testing.T) {
 	}
 }
 
+func TestHTMLSwitchWorksWithoutPages(t *testing.T) {
+	_, m, applied := newForm(t)
+	if st := settingsStates(m.View()); st[ctlHTML].checked || st[ctlHTML].disabled || !st[ctlHTMLMissing].hidden {
+		t.Errorf("by default: %+v, %+v", st[ctlHTML], st[ctlHTMLMissing])
+	}
+	settingsClick(m, ctlHTML, true)
+	if !settingsStates(m.View())[ctlHTML].checked {
+		t.Error("the switch didn't turn on")
+	}
+	settingsClick(m, ctlSave, false)
+	if len(*applied) != 1 || !(*applied)[0].AllowHTML {
+		t.Errorf("saved %+v", *applied)
+	}
+	for why, want := range map[string]string{"": "", "no part": "no part.", "no part.": "no part."} {
+		if s := htmlState(why); s.text != want || s.hidden != (why == "") || !s.setText {
+			t.Errorf("%q shows %+v", why, s)
+		}
+	}
+}
+
 func TestSettingsStatesFollowTheDraft(t *testing.T) {
 	c, m, applied := newForm(t)
 	st := settingsStates(m.View())

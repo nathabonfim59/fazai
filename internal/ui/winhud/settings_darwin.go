@@ -66,8 +66,9 @@ type macSettings struct {
 	states   map[ctlID]ctlState
 	lists    map[ctlID]modelList
 	syncing  bool
-	checking bool // the permissions are being read
-	again    bool // and have to be read once more
+	checking bool   // the permissions are being read
+	html     string // why HTML pages can't be shown here, "" when they can
+	again    bool   // and have to be read once more
 }
 
 func newMacSettings(h *HUD, ctl core.Controller, st core.Status) *macSettings {
@@ -99,6 +100,7 @@ func (m *macSettings) open() {
 		slog.Warn("winhud: open the settings window", "err", err)
 		return
 	}
+	m.html = m.h.views.HTMLStatus()
 	m.refresh()
 	m.readPermissions()
 	m.up = true
@@ -117,7 +119,7 @@ func (m *macSettings) make() (err error) {
 		Click: m.click, Edit: m.edit, Pick: m.pick, Key: m.keyed,
 		Resized: m.relayout,
 		Close:   func() { m.h.later("close the settings window", m.close) },
-		Keyed:   m.readPermissions,
+		Keyed:   m.lookAgain,
 	})
 	if err != nil {
 		return fmt.Errorf("winhud: %w", err)
@@ -180,7 +182,7 @@ var macKinds = map[ctlKind]cocoa.ControlKind{
 func mutedText(id ctlID) bool {
 	switch id {
 	case ctlApplied, ctlAgentHint, ctlEffortHint, ctlApprovalsHint, ctlTakeoverHint, ctlLanguageHint, ctlFollowUpHint,
-		ctlSpeakStepsHint, ctlSpeakRepliesHint, ctlSpeakLocalHint, ctlSpeakEngineHint, ctlVoiceENHint, ctlVoicePTHint, ctlVoicesHidden, ctlOverlayHint, ctlEdgeHint, ctlSetupIntro, ctlPermissionHint:
+		ctlSpeakStepsHint, ctlSpeakRepliesHint, ctlSpeakLocalHint, ctlSpeakEngineHint, ctlVoiceENHint, ctlVoicePTHint, ctlVoicesHidden, ctlOverlayHint, ctlEdgeHint, ctlHTMLHint, ctlSetupIntro, ctlPermissionHint:
 		return true
 	}
 	return false
@@ -198,6 +200,7 @@ func (m *macSettings) refresh() {
 	for id, s := range setupStates(m.setup.View(), m.perms, m.state) {
 		m.states[id] = s
 	}
+	m.states[ctlHTMLMissing] = htmlState(m.html)
 	voices := speechStates(m.states, m.speech)
 	m.refuseAgents()
 	m.states[ctlPlugins] = ctlState{hidden: m.h.plugs == nil}
@@ -383,6 +386,15 @@ func (m *macSettings) request(i int) {
 			m.readPermissions()
 		})
 	}()
+}
+
+// lookAgain reads what may have changed while the user was elsewhere.
+func (m *macSettings) lookAgain() {
+	if why := m.h.views.HTMLStatus(); why != m.html {
+		m.html = why
+		m.refresh()
+	}
+	m.readPermissions()
 }
 
 // readPermissions reads whether each permission is granted, off the main thread since macOS may

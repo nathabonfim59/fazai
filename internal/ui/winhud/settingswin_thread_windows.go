@@ -48,6 +48,8 @@ type settingsHost struct {
 	guarded func() bool
 	// applied runs once per successful save.
 	applied func(core.Settings)
+	// html is why plugins' HTML pages can't be shown here, "" when they can.
+	html func() string
 }
 
 // settingsWindow is the settings thread, its window and the model behind it.
@@ -67,7 +69,8 @@ type settingsWindow struct {
 	// Settings-thread state.
 	model *settings.Model
 	view  settingsView
-	real  bool // a click or key of the user's is being handled
+	html  string // host.html's last answer
+	real  bool   // a click or key of the user's is being handled
 
 	voices voice.Host       // set before start; nil without voices
 	speech *settings.Speech // works through voices

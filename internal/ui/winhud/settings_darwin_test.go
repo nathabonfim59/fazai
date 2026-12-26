@@ -119,6 +119,34 @@ func TestMacSettingsSave(t *testing.T) {
 	}
 }
 
+func TestMacSettingsHTMLPages(t *testing.T) {
+	r, f := newSettingsRig(t)
+	r.main(func() {
+		why := r.h.views.HTMLStatus()
+		if s := f.states[int(ctlHTMLMissing)]; s.Hidden != (why == "") || s.Text != htmlState(why).text {
+			t.Errorf("%q shows as %+v", why, s)
+		}
+		// An older answer gives way when the window gets the keyboard.
+		r.h.prefs.html = "an older answer"
+		r.h.prefs.refresh()
+		if s := f.states[int(ctlHTMLMissing)]; s.Text != "an older answer." {
+			t.Errorf("shows %+v", s)
+		}
+		f.ev.Keyed()
+		if s := f.states[int(ctlHTMLMissing)]; s.Hidden != (why == "") || s.Text != htmlState(why).text {
+			t.Errorf("after coming back: %+v", s)
+		}
+	})
+	r.use(f, ctlHTML)
+	r.use(f, ctlSave)
+	if !r.ctl.Settings().AllowHTML {
+		t.Error("the switch wasn't saved")
+	}
+	if err := r.stop(); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestMacSettingsThatAreFixed(t *testing.T) {
 	m := newFakeMac()
 	r := startMacRig(t, m, newHUD(m, Options{TakeoverRequired: true, AgentProblem: func(k core.AgentKind) string {

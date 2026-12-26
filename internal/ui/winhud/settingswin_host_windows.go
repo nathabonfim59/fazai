@@ -22,6 +22,7 @@ func (h *HUD) settingsHost() settingsHost {
 		present: func(hwnd uintptr) { post("show", func() { h.presentSettings(hwnd) }) },
 		dismiss: func() { post("close", h.dismissSettings) },
 		guarded: func() bool { return h.ov == nil || h.ov.pointerHeld() },
+		html:    func() string { return h.views.HTMLStatus() },
 		// The HUD edge and the overlay follow a save at once, as on Linux.
 		applied: func(s core.Settings) {
 			post("apply", func() {

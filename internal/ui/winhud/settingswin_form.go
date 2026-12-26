@@ -2,6 +2,7 @@ package winhud
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
@@ -116,6 +117,9 @@ const (
 	ctlEdgeHint
 	ctlEdge0
 	ctlEdge1
+	ctlHTML
+	ctlHTMLHint
+	ctlHTMLMissing // why pages can't be shown here
 	ctlHexStatus
 	ctlPlugins // opens the plugins window; first in the body
 )
@@ -276,6 +280,9 @@ func settingsControls() []ctlSpec {
 	add(ctlEdgeLabel, kindText, mnemonic(text(copybook.SettingsHUDEdge), 'p'))
 	add(ctlEdgeHint, kindText, text(copybook.SettingsHUDEdgeHint))
 	radios(ctlEdge0)
+	add(ctlHTML, kindCheck, text(copybook.SettingsHTML))
+	add(ctlHTMLHint, kindText, text(copybook.SettingsHTMLHint))
+	add(ctlHTMLMissing, kindText, "")
 	add(ctlHexStatus, kindText, "")
 	return specs
 }
@@ -373,6 +380,8 @@ func settingsStates(v settings.View) map[ctlID]ctlState {
 	}
 	m[ctlTakeover] = ctlState{disabled: !v.Ready, checked: v.Form.NeedTakeover}
 	m[ctlOverlay] = ctlState{disabled: !v.Ready, checked: v.Form.ShowOverlay}
+	m[ctlHTML] = ctlState{disabled: !v.Ready, checked: v.Form.AllowHTML}
+	m[ctlHTMLMissing] = ctlState{hidden: true} // see htmlState
 	m[ctlSpeakSteps] = ctlState{disabled: !v.Ready, checked: v.Form.SpeakSteps}
 	m[ctlSpeakReplies] = ctlState{disabled: !v.Ready, checked: v.Form.SpeakReplies}
 	m[ctlSearch] = ctlState{disabled: !v.Ready, text: v.Catalog.Query, setText: true}
@@ -380,6 +389,15 @@ func settingsStates(v settings.View) map[ctlID]ctlState {
 	m[ctlLanguage] = ctlState{disabled: !v.Ready, text: v.Form.Language, setText: true}
 	m[ctlFollowUp] = ctlState{disabled: !v.Ready, text: v.Form.ContinueWithin, setText: true}
 	return m
+}
+
+// htmlState is the line under the switch for HTML pages: why they can't be shown here, "" when they
+// can. The switch works all the same, as on Linux: what is missing may come later.
+func htmlState(why string) ctlState {
+	if why == "" {
+		return ctlState{setText: true, hidden: true}
+	}
+	return ctlState{text: copybook.SettingsHTMLMissing(strings.TrimSuffix(why, ".")), setText: true}
 }
 
 // settingsClick is a button, radio or checkbox being used; checked is a checkbox's new state.
@@ -397,6 +415,8 @@ func settingsClick(m *settings.Model, id ctlID, checked bool) {
 		m.Edit(func(f *settings.Form) { f.NeedTakeover = checked })
 	case ctlOverlay:
 		m.Edit(func(f *settings.Form) { f.ShowOverlay = checked })
+	case ctlHTML:
+		m.Edit(func(f *settings.Form) { f.AllowHTML = checked })
 	case ctlSpeakSteps:
 		m.Edit(func(f *settings.Form) { f.SpeakSteps = checked })
 	case ctlSpeakReplies:

@@ -33,7 +33,7 @@ type Form struct {
 	ShowOverlay    bool
 	HUDEdge        core.HUDEdge
 	Theme          core.Theme
-	AllowHTML      bool // shown on Linux only
+	AllowHTML      bool
 
 	// Reading aloud: see speak.go for the engine, whose voices go with it, and for speed and
 	// volume, where 0 is the default.

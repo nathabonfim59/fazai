@@ -546,6 +546,7 @@ func (w *settingsWindow) present() {
 		slog.Warn("winhud: open the settings window", "err", err)
 		return
 	}
+	w.html = w.host.html()
 	w.refresh()
 	w.host.present(w.view.hwnd)
 }
@@ -579,6 +580,7 @@ func (w *settingsWindow) refresh() {
 	had := getFocus() // hiding a control hands its focus to the window around it
 	view := w.model.View()
 	v.states = settingsStates(view)
+	v.states[ctlHTMLMissing] = htmlState(w.html)
 	voices := speechStates(v.states, w.speech)
 	v.states[ctlPlugins] = ctlState{hidden: w.plugs == nil}
 	for id, st := range v.states {
@@ -993,6 +995,10 @@ func (w *settingsWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintpt
 			}
 		} else {
 			w.focusAgain()
+			if why := w.host.html(); why != w.html {
+				w.html = why
+				w.refresh()
+			}
 		}
 		return 0, true
 	case wmSetFocus:
