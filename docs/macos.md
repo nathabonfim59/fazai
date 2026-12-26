@@ -131,6 +131,8 @@ The arrow keys move through the list. In the text they scroll, like Page Up, Pag
 
 Turning on a plugin that didn't come with fazai shows what it may do and asks first. **Add folder…** and **Add file…** open the file chooser of macOS, and not while fazai is working. fazai hides the window, and closes an open chooser, before it takes a screenshot, clicks or types.
 
+No plugin gets `~/Library`, apart from iCloud Drive and other cloud folders in it, nor hidden folders, `/System`, `/Library` or `/Applications`. Upper case, the two ways to write an accent, `/private` and `/System/Volumes/Data` make no difference: fazai compares the folders themselves.
+
 To reach the buttons with Tab, turn on **Keyboard navigation** in System Settings, under **Keyboard**.
 
 ## Plugin screens

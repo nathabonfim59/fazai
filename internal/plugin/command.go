@@ -165,6 +165,7 @@ func (r *runner) checkProgram(name, p string) error {
 			dirs = append(dirs, g.real)
 		}
 	}
+	real = realPath(real)
 	for _, d := range dirs {
 		if inside(realPath(d), real) || inside(d, p) {
 			return fmt.Errorf("%w: %s is in a folder this plugin can write to", errDenied, name)

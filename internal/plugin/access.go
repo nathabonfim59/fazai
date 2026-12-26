@@ -69,8 +69,11 @@ func wider(a, b core.PathAccess) bool {
 }
 
 // expandHome is the full path of one written for a person or in a plugin.json; false when it isn't
-// one of this system.
+// one of this system, or one fazai doesn't take here.
 func expandHome(home, p string) (string, bool) {
+	if checkName(p) != nil {
+		return "", false
+	}
 	p = filepath.FromSlash(p)
 	if rest, ok := strings.CutPrefix(p, "~"+string(filepath.Separator)); ok {
 		p = filepath.Join(home, rest)
@@ -202,15 +205,13 @@ func (a *access) at(from grantFrom, full string) *grant {
 	return found
 }
 
-func samePath(a, b string) bool { return foldPath(a) == foldPath(b) }
-
 // folderList is PluginInfo.Folders. A path that is in one of the settings is shown there alone.
 func (a *access) folderList() []core.PluginFolder {
 	var out []core.PluginFolder
 	var seen []string
 	add := func(g *grant, f core.PluginFolder) {
-		if !slices.Contains(seen, foldPath(g.path)) && a.at(fromSetting, g.path) == nil {
-			seen = append(seen, foldPath(g.path))
+		if !slices.ContainsFunc(seen, func(p string) bool { return samePath(p, g.path) }) && a.at(fromSetting, g.path) == nil {
+			seen = append(seen, g.path)
 			out = append(out, f)
 		}
 	}
@@ -424,6 +425,9 @@ func (m *Manager) turnOnFolder(st *diskState, id string, mf *Manifest, full stri
 
 // SetFolder implements core.Plugins.
 func (m *Manager) SetFolder(id, path string, on, write bool) error {
+	if err := checkName(path); err != nil && plainText(path) {
+		return err
+	}
 	full, ok := expandHome(m.opt.Home, path)
 	if !ok || !plainText(path) {
 		return errors.New("the folder must be a full path, or start with ~/")
@@ -482,6 +486,9 @@ func (m *Manager) setPaths(st *diskState, id string, mf *Manifest, s *Setting, v
 		list, defaults := []pathEntry{}, s.entries(home, nil)
 		a := accessOf(mf, home, st.choices(id), false)
 		for _, p := range want {
+			if err := checkName(p); err != nil && plainText(p) && len(p) <= 1024 {
+				return err
+			}
 			full, ok := expandHome(home, p)
 			if !ok || !plainText(p) || len(p) > 1024 {
 				return fmt.Errorf("%q must be a full path, or start with ~/", clip(cleanLine(p, 200), 80))

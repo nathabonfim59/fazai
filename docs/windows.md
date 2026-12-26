@@ -187,6 +187,20 @@ Turning on a plugin that didn't come with fazai shows what it may do and asks fi
 
 The agent can't use this window, for the same reasons as the settings window. fazai closes an open file dialog before it takes a screenshot, clicks or types, and nothing is added.
 
+### Folders for plugins
+
+No plugin gets `AppData`, hidden folders such as `.ssh`, `C:\Windows`, `Program Files`, `ProgramData`, the root of a drive or share, or your whole user folder. This holds whatever the way there: another letter case, a short name such as `PROGRA~1`, a link, a junction, or a drive made with `subst`.
+
+Windows has names for files that say nothing to a person, or that mean another file than they seem to. fazai refuses them for plugins and says why:
+
+- `\\?\C:\…` and `\\.\C:\…`
+- `C:folder` and `\folder`, which depend on the current folder or drive
+- a name that ends in a dot or a space, and streams such as `file.txt:hidden` or `file.txt::$DATA`
+- names of devices, such as `NUL` or `CON.txt`
+- shares of this computer, such as `\\localhost\C$`, and `\\wsl.localhost`
+
+Shares of other computers work: `\\nas\photos\2024`.
+
 ## Plugin screens
 
 [Plugins](./plugins.md) show their screens here as on Linux: full screen on the monitor you are working on, in a window, or as a panel in the corner across from the capsule. The keys and the mouse do the same. The capsule and its questions always stay above them.

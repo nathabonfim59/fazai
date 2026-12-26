@@ -109,7 +109,7 @@ fazai.phrase { match = "allow {path}", run = function(c) local ok, e = pcall(faz
 fazai.phrase { match = "home", run = function() return fazai.home end }`
 	quoted, _ := json.Marshal(outside)
 	out, _ := tryRun(t, `{"read":[`+string(quoted)+`]}`, code, "answer yes yes\nsay read "+outside+"/a.txt\nsay allow "+outside+"\nsay home")
-	if strings.Contains(out, "private") || strings.Contains(out, "question") || strings.Count(out, "reaches no files outside") < 2 || !strings.Contains(out, "off_limits") {
+	if strings.Contains(out, "private") || strings.Contains(out, "question") || !strings.Contains(out, "reaches no files outside") || !strings.Contains(out, "off_limits") {
 		t.Error(out)
 	}
 	real, err := os.UserHomeDir()

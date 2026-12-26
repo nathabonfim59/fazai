@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -64,7 +65,7 @@ func (a *fileAccess) expand(p string) string {
 func realPath(p string) string {
 	rest := ""
 	for dir := filepath.Clean(p); ; {
-		if r, err := filepath.EvalSymlinks(dir); err == nil {
+		if r, err := resolve(dir); err == nil {
 			return filepath.Join(r, rest)
 		}
 		parent := filepath.Dir(dir)
@@ -74,6 +75,58 @@ func realPath(p string) string {
 		rest = filepath.Join(filepath.Base(dir), rest)
 		dir = parent
 	}
+}
+
+// chain is a folder and those around it that exist, for telling places by what they are.
+type chain struct {
+	path string
+	on   []spotOnDisk
+}
+
+type spotOnDisk struct {
+	path string
+	info os.FileInfo
+}
+
+func chainOf(p string) chain {
+	c := chain{path: p}
+	for {
+		if info, err := os.Stat(p); err == nil {
+			c.on = append(c.on, spotOnDisk{p, info})
+		}
+		up := filepath.Dir(p)
+		if up == p {
+			return c
+		}
+		p = up
+	}
+}
+
+// from gives the way from place down to the folder, when it is place or in it.
+func (c chain) from(place string) (string, bool) {
+	info, err := os.Stat(place)
+	if err != nil {
+		return "", false
+	}
+	for _, d := range c.on {
+		if os.SameFile(d.info, info) {
+			rel, err := filepath.Rel(d.path, c.path)
+			return rel, err == nil
+		}
+	}
+	return "", false
+}
+
+// holds reports whether place is the folder, or in it.
+func (c chain) holds(place string) bool {
+	info, err := os.Stat(c.path)
+	return place != "" && err == nil &&
+		slices.ContainsFunc(chainOf(realPath(place)).on, func(d spotOnDisk) bool { return os.SameFile(d.info, info) })
+}
+
+func (c chain) touches(place string) bool {
+	_, in := c.from(place)
+	return in || c.holds(place)
 }
 
 // errDenied marks a refusal by permission, as opposed to a file that isn't there.
@@ -92,6 +145,9 @@ func (a *fileAccess) find(path string, write bool) (s spot, err error) {
 	defer func() { a.denied = a.denied || errors.Is(err, errDenied) }()
 	if path == "" || strings.ContainsRune(path, 0) {
 		return s, errors.New("the path is empty or has a NUL character")
+	}
+	if err := checkName(path); err != nil {
+		return s, err
 	}
 	full, now := a.expand(path), a.now.Load()
 	grants := []*grant{{path: a.dataDir, own: true, write: true}}
@@ -137,7 +193,7 @@ func (a *fileAccess) try(now *access, g *grant, path, full string, write bool) (
 		s.dir = realPath(g.path)
 		if g.user {
 			// It has to be the same place still.
-			if g.real != s.dir {
+			if !samePath(g.real, s.dir) {
 				return s, fmt.Errorf("%w: %s leads somewhere else since you allowed it", errDenied, g.path)
 			}
 			if _, err := checkUserPath(a.home, a.private, g.path, g.file); err != nil {
@@ -148,6 +204,7 @@ func (a *fileAccess) try(now *access, g *grant, path, full string, write bool) (
 			return s, err
 		}
 	}
+	rel, ok := below(runtime.GOOS, g.path, full, false)
 	if g.file {
 		// A link here would lead to another file next to it.
 		if info, err := os.Lstat(s.dir); err == nil && !info.Mode().IsRegular() {
@@ -155,10 +212,10 @@ func (a *fileAccess) try(now *access, g *grant, path, full string, write bool) (
 		}
 		s.dir, s.rel = filepath.Split(s.dir)
 		s.dir = filepath.Clean(s.dir)
-	} else if s.rel = strings.TrimPrefix(full[len(g.path):], string(filepath.Separator)); s.rel == "" {
+	} else if s.rel = filepath.Join(rel...); s.rel == "" {
 		s.rel = "."
 	}
-	if !filepath.IsLocal(s.rel) {
+	if !ok || !filepath.IsLocal(s.rel) {
 		return s, fmt.Errorf("%w: %s", errDenied, path)
 	}
 	target := filepath.Join(s.dir, s.rel)
@@ -265,7 +322,68 @@ func (a *fileAccess) open(path string, write bool) (root *os.Root, s spot, err e
 	if err != nil {
 		return nil, s, plainPathError(path, err)
 	}
+	if !s.g.own {
+		if err := checkRoot(root, s.dir); err != nil {
+			root.Close()
+			return nil, s, fmt.Errorf("%w: %s %w", errDenied, path, err)
+		}
+	}
 	return root, s, nil
+}
+
+// checkRoot makes sure that the folder that was opened is the one that was checked: a link can take
+// its place in between.
+func checkRoot(root *os.Root, dir string) error {
+	d, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if at, err := openedPath(d); err == nil {
+		if samePath(at, dir) {
+			return nil
+		}
+		if runtime.GOOS != "darwin" {
+			return errElsewhere
+		}
+	}
+	// A Mac's disk ignores how an accent is written too, and tells the name as it was first written.
+	// Without /proc there is only this either.
+	is, err := d.Stat()
+	if err != nil {
+		return err
+	}
+	if was, err := os.Lstat(dir); err != nil || !os.SameFile(is, was) {
+		return errElsewhere
+	}
+	return nil
+}
+
+var errElsewhere = errors.New("leads somewhere else now")
+
+// checkOpen is the same for a file or folder in root: it is in there, and in no switched-off folder.
+func (a *fileAccess) checkOpen(root *os.Root, s spot, f *os.File, path string) error {
+	if s.g.own {
+		return nil
+	}
+	d, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	dir, err := openedPath(d)
+	at, err2 := openedPath(f)
+	if err != nil || err2 != nil {
+		return nil // no way to tell here; os.Root didn't leave the folder
+	}
+	if !inside(dir, at) {
+		return fmt.Errorf("%w: %s leads out of the allowed folder", errDenied, path)
+	}
+	if s.from.offAt(s.g, at, dir) != "" {
+		a.denied = true
+		return fmt.Errorf("%w: %s leads into a folder the user switched off", errDenied, path)
+	}
+	return nil
 }
 
 // checkGrant refuses a folder whose real place holds, or is in, fazai's own folders or the whole
@@ -274,11 +392,18 @@ func (a *fileAccess) checkGrant(grant, dir string) error {
 	if a.only != "" && !inside(realPath(a.only), dir) {
 		return fmt.Errorf("%w: a test reaches no files outside its own home folder, and %s is", errDenied, grant)
 	}
-	if inside(dir, realPath(a.home)) {
+	chain := chainOf(dir)
+	if inside(dir, realPath(a.home)) || chain.holds(a.home) {
 		return fmt.Errorf("%w: %s holds the whole home folder", errDenied, grant)
 	}
+	if err := checkName(dir); err != nil {
+		return err
+	}
+	if loopback(dir) {
+		return fmt.Errorf("%w: %s is another name for a folder of this computer", errDenied, grant)
+	}
 	for _, p := range a.protected {
-		if inside(dir, p) || inside(p, dir) {
+		if inside(dir, p) || inside(p, dir) || chain.touches(p) {
 			return fmt.Errorf("%w: %s holds fazai's own files", errDenied, grant)
 		}
 	}
@@ -324,6 +449,9 @@ func (a *fileAccess) openFile(path string) (f *os.File, real string, err error) 
 	info, err := f.Stat()
 	if err == nil && !info.Mode().IsRegular() {
 		err = errors.New("it isn't a file")
+	}
+	if err == nil {
+		err = a.checkOpen(root, s, f, path)
 	}
 	if err != nil {
 		f.Close()
@@ -408,6 +536,11 @@ func (a *fileAccess) writeFile(path string, fill func(io.Writer) error) (string,
 		return "", plainPathError(path, err)
 	}
 	allowed := func() error { return a.still(s, path) }
+	if err = a.checkOpen(root, s, f, path); err != nil {
+		f.Close()
+		_ = root.Remove(tmp)
+		return "", err
+	}
 	if err = fill(whileAllowed{f, allowed}); err == nil {
 		err = f.Chmod(perm)
 	}
@@ -458,6 +591,9 @@ func (a *fileAccess) list(path string) ([]listedFile, error) {
 		return nil, plainPathError(path, err)
 	}
 	defer d.Close()
+	if err := a.checkOpen(root, s, d, path); err != nil {
+		return nil, err
+	}
 	names, err := d.Readdirnames(maxListed + 1)
 	if err != nil && err != io.EOF {
 		return nil, plainPathError(path, err)

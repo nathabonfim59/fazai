@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -43,3 +44,8 @@ func behindAlias(p string) (string, error) { return p, nil }
 
 // systemPath is where programs are looked for when the environment has no PATH.
 func systemPath() string { return "/usr/local/bin:/usr/bin:/bin" }
+
+func resolve(p string) (string, error) { return filepath.EvalSymlinks(p) }
+
+// loopback: only Windows opens a share of the network by its name.
+func loopback(string) bool { return false }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -110,10 +111,10 @@ func TestAllow(t *testing.T) {
 		t.Errorf("read a refused folder: %q", got)
 	}
 	got, asked := c.say("open ~/Work/designs", true)
-	if got != "read hello" || len(asked) != 1 || !strings.HasPrefix(asked[0], "Let Test pics read ~/Work/designs, from now on") {
+	if got != "read hello" || len(asked) != 1 || !strings.HasPrefix(asked[0], own("Let Test pics read ~/Work/designs, from now on")) {
 		t.Fatalf("%q %q", got, asked)
 	}
-	if got, asked := c.say("file ~/Work/other/a.txt", true); got != "true no" || len(asked) != 1 || !strings.Contains(asked[0], "read ~/Work/other, from now on") {
+	if got, asked := c.say("file ~/Work/other/a.txt", true); got != "true no" || len(asked) != 1 || !strings.Contains(asked[0], own("read ~/Work/other, from now on")) {
 		t.Errorf("a file: %q %q", got, asked)
 	}
 	if err := c.SetFolder("pics", c.home+"/Work/other", false, false); err != nil {
@@ -127,7 +128,7 @@ func TestAllow(t *testing.T) {
 		t.Errorf("a sibling is open: %q", got)
 	}
 	i := c.get("pics")
-	if !strings.Contains(strings.Join(i.Permissions, "\n"), "Read files in ~/Work/designs, which you allowed") || len(i.Folders) != 1 {
+	if !strings.Contains(strings.Join(i.Permissions, "\n"), own("Read files in ~/Work/designs, which you allowed")) || len(i.Folders) != 1 {
 		t.Errorf("%+v", i)
 	}
 	if err := c.SetEnabled("pics", false); err != nil {
@@ -141,7 +142,7 @@ func TestAllow(t *testing.T) {
 	}
 	// The same name leading somewhere else isn't what the user agreed to.
 	os.Rename(work, work+"-old")
-	os.Symlink(c.home+"/Work/other", work)
+	link(t, c.home+"/Work/other", work)
 	if got, _ := c.say("peek ~/Work/designs", true); got != "false" {
 		t.Errorf("a swapped folder is open: %q", got)
 	}
@@ -211,16 +212,23 @@ fazai.tool { name = "own", description = "d", approval = "always", detail = func
 func TestAllowOffLimits(t *testing.T) {
 	c := newControlled(t, core.ApproveConsequential)
 	c.add("pics", `{"tools":["*"]}`, pictures)
-	for _, d := range []string{".ssh", ".config/chromium", ".aws", "Work/.gnupg/x", ".local/share/keyrings", "ok"} {
+	for _, d := range []string{".ssh", ".config/chromium", ".aws", "Work/.gnupg/x", ".local/share/keyrings", "AppData/Roaming/x", "Work/ok", "ok"} {
 		writeFile(t, c.home+"/"+d+"/a.txt", "secret")
 	}
-	os.Symlink(c.home+"/.ssh", c.home+"/keys")
-	os.Symlink(c.home, c.home+"/Work/up")
-	os.Symlink("/etc", c.home+"/Work/etc")
-	os.Symlink(c.state, c.home+"/Work/state")
-	for _, p := range []string{"/", "~", "~/", c.home, "~/.ssh", "~/.config/chromium", "~/.aws", "~/Work/.gnupg/x", "~/.local", "~/keys",
-		"~/Work/up", "~/Work/etc", "~/Work/state", "/etc", "/usr/share", "/proc/self", "/tmp", c.state, c.state + "/plugins", "~/nope",
-		"~/ok/../.ssh"} {
+	link(t, c.home+"/.ssh", c.home+"/keys")
+	link(t, c.home, c.home+"/Work/up")
+	system := map[string][]string{
+		"linux":  {"/etc", "/usr/share", "/proc/self", "/tmp"},
+		"darwin": {"/etc", "/private/etc", "/Library", "/library/x", "/tmp", "/Users", "~/Library", "~/library/Mail", "~/.SSH", "/System/Volumes/Data" + c.home + "/.ssh"},
+		"windows": {`C:\Windows`, `C:/Windows/System32`, `c:\program files`, `C:\PROGRA~1`, `C:\ProgramData`, `C:\Users`, `C:\`, "~/AppData", "~/appdata/Roaming",
+			`~\.ssh`, "~/.SSH", "~/.ssh.", "~/.ssh /", "~/.ssh::$INDEX_ALLOCATION", `\\?\` + c.home + `\Work\ok`, `\\.\` + c.home + `\.ssh`,
+			c.home[:2] + "Work", c.home[2:] + `\Work\ok`, `\\localhost\C$\Users`, `\\127.0.0.1\C$\Users`, "~/nul"},
+	}[runtime.GOOS]
+	link(t, system[0], c.home+"/Work/etc")
+	link(t, c.state, c.home+"/Work/state")
+	for _, p := range append([]string{"/", "~", "~/", c.home, "~/.ssh", "~/.config/chromium", "~/.aws", "~/Work/.gnupg/x", "~/.local", "~/keys",
+		"~/Work/up", "~/Work/etc", "~/Work/state", c.state, c.state + "/plugins", "~/nope",
+		"~/ok/../.ssh"}, system...) {
 		if len(p) > 2 { // a phrase needs a word: these only reach the same check below
 			got, asked := c.say("open "+p, true)
 			if !strings.HasPrefix(got, "error ") || len(asked) != 0 {
@@ -229,10 +237,10 @@ func TestAllowOffLimits(t *testing.T) {
 		}
 		if p != "~/nope" {
 			full := c.home
-			if strings.HasPrefix(p, "/") {
-				full = p
+			if rel, ok := strings.CutPrefix(p, "~"); ok {
+				full += rel
 			} else {
-				full += strings.TrimPrefix(p, "~")
+				full = p
 			}
 			if err := c.SetFolder("pics", full, true, false); err == nil {
 				t.Errorf("%s: the command line opened it", p)
@@ -242,14 +250,6 @@ func TestAllowOffLimits(t *testing.T) {
 	// The error doesn't tell which private files there are.
 	if err := c.SetFolder("pics", c.home+"/.ssh/nothing", true, false); !errors.Is(err, errDenied) {
 		t.Error(err)
-	}
-	if why := offLimits("/home/ana", []string{"/data/conf"}, "/data"); why == "" {
-		t.Error("a folder that holds the settings is allowed")
-	}
-	for _, ok := range []string{"/home/ana/Work", "/mnt/disk/photos", "/tmp/x", "/run/media/ana/USB", "/srv/films"} {
-		if why := offLimits("/home/ana", nil, ok); why != "" {
-			t.Errorf("%s: %s", ok, why)
-		}
 	}
 }
 

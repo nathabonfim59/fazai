@@ -506,7 +506,7 @@ func ParseSetting(s core.PluginSetting, text string) (any, error) {
 		case what == "add":
 			return append(slices.Clone(list), path), nil
 		}
-		left := slices.DeleteFunc(slices.Clone(list), func(p string) bool { return p == path })
+		left := slices.DeleteFunc(slices.Clone(list), func(p string) bool { return samePath(p, path) })
 		if len(left) == len(list) {
 			return nil, fmt.Errorf("%s isn't in the list", path)
 		}

@@ -431,8 +431,8 @@ func TestGallery(t *testing.T) {
 		// Files and folders, filters, and what can't be opened.
 		text, _ = h.use("open", `{"paths":["~/Documents/long.txt","~/Pictures/app","~/nothing","~/secret.png"],"extensions":["image"],"name":"*e*","subfolders":1}`)
 		h.has(text, "The gallery shows 5 files.")
-		h.has(text, "Left out: There is nothing at ~/nothing")
-		h.has(text, "Left out: Can't open ~/secret.png")
+		h.has(text, own("Left out: There is nothing at ~/nothing"))
+		h.has(text, own("Left out: Can't open ~/secret.png"))
 		if find(h.view().Items, func(it core.ViewItem) bool { return it.Text == "Only the start of the file is shown" }) == nil {
 			h.Error("a long text doesn't say it was cut")
 		}
@@ -450,7 +450,7 @@ func TestGallery(t *testing.T) {
 		h.refuse = false
 		text, _ = h.use("open", `{"paths":["~/Work/designs/one.png"]}`)
 		h.has(text, "The gallery shows 1 file.")
-		h.has(h.last(&h.folders), " read ~/Work/designs, from now on")
+		h.has(h.last(&h.folders), own(" read ~/Work/designs, from now on"))
 		asked := len(h.folders)
 		h.say("show me the files in ~/Work/designs")
 		if v := h.view(); len(v.Items) != 1 || len(h.folders) != asked {
@@ -518,7 +518,7 @@ func TestCanvas(t *testing.T) {
 		h.has(text, "some images aren't:\nitems[1]: ")
 		h.file("Work/b.png", picture(h.T))
 		text, _ = h.use("show", `{"title":"x","content":{"items":[{"kind":"row","items":[{"kind":"image","path":"~/Work/b.png"}]}]}}`)
-		h.has(h.last(&h.folders), " read ~/Work, from now on")
+		h.has(h.last(&h.folders), own(" read ~/Work, from now on"))
 		if text != "It is on the user's screen." {
 			h.Error(text)
 		}
@@ -651,24 +651,64 @@ func TestAutomations(t *testing.T) {
 	})
 }
 
-const ttbStub = `#!/bin/sh
-printf '%s\n' "$*" >> "$HOME/argv"
-case "$*" in
-"pane ls --json") echo '{"panes":[{"pane":3,"workspace":1,"tab":2,"orphan":false,"title":"zsh","cwd":"/w/api","pid":1,"rows":24,"cols":80,"live":true}]}' ;;
-"agents --json") echo '{"agents":[{"pane":3,"agent":"claude","status":"waiting","message":"","prompt":"Allow Bash?","handled":false,"title":"","workspace":1,"cwd":"/w/api","session_id":"","launch":"claude","for_secs":5,"since_ms":1}],"diagnostics":[]}' ;;
-send*) IFS= read -r line; printf '%s\n' "stdin: $line" >> "$HOME/argv"; echo '{"pane":3,"sent":null,"enter":true,"keys":1}' ;;
-*) echo "ttb: ?" >&2; exit 1 ;;
-esac
-`
+// TestMain lets this program stand in for ttb: a copy of it by that name runs on every system.
+func TestMain(m *testing.M) {
+	if name, _, _ := strings.Cut(filepath.Base(os.Args[0]), "."); name == "ttb" {
+		os.Exit(standInTtb(os.Args[1:]))
+	}
+	os.Exit(m.Run())
+}
+
+func standInTtb(args []string) int {
+	self, err := os.Executable()
+	if err != nil {
+		return 1
+	}
+	log, err := os.OpenFile(filepath.Join(filepath.Dir(self), "argv"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return 1
+	}
+	defer log.Close()
+	line := strings.Join(args, " ")
+	fmt.Fprintln(log, line)
+	switch {
+	case line == "pane ls --json":
+		fmt.Println(`{"panes":[{"pane":3,"workspace":1,"tab":2,"orphan":false,"title":"zsh","cwd":"/w/api","pid":1,"rows":24,"cols":80,"live":true}]}`)
+	case line == "agents --json":
+		fmt.Println(`{"agents":[{"pane":3,"agent":"claude","status":"waiting","message":"","prompt":"Allow Bash?","handled":false,"title":"","workspace":1,"cwd":"/w/api","session_id":"","launch":"claude","for_secs":5,"since_ms":1}],"diagnostics":[]}`)
+	case strings.HasPrefix(line, "send"):
+		in, _ := io.ReadAll(os.Stdin)
+		fmt.Fprintf(log, "stdin: %s\n", in)
+		fmt.Println(`{"pane":3,"sent":null,"enter":true,"keys":1}`)
+	default:
+		fmt.Fprintln(os.Stderr, "ttb: ?")
+		return 1
+	}
+	return 0
+}
+
+// own writes a path ~/… in a text as people see it on this system.
+func own(s string) string {
+	return regexp.MustCompile(`~(/[^/ ,]+)+`).ReplaceAllStringFunc(s, filepath.FromSlash)
+}
 
 func TestTtb(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stub, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "ttb"
 	if runtime.GOOS == "windows" {
-		t.Skip("the stand-in for ttb is a shell script")
+		name += ".exe"
 	}
 	both(t, "ttb", func(h *host) {
 		text, _ := h.use("agents", "{}")
 		h.has(text, "ttb isn't installed")
-		if err := os.WriteFile(filepath.Join(h.home, "../bin/ttb"), []byte(ttbStub), 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(h.home, "../bin", name), stub, 0o755); err != nil {
 			h.Fatal(err)
 		}
 		h.has(h.say("what are my agents doing"), "claude in api is waiting for you: Allow Bash?")
@@ -679,7 +719,7 @@ func TestTtb(t *testing.T) {
 		}
 		text, _ = h.use("send", `{"pane":"%3","text":"--yes","enter":true}`)
 		h.has(text, "pressed Enter")
-		log, err := os.ReadFile(filepath.Join(h.home, "argv"))
+		log, err := os.ReadFile(filepath.Join(h.home, "../bin/argv"))
 		if err != nil {
 			h.Fatal(err)
 		}
@@ -914,7 +954,7 @@ func TestGallerySettings(t *testing.T) {
 			h.Errorf("asked %q", h.folders)
 		}
 		text, _ = h.use("open", `{"paths":["~/nothing"]}`)
-		h.has(text, "The gallery reads ~/Work/designs, and")
+		h.has(text, own("The gallery reads ~/Work/designs, and"))
 	})
 }
 

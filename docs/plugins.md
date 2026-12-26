@@ -177,6 +177,10 @@ You can switch off any folder a plugin asks for and leave the rest on. It then c
 
 A plugin can ask to read a folder that isn't on its list, for example when you say *“show me the files in ~/Work/designs”*. Some ask to change files too: that is a separate question, which says **read AND CHANGE**. You see the folder's name, and a yes counts from then on, for every file in it. It is asked in [yolo mode](./cli.md#yolo) too. A plugin can never ask for your whole home folder, for system folders or hidden ones, or for places where keys, passwords and browser profiles are kept.
 
+What you agree to is the folder itself, not its name. If the name leads somewhere else later, through a link or a drive letter for example, it gives nothing until you agree again. fazai looks at where a folder really is when you agree and each time the plugin uses it, so another way of writing a private folder doesn't open it. A hard link is the one exception: it is the same file under a second name, and nothing tells the two apart.
+
+Type and read these paths as your system writes them: `~\Work` on Windows, `~/Work` elsewhere. Windows takes both. It has [some names](./windows.md#folders-for-plugins) that fazai refuses.
+
 ```
 fazai plugin folder video-maker                       # its folders, and which are on
 fazai plugin folder video-maker off ~/Videos/fazai    # one it asks for; on switches it back on

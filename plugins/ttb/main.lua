@@ -23,7 +23,8 @@ local function line(s) return (s:gsub("%c", " "):gsub("%s+", " "):gsub("^ ", "")
 local function short(path)
   local home = fazai.home
   if path == home then return "~" end
-  if path:sub(1, #home + 1) == home .. "/" then return "~" .. path:sub(#home + 1) end
+  local rest = path:sub(1, #home) == home and path:sub(#home + 1) or ""
+  if rest:match(fazai.os == "windows" and "^[/\\]" or "^/") then return "~" .. rest end
   return path
 end
 

@@ -43,13 +43,15 @@ function M.base(path) return path:match("([^/\\]+)[/\\]*$") or path end
 function M.stem(path) return (M.base(path):gsub("(.)%.%w+$", "%1")) end
 
 function M.short(path)
-  local home = fazai.home
-  if path:sub(1, #home + 1) == home .. "/" then return "~" .. path:sub(#home + 1) end
+  local home, windows = fazai.home, fazai.os == "windows"
+  local rest = path:sub(1, #home) == home and path:sub(#home + 1) or ""
+  if rest:match(windows and "^[/\\]" or "^/") then path = "~" .. rest end
+  if windows then path = path:gsub("/", "\\") end
   return path
 end
 
 function M.full(path)
-  if path:sub(1, 2) == "~/" then path = fazai.home .. path:sub(2) end
+  if path:sub(1, 2) == "~/" or fazai.os == "windows" and path:sub(1, 2) == "~\\" then path = fazai.home .. path:sub(2) end
   if #path > 1 then path = path:gsub("[/\\]+$", "") end
   return path
 end

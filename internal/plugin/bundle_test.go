@@ -139,17 +139,21 @@ func TestZipRoot(t *testing.T) {
 }
 
 func TestFolderWithLinksIsRefused(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("symlinks need a privilege")
-	}
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "plugin.json"), manifestJSON("ok", ""))
 	writeFile(t, filepath.Join(dir, "main.lua"), "return 1")
-	if err := os.Symlink("/etc/passwd", filepath.Join(dir, "data.txt")); err != nil {
-		t.Fatal(err)
-	}
+	outside := t.TempDir()
+	writeFile(t, outside+"/a.txt", "private")
+	at := filepath.Join(dir, "data")
+	link(t, outside, at)
 	_, err := readSource(dir)
 	wantErr(t, err, "is a link")
+	os.Remove(at)
+	if runtime.GOOS == "windows" { // a junction is no link to Go
+		junction(t, outside, at)
+		_, err := readSource(dir)
+		wantErr(t, err, "isn't a plain file")
+	}
 }
 
 func TestManifest(t *testing.T) {

@@ -5,11 +5,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -283,4 +286,48 @@ func accessFor(p *Permissions, home, dataDir, pluginDir string, protected []stri
 	a := newFileAccess(home, dataDir, pluginDir, protected)
 	a.now.Store(accessOf(&Manifest{Permissions: *p}, home, choices{}, false))
 	return a
+}
+
+// link makes a link, or a junction where a folder's link needs a privilege. It is gone before the
+// test's folder is: Wine's os.RemoveAll follows links.
+func link(t *testing.T, to, at string) {
+	t.Helper()
+	err := os.Symlink(to, at)
+	if err != nil && runtime.GOOS == "windows" {
+		full := to
+		if !filepath.IsAbs(to) {
+			full = filepath.Join(filepath.Dir(at), to)
+		}
+		if info, serr := os.Stat(full); serr == nil && info.IsDir() {
+			junction(t, full, at)
+			return
+		}
+	}
+	if errors.Is(err, os.ErrPermission) || err != nil && runtime.GOOS == "windows" {
+		t.Skipf("this account can't make links to files: %v", err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if info, err := os.Lstat(at); err == nil && !info.IsDir() {
+			_ = os.Remove(at)
+		}
+	})
+}
+
+var homePath = regexp.MustCompile(`~(/[^/ ,"\n]+)+`)
+
+// own writes the paths ~/… in a text as people see them on this system.
+func own(s string) string {
+	return homePath.ReplaceAllStringFunc(s, filepath.FromSlash)
+}
+
+// inJSON is a string as JSON has it, quotes included; so does Lua.
+func inJSON(s string) string {
+	b, err := json.Marshal(s)
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
 }

@@ -2,7 +2,7 @@ package plugin
 
 import (
 	"os"
-	"runtime"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -35,7 +35,7 @@ func TestAllowWrite(t *testing.T) {
 	say("put ~/Work/a.txt", "permissions.write", 0)
 	say("drop ~/Work/a.txt", "permissions.write", 0)
 	if got, asked := c.say("allow ~/Work", false); got != "false refused" || len(asked) != 1 ||
-		!strings.HasPrefix(asked[0], "Let Test pics read AND CHANGE the files in ~/Work, from now on") || !strings.Contains(asked[0], "overwrite and delete") {
+		!strings.HasPrefix(asked[0], own("Let Test pics read AND CHANGE the files in ~/Work, from now on")) || !strings.Contains(asked[0], "overwrite and delete") {
 		t.Errorf("%q %q", got, asked)
 	}
 	say("put ~/Work/a.txt", "permissions.write", 0)
@@ -46,7 +46,7 @@ func TestAllowWrite(t *testing.T) {
 	say("drop ~/Work/a.txt", "dropped", 0)
 	say("put ~/Else/a.txt", "permissions.write", 0)
 	i := c.get("pics")
-	if len(i.Folders) != 1 || !i.Folders[0].Write || !i.Folders[0].Added || !strings.Contains(strings.Join(i.Permissions, "\n"), "Read, change and delete files in ~/Work, which you allowed") {
+	if len(i.Folders) != 1 || !i.Folders[0].Write || !i.Folders[0].Added || !strings.Contains(strings.Join(i.Permissions, "\n"), own("Read, change and delete files in ~/Work, which you allowed")) {
 		t.Errorf("%+v", i)
 	}
 	// It survives a restart, and only as what it was.
@@ -59,7 +59,7 @@ func TestAllowWrite(t *testing.T) {
 	say("put ~/Work/c.txt", "put", 0)
 	// The place has to be the same still.
 	os.Rename(c.home+"/Work", c.home+"/Old")
-	os.Symlink(c.home+"/Else", c.home+"/Work")
+	link(t, c.home+"/Else", c.home+"/Work")
 	say("put ~/Work/a.txt", "leads somewhere else", 0)
 	os.Remove(c.home + "/Work")
 	os.Rename(c.home+"/Old", c.home+"/Work")
@@ -106,22 +106,20 @@ func TestOldGrantsStayReadOnly(t *testing.T) {
 
 // Writing never leads to running: not the plugin's own programs, not the user's, not other plugins.
 func TestWriteIsNotRun(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("uses Unix programs")
-	}
 	var home string
 	c := &controlled{}
 	c.rig = newRig(t, func(o *Options) {
 		home = o.Home
-		o.Environ = func() []string { return []string{"PATH=" + home + "/bin:" + home + "/Work/tools:/usr/bin:/bin"} }
+		o.Environ = func() []string {
+			return []string{"PATH=" + strings.Join([]string{home + "/bin", home + "/Work/tools", systemPath()}, string(filepath.ListSeparator)),
+				"SystemRoot=" + os.Getenv("SystemRoot")}
+		}
 	}).start()
 	for _, d := range []string{"/bin", "/Work/tools", "/Work/in"} {
 		os.MkdirAll(home+d, 0o755)
 	}
-	writeFile(t, home+"/Work/helper", "#!/bin/sh\necho planted\n")
-	os.Chmod(home+"/Work/helper", 0o755)
-	os.Symlink(home+"/Work/helper", home+"/bin/helper")
-	os.Symlink("../tools/ls", home+"/Work/in/dangling")
+	link(t, standIn(t, home+"/Work/helper"), asProgram(home+"/bin/helper"))
+	link(t, "../tools/ls", home+"/Work/in/dangling")
 	r := c.rig
 	r.add("pics", `{"commands":["helper"]}`, `
 fazai.tool { name = "run", description = "d", run = function() return fazai.run({ "helper" }).stdout end }
