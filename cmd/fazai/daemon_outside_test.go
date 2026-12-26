@@ -64,13 +64,18 @@ func TestWeakenedSettingsAreAsked(t *testing.T) {
 		h := newHarness(t, harnessOpts{settings: &use, mod: func(d *coreDeps, _ string) { d.Store = store }})
 		evs, stop := h.ctl.Subscribe()
 		defer stop()
-		go askOutside(t.Context(), h.ctl.(*orchestrator.Controller), settingsChange(h.ctl, store, *o, found, use), 10*time.Millisecond)
+		handled := make(chan struct{})
+		go func() {
+			defer close(handled)
+			askOutside(t.Context(), h.ctl.(*orchestrator.Controller), settingsChange(h.ctl, store, *o, found, use), 10*time.Millisecond)
+		}()
 		for ev := range evs {
 			if ev.Kind == core.EvApprovalRequested {
 				h.ctl.Answer(ev.Approval.ID, yes)
 				break
 			}
 		}
+		<-handled // settings.json can be right before the answer is
 		want := use
 		if yes {
 			want = found
