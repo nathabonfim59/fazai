@@ -31,7 +31,10 @@ type prefsRig struct {
 	applied   chan core.Settings
 }
 
-func newPrefsRig(t *testing.T) *prefsRig {
+func newPrefsRig(t *testing.T) *prefsRig { return newPrefsRigWith(t, nil) }
+
+// newPrefsRigWith runs prepare before the window's thread starts.
+func newPrefsRigWith(t *testing.T, prepare func(*settingsWindow)) *prefsRig {
 	t.Helper()
 	r := &prefsRig{ctl: fake.New(), asked: make(chan struct{}, 64), presented: make(chan uintptr, 8),
 		dismissed: make(chan struct{}, 8), applied: make(chan core.Settings, 8)}
@@ -55,6 +58,9 @@ func newPrefsRig(t *testing.T) *prefsRig {
 			r.w.event(ev)
 		}
 	}()
+	if prepare != nil {
+		prepare(r.w)
+	}
 	r.w.start(r.ctl)
 	t.Cleanup(func() {
 		unsubscribe()

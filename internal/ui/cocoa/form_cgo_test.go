@@ -145,3 +145,52 @@ func TestFormMeasuresAndDraws(t *testing.T) {
 		}
 	})
 }
+
+// The controls of the plugins window, which come and go.
+func TestFormPageControls(t *testing.T) {
+	formRig(t, func(f *Form, log *[]string) {
+		for _, c := range []Control{
+			{ID: 21, Kind: ControlRow, Text: "Gallery", Body: true},
+			{ID: 22, Kind: ControlFlat, Text: "Reset", Body: true},
+			{ID: 23, Kind: ControlSlider, Body: true},
+			{ID: 24, Kind: ControlRule, Body: true},
+			{ID: 25, Kind: ControlCopy, Text: "fazai plugin install", Body: true},
+			{ID: 26, Kind: ControlRadio, Text: "One", Body: true, Group: LoneRadio},
+			{ID: 27, Kind: ControlRadio, Text: "Two", Body: true, Group: LoneRadio},
+			{ID: 28, Kind: ControlText, Text: "It can change these", Body: true, Tone: ToneWarn},
+		} {
+			if err := f.Add(c); err != nil {
+				t.Errorf("control %d: %v", c.ID, err)
+			}
+		}
+		for _, err := range []error{
+			f.Slide(23, 18, 5, "30%"), f.Describe(23, "Quality", "More takes longer"), f.Set(26, ControlState{On: true}),
+			f.Order([]int{21, 23, 27}), f.Place(26, Rect{X: 10, Y: 10, W: 80, H: 20}), f.SetBody(0, 900),
+		} {
+			if err != nil {
+				t.Error(err)
+			}
+		}
+		if y, h := f.Scroll(100); y != 100 || h != 300 {
+			t.Errorf("scrolled to %v of a view of %v", y, h)
+		}
+		f.Focus(8)
+		if got := f.Focused(); got != 8 {
+			t.Errorf("control %d has the keyboard", got)
+		}
+		if err := f.Remove(8); err != nil || f.Focused() == 8 {
+			t.Errorf("removed with the keyboard: %v", err)
+		}
+		if len(*log) != 0 {
+			t.Errorf("changes made by the program were reported: %v", *log)
+		}
+		f.act(23, "", 7)
+		f.act(27, "", 0)
+		if want := []string{"pick 23 7", "click 27 true false"}; !slices.Equal(*log, want) {
+			t.Errorf("reported %v, want %v", *log, want)
+		}
+		if f.Remove(8) == nil || f.Slide(21, 1, 0, "") == nil {
+			t.Error("a control that isn't there was accepted")
+		}
+	})
+}

@@ -352,7 +352,7 @@ end)
 - Changing the title or `hint` with the same `html` keeps the page as it is; other `html` loads it anew. Until the page sets `fazai.onmessage`, up to 100 messages wait for it. The simplest order is that the page asks for its data when it is ready.
 - Pages are off until the user turns on *Custom HTML screens* in fazai's settings window. `fazai.html()` returns true when they can be shown now, or false and the reason. Offer a view made of blocks when it is false.
 - When the user turns the setting off, the page closes and the plugin gets `closed` and then `html_changed`.
-- It needs Linux and WebKitGTK 6 (`webkitgtk-6.0`).
+- It needs Linux and WebKitGTK 6 (`webkitgtk-6.0`). On Windows and macOS `fazai.html()` returns false and says that pages can't be drawn there yet.
 
 ## Views
 
@@ -398,14 +398,14 @@ To build your own screen, put items inside `row`, `column` and `card`, at most 6
 - A picture that is missing or can't be read becomes a line of text that says so; the rest is shown. `fazai.show` returns a list of these problems, empty when there are none.
 - `preload = { "b.png" }` names up to 4 pictures likely to come next, so they appear at once.
 - `key`, `select` and `press` events have `columns`, how many columns a grid has now, to move up and down in it.
-- At most 500 items, counting nested ones, and 256 KB of text. Images are PNG, JPEG, WebP, GIF or SVG from a folder the plugin may read.
+- At most 500 items, counting nested ones, and 256 KB of text. Images are PNG, JPEG, WebP, GIF or SVG from a folder the plugin may read. A GIF shows its first frame. On Windows and macOS an SVG or an animated WebP can't be drawn.
 - `key` events: `key` is `left`, `right`, `up`, `down`, `space`, `enter`, or one printable character as typed, such as `k`, `K` or `7`. Nothing else arrives: not Tab, Home, Page Up or function keys, and nothing with Ctrl, Alt or Super. Holding a key repeats only the arrows. Space and enter press a button that has the focus instead. A `stack` or `grid` without an `index` also scrolls with up and down.
 - A `panel` never gets keys. In an HTML page they go to the page.
 - Esc always closes a view.
 - `closed` comes when the user closed the view, with Esc or the window's button, and when an HTML page closes because its setting was turned off. It doesn't come after your own `fazai.close`, when another view replaces this one, or when the plugin is turned off or loaded again.
 - A wrong `kind`, an option an item doesn't have, or a `text` where none is drawn raises an error that names the item, also where views can't be drawn.
 - One plugin has at most one view open; showing another id replaces it.
-- Views are drawn on Linux. Elsewhere `fazai.show` raises an error.
+- Views are drawn on Linux, Windows and macOS. With `fazai --headless` there is no screen, and `fazai.show` raises an error.
 
 ## Writing and testing
 

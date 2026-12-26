@@ -10,6 +10,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/agent"
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/core/fake"
 	"github.com/nathabonfim59/fazai/internal/desktop/macos"
 	"github.com/nathabonfim59/fazai/internal/health"
 	"github.com/nathabonfim59/fazai/internal/macinput"
@@ -73,9 +74,13 @@ func macCapabilities(ctx context.Context) (input, capture error) {
 	return input, capture
 }
 
-// newUI is the capsule, the menu bar item and the settings window.
-func newUI(daemonOptions) uiPart {
-	return winhud.NewWith(winhud.Options{Permissions: macPermissions(), AgentProblem: macAgentProblem, TakeoverRequired: true})
+// newUI is the capsule, the menu bar item and the settings and plugins windows.
+func newUI(o daemonOptions) uiPart {
+	h := winhud.NewWith(winhud.Options{Permissions: macPermissions(), AgentProblem: macAgentProblem, TakeoverRequired: true})
+	if o.Demo {
+		h.SetPlugins(fake.NewPlugins())
+	}
+	return h
 }
 
 // macAgentProblem keeps the settings window from offering OpenCode, which fazai refuses here.

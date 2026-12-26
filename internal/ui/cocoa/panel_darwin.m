@@ -96,9 +96,9 @@ char *fz_ui_panel_new(int interactive, uint64_t id, void **panel) {
 		p.excludedFromWindowsMenu = YES;
 		p.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary |
 				       NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle;
-		// Above the menu bar's own items, which use the status level: the presenter tells fazai's
-		// icon there from its surfaces by level.
-		p.level = NSStatusWindowLevel + (interactive ? 2 : 1);
+		// Above the menu bar's own items, which use the status level (the presenter tells fazai's
+		// icon there from its surfaces by level), and above plugins' views, one over it.
+		p.level = NSStatusWindowLevel + (interactive ? 3 : 2);
 		// Set either way: left alone, AppKit lets clicks through transparent pixels only.
 		p.ignoresMouseEvents = !interactive;
 		FZUIPanelView *v = [[FZUIPanelView alloc] initWithFrame:NSMakeRect(0, 0, 1, 1)];

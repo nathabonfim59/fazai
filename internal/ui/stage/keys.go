@@ -1,6 +1,6 @@
 package stage
 
-import "github.com/nathabonfim59/fazai/internal/core"
+import "github.com/nathabonfim59/fazai/internal/ui/stage/kit"
 
 // The X keysyms views answer to by name; GDK keyvals are X keysyms.
 const (
@@ -27,21 +27,5 @@ func keyName(sym uint, r rune) string {
 	if n := keyNames[sym]; n != "" {
 		return n
 	}
-	return printable(r)
-}
-
-// repeats reports whether holding the key goes on sending it. Only arrows do: a held letter is
-// one command.
-func repeats(name string) bool {
-	switch name {
-	case "left", "right", "up", "down":
-		return true
-	}
-	return false
-}
-
-// scrollsItself reports a view that moves with the arrows on its own: a column with no item in
-// focus, whose plugin has nothing to move.
-func scrollsItself(v core.View) bool {
-	return v.Index == 0 && (v.Layout == core.LayoutStack || v.Layout == core.LayoutGrid)
+	return kit.Printable(r)
 }

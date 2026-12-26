@@ -30,6 +30,14 @@ type macHost interface {
 	newStatus(cocoa.MenuEvents) (statusOps, error)
 	newPrompt(cocoa.PromptLook, cocoa.PromptEvents) (promptOps, error)
 	newForm(title string, w, h, minW, minH float64, ev cocoa.FormEvents) (formOps, error)
+	// newOpenPanel makes the system's chooser of files, or else of folders; measure is cocoa.Measure.
+	newOpenPanel(files bool, message, button string, done func(paths []string)) (openOps, error)
+	measure(k cocoa.ControlKind, text string, width float64) (w, h float64)
+	// newView makes the window of a plugin's view.
+	newView(cocoa.ViewKind, cocoa.ViewEvents) (viewOps, error)
+	// looks is the system's appearance, mainScreen the index of the display in use, or -1.
+	looks() (dark, reduced bool)
+	mainScreen() int
 	// newHotKey takes a shortcut from every app; shortcutTaken is whether macOS uses it itself.
 	newHotKey(k cocoa.Key, pressed func(at uint64, own bool)) (hotKeyOps, error)
 	shortcutTaken(cocoa.Key) bool
@@ -83,6 +91,29 @@ func (cocoaHost) newPrompt(l cocoa.PromptLook, ev cocoa.PromptEvents) (promptOps
 		return nil, err
 	}
 	return p, nil
+}
+
+func (cocoaHost) newOpenPanel(files bool, message, button string, done func([]string)) (openOps, error) {
+	p, err := cocoa.NewOpenPanel(files, message, button, done)
+	if err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+func (cocoaHost) measure(k cocoa.ControlKind, text string, width float64) (w, h float64) {
+	return cocoa.Measure(k, text, width)
+}
+
+func (cocoaHost) looks() (dark, reduced bool) { return cocoa.Looks() }
+func (cocoaHost) mainScreen() int             { return cocoa.MainScreen() }
+
+func (cocoaHost) newView(k cocoa.ViewKind, ev cocoa.ViewEvents) (viewOps, error) {
+	v, err := cocoa.NewView(k, ev)
+	if err != nil {
+		return nil, err
+	}
+	return v, nil
 }
 
 func (cocoaHost) newHotKey(k cocoa.Key, pressed func(uint64, bool)) (hotKeyOps, error) {

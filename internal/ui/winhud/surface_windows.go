@@ -19,11 +19,16 @@ type dib struct {
 }
 
 // newDIB makes a w×h DIB, within the canvas bounds. On any failure it frees what it made.
-func newDIB(w, h int) (_ *dib, err error) {
+func newDIB(w, h int) (*dib, error) {
 	n, err := canvasBytes(w, h)
 	if err != nil {
 		return nil, err
 	}
+	return makeDIB(w, h, n)
+}
+
+// makeDIB is newDIB for a size the caller checked; n is w*h*4.
+func makeDIB(w, h, n int) (_ *dib, err error) {
 	// ABI: CreateCompatibleDC(NULL) returns a memory DC compatible with the screen, freed by
 	// DeleteDC.
 	dc, lastErr := call(procCreateCompatibleDC, 0)
@@ -100,7 +105,11 @@ func (d *dib) close() error {
 
 // layered presents canvases on a layered window. It keeps one DIB the size of the last frame
 // and makes a new one only when the size changes. It belongs to the window's thread.
-type layered struct{ d *dib }
+type layered struct {
+	d *dib
+	// view is a plugin's view, which may fill a screen: its canvas has bounds of its own.
+	view bool
+}
 
 // present shows c as hwnd's whole content with its top-left at device (x, y) on the virtual
 // desktop, per-pixel alpha from the premultiplied canvas.
@@ -147,7 +156,11 @@ func (l *layered) ensure(w, h int) error {
 		return nil
 	}
 	err := l.close()
-	d, nerr := newDIB(w, h)
+	make := newDIB
+	if l.view {
+		make = func(w, h int) (*dib, error) { return makeDIB(w, h, w*h*4) }
+	}
+	d, nerr := make(w, h)
 	if nerr != nil {
 		return errors.Join(nerr, err)
 	}

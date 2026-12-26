@@ -6,6 +6,7 @@ import (
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/ui/stage/kit"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
@@ -98,7 +99,7 @@ func (b *block) quiet() {
 
 // parts are the items drawn inside it. A lone button or meter in a cell is its own part.
 func (b *block) parts(it core.ViewItem) []core.ViewItem {
-	if b.card && !holds(it.Kind) {
+	if b.card && !kit.Holds(it.Kind) {
 		return []core.ViewItem{it}
 	}
 	return it.Items
@@ -139,14 +140,14 @@ func (b *block) layout(w, maxH int) {
 	switch {
 	case b.body != nil:
 		if b.item.Kind == core.ItemCard {
-			w -= 2 * boxInset
+			w -= 2 * kit.BoxInset
 		}
 		b.layoutKids(max(1, w), maxH)
 	case b.image != nil:
 		b.w, b.maxH = w, maxH
 		b.sizeImage()
 	case b.button != nil:
-		if w > 2*partMin+style.Space48 {
+		if w > 2*kit.PartMin+style.Space48 {
 			b.button.SetHAlign(gtk.AlignStart)
 		} else {
 			b.button.SetHAlign(gtk.AlignFill)
@@ -155,7 +156,7 @@ func (b *block) layout(w, maxH int) {
 		b.line.SetMarginTop(style.Space8)
 		b.line.SetMarginBottom(style.Space8)
 	case b.item.Kind != core.ItemCode && b.item.Kind != core.ItemProgress:
-		b.root.SetMarginEnd(max(0, w-columnMax)) // lines no longer than one can follow
+		b.root.SetMarginEnd(max(0, w-kit.ColumnMax)) // lines no longer than one can follow
 	}
 }
 
@@ -166,23 +167,23 @@ func (b *block) layoutKids(w, maxH int) {
 		}
 		return
 	}
-	parts := make([]want, len(b.kids))
+	parts := make([]kit.Want, len(b.kids))
 	tall := false
 	for i, k := range b.kids {
-		if parts[i].weight = weight(k.item); parts[i].weight == 0 {
-			parts[i].natural = k.wide()
+		if parts[i].Weight = kit.Weight(k.item); parts[i].Weight == 0 {
+			parts[i].Natural = k.wide()
 		}
-		tall = tall || k.image != nil || holds(k.item.Kind)
+		tall = tall || k.image != nil || kit.Holds(k.item.Kind)
 	}
-	gap := rowGap(b.item.Items)
-	widths, ok := share(w, gap, parts)
+	gap := kit.RowGap(b.item.Items)
+	widths, ok := kit.Share(w, gap, parts)
 	if !ok {
 		b.body.SetOrientation(gtk.OrientationVertical)
 		b.body.SetSpacing(style.Space16)
 		for _, k := range b.kids {
 			k.root.SetSizeRequest(-1, -1)
 			k.root.SetVAlign(gtk.AlignFill)
-			k.layout(w, folded(maxH))
+			k.layout(w, kit.Folded(maxH))
 		}
 		return
 	}
@@ -190,7 +191,7 @@ func (b *block) layoutKids(w, maxH int) {
 	b.body.SetSpacing(gap)
 	for i, k := range b.kids {
 		switch {
-		case holds(k.item.Kind) || k.line != nil:
+		case kit.Holds(k.item.Kind) || k.line != nil:
 			k.root.SetVAlign(gtk.AlignFill)
 		case tall:
 			k.root.SetVAlign(gtk.AlignStart)
@@ -230,9 +231,9 @@ func (b *block) wide() int {
 	}
 	switch b.item.Kind {
 	case core.ItemRow:
-		n += max(0, len(b.kids)-1) * rowGap(b.item.Items)
+		n += max(0, len(b.kids)-1) * kit.RowGap(b.item.Items)
 	case core.ItemCard:
-		n = max(n, naturalWidth(&b.title.Widget), naturalWidth(&b.caption.Widget)) + 2*boxInset
+		n = max(n, naturalWidth(&b.title.Widget), naturalWidth(&b.caption.Widget)) + 2*kit.BoxInset
 	}
 	return n
 }

@@ -51,10 +51,17 @@ func (f *Form) Add(c Control) error {
 	if c.ID == 0 {
 		return errors.New("cocoa: a control needs an id")
 	}
+	tone := 0
+	switch {
+	case c.Tone != TonePlain:
+		tone = int(c.Tone) + 1
+	case c.Muted:
+		tone = 1
+	}
 	text, name := C.CString(c.Text), C.CString(c.Name)
 	defer C.free(unsafe.Pointer(text))
 	defer C.free(unsafe.Pointer(name))
-	return failure("add a control", C.fz_ui_form_add(f.ref, C.int(c.ID), C.int(c.Kind), flag(c.Body), flag(c.Muted), C.int(c.Group), text, name))
+	return failure("add a control", C.fz_ui_form_add(f.ref, C.int(c.ID), C.int(c.Kind), flag(c.Body), C.int(tone), C.int(c.Group), text, name))
 }
 
 // Set changes what a control shows, without an event.
@@ -82,6 +89,80 @@ func (f *Form) SetRows(id int, rows []string, selected int) error {
 	joined := C.CString(strings.Join(clean, "\n"))
 	defer C.free(unsafe.Pointer(joined))
 	return failure("fill a list", C.fz_ui_form_rows(f.ref, C.int(id), joined, flag(rows != nil), C.int(selected)))
+}
+
+// Remove takes a control away, without an event.
+func (f *Form) Remove(id int) error {
+	if f.ref == nil {
+		return errFormClosed
+	}
+	return failure("remove a control", C.fz_ui_form_remove(f.ref, C.int(id)))
+}
+
+// Slide sets a slider of whole steps from 0 to most, unless the user holds it. spoken is its
+// value in words.
+func (f *Form) Slide(id, most, pos int, spoken string) error {
+	if f.ref == nil {
+		return errFormClosed
+	}
+	s := C.CString(spoken)
+	defer C.free(unsafe.Pointer(s))
+	return failure("set a slider", C.fz_ui_form_slide(f.ref, C.int(id), C.int(most), C.int(pos), s))
+}
+
+// Describe names a control for assistive technology and says what it does.
+func (f *Form) Describe(id int, name, hint string) error {
+	if f.ref == nil {
+		return errFormClosed
+	}
+	n, h := C.CString(name), C.CString(hint)
+	defer C.free(unsafe.Pointer(n))
+	defer C.free(unsafe.Pointer(h))
+	return failure("name a control", C.fz_ui_form_describe(f.ref, C.int(id), n, h))
+}
+
+// Order has the Tab key go through these controls in this order, whatever order they were added in.
+func (f *Form) Order(ids []int) error {
+	if f.ref == nil {
+		return errFormClosed
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	c := make([]C.int, len(ids))
+	for i, id := range ids {
+		c[i] = C.int(id)
+	}
+	return failure("order the controls", C.fz_ui_form_order(f.ref, &c[0], C.int(len(c))))
+}
+
+// Focused is the control with the keyboard within the window, or 0.
+func (f *Form) Focused() int {
+	if f.ref == nil {
+		return 0
+	}
+	return int(C.fz_ui_form_focused(f.ref))
+}
+
+// Scroll scrolls the body to a distance from its top, or leaves it with one below 0, and returns
+// where it then is and how much of it shows.
+func (f *Form) Scroll(to float64) (y, height float64) {
+	if f.ref == nil {
+		return 0, 0
+	}
+	var cy, ch C.double
+	C.fz_ui_form_scroll(f.ref, C.double(to), &cy, &ch)
+	return float64(cy), float64(ch)
+}
+
+// Measure is the size of text in the font of a kind of control, on one line or wrapped to width
+// when that is above 0.
+func Measure(k ControlKind, text string, width float64) (w, h float64) {
+	s := C.CString(text)
+	defer C.free(unsafe.Pointer(s))
+	var cw, ch C.double
+	C.fz_ui_form_measure(C.int(k), s, C.double(width), &cw, &ch)
+	return float64(cw), float64(ch)
 }
 
 // Place puts a control at a rectangle of the window's content, or of the body for one in it.
@@ -219,6 +300,13 @@ func fz_ui_go_form_pick(id C.uint64_t, ctl, row C.int, from C.fz_ui_cause) {
 func fz_ui_go_form_key(id C.uint64_t, ctl, escape C.int, from C.fz_ui_cause) {
 	if ev, ok := forms[uint64(id)]; ok {
 		ev.Key(int(ctl), escape != 0, actionOf(from))
+	}
+}
+
+//export fz_ui_go_form_left
+func fz_ui_go_form_left(id C.uint64_t, ctl C.int, from C.fz_ui_cause) {
+	if ev, ok := forms[uint64(id)]; ok && ev.Left != nil {
+		ev.Left(int(ctl), actionOf(from))
 	}
 }
 

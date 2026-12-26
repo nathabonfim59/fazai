@@ -140,6 +140,8 @@ fazai plugin remove video-maker
 
 The ones that come with fazai can be turned off, but not removed.
 
+You can do all of this but the install without a terminal too: on the **Plugins** page of fazai's window on Linux, and under **Plugins…** in the tray or menu bar icon's menu on [Windows](./windows.md#the-plugins-window) and [macOS](./macos.md#the-plugins-window).
+
 ## What turning one on means
 
 A plugin can do nothing outside itself unless its list says so. The list is in plain words: which sites it reaches, which commands it runs, which folders it reads or changes, which of fazai's tools it uses. Turning it on means yes to that whole list.
@@ -155,7 +157,7 @@ Only install plugins from people you trust. The list limits what one can reach, 
 
 ## Settings
 
-A plugin can have settings of its own. You find them with the plugin in fazai's settings, or in a terminal:
+A plugin can have settings of its own. You find them [with the plugin](#installing-one) in fazai's window, or in a terminal:
 
 ```
 fazai plugin settings gallery                              # all of them, with what each accepts
@@ -497,5 +499,5 @@ end)
 ## Limits
 
 - **Nothing listens in the background.** A plugin only hears what you say after you press your talk key, as with any request. There is no wake word.
-- **Screens are drawn on Linux only.** On Windows and macOS a plugin can't show views. The Gallery and the Canvas don't work there. Automations and Notes answer with text instead.
+- **Some pictures and HTML screens need Linux.** Plugins show the same screens on Windows and macOS, but there an SVG or an animated WebP shows as a picture that can't be opened. HTML screens can't be drawn there yet.
 - One plugin does one thing at a time.

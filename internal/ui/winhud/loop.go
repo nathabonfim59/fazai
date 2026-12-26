@@ -66,6 +66,15 @@ type intent interface {
 	unregister() error
 }
 
+// loopViews is the part of nativeStage the loop drives, on the UI thread. A view that fails is
+// its own business: nothing here can stop the HUD.
+type loopViews interface {
+	step(now time.Time) time.Time
+	settings(s core.Settings)
+	displaysChanged()
+	close()
+}
+
 // minTimer keeps a deadline already due from turning the timer into a busy loop.
 const minTimer = 15 * time.Millisecond
 
@@ -144,6 +153,11 @@ type hudLoop struct {
 
 	dirty, placeDirty, displaysDirty bool
 
+	// views are the screens plugins show, nil without any stage. They come after the capsule in
+	// every step and share the timer; viewsNext is when they need the next one.
+	views     loopViews
+	viewsNext time.Time
+
 	armed, fired time.Time
 	lastWarn     string // the last recoverable overlay failure logged
 	inside       bool   // a loop method is running: a reentrant pointer event is dropped
@@ -208,6 +222,9 @@ func (l *hudLoop) apply(ev core.Event) {
 
 // applySettings shows what changed in s: the Yolo marker, the overlay and the edge.
 func (l *hudLoop) applySettings(s core.Settings) {
+	if l.views != nil {
+		l.views.settings(s)
+	}
 	next := settingsOf(s)
 	if next.yolo != l.settings.yolo {
 		l.model.SetYolo(next.yolo)
@@ -225,7 +242,12 @@ func (l *hudLoop) applySettings(s core.Settings) {
 }
 
 // displaysChanged is called by any HUD window when monitors, their DPI or work areas change.
-func (l *hudLoop) displaysChanged() { l.displaysDirty = true }
+func (l *hudLoop) displaysChanged() {
+	l.displaysDirty = true
+	if l.views != nil {
+		l.views.displaysChanged()
+	}
+}
 
 // timer is the armed deadline arriving.
 func (l *hudLoop) timer() {
@@ -235,6 +257,20 @@ func (l *hudLoop) timer() {
 	l.fired, l.armed = l.armed, time.Time{}
 	if l.model.Tick() {
 		l.dirty = true
+	}
+}
+
+// startViews lets plugins' views be drawn, from the UI thread once the loop started. Until then
+// what they ask for waits in the queue.
+func (l *hudLoop) startViews(h *stageHost, plat stagePlatform) {
+	st := newNativeStage(plat, l.ov, func() core.State { return l.model.View().State }, l.ctl.Settings(), h.post, h.inbox.Emit, l.now)
+	l.views, h.views = st, st
+}
+
+// late is timer for a caller inside a loop of the system's own, where the timer's message is lost.
+func (l *hudLoop) late() {
+	if !l.closed && !l.armed.IsZero() && !l.now().Before(l.armed) {
+		l.timer()
 	}
 }
 
@@ -273,6 +309,9 @@ func (l *hudLoop) step() error {
 		return err
 	}
 	l.syncPages()
+	if l.views != nil {
+		l.viewsNext = l.views.step(l.now())
+	}
 	return l.rearm()
 }
 
@@ -359,6 +398,9 @@ func (l *hudLoop) rearm() error {
 	if on = live(on); !on.IsZero() && (next.IsZero() || on.Before(next)) {
 		next = on
 	}
+	if v := live(l.viewsNext); !v.IsZero() && (next.IsZero() || v.Before(next)) {
+		next = v
+	}
 	if next.Equal(l.armed) {
 		return nil
 	}
@@ -411,6 +453,9 @@ func (l *hudLoop) close() error {
 	var errs []error
 	if !l.armed.IsZero() {
 		errs = append(errs, l.plat.stopTimer())
+	}
+	if l.views != nil {
+		l.views.close()
 	}
 	errs = append(errs, l.closePages())
 	for _, tg := range l.targets {

@@ -28,11 +28,9 @@ func newOptionBox(p *Page, id string) *optionBox {
 	b.settings = part(copybook.PluginsSettings, style.Space12)
 	b.folderPart = part(copybook.PluginsFolders, style.Space4)
 	b.folders = newPathBox(p, pathActions{
-		add: func(paths []string) {
-			p.alter(id, addFolderID, p.model.addFolders(id, paths), func(c core.Plugins) error { return addFolders(c, id, paths) })
-		},
-		flip:   b.flipFolder,
-		remove: func(line string) { b.flipFolder(line, false) },
+		add:    func(paths []string) { p.addFolders(id, paths) },
+		flip:   func(line string, on bool) { p.flipFolder(id, line, on) },
+		remove: func(line string) { p.flipFolder(id, line, false) },
 		unfold: b.unfold(addFolderID),
 	})
 	b.folderPart.Append(b.folders.box)
@@ -55,20 +53,6 @@ func (b *optionBox) unfold(opt string) func(bool) {
 	return func(gone bool) {
 		b.page.model.unfold(b.id, opt, gone)
 		b.page.show()
-	}
-}
-
-func (b *optionBox) flipFolder(line string, on bool) {
-	e := b.page.model.find(b.id)
-	if e == nil {
-		return
-	}
-	for _, f := range e.info.Folders {
-		if folderID(f) == line {
-			b.page.alter(b.id, line, b.page.model.folder(b.id, f, on),
-				func(c core.Plugins) error { return c.SetFolder(b.id, f.Path, on, f.Write) })
-			return
-		}
 	}
 }
 

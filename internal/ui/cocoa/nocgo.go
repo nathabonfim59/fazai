@@ -85,8 +85,45 @@ func (*Form) TextWidth(int) float64              { return 0 }
 func (*Form) TextHeight(int, float64) float64    { return 0 }
 func (*Form) Metrics() (float64, float64)        { return 0, 0 }
 func (*Form) Focus(int)                          {}
+func (*Form) Remove(int) error                   { return ErrUnavailable }
+func (*Form) Slide(int, int, int, string) error  { return ErrUnavailable }
+func (*Form) Describe(int, string, string) error { return ErrUnavailable }
+func (*Form) Order([]int) error                  { return ErrUnavailable }
+func (*Form) Focused() int                       { return 0 }
+func (*Form) Scroll(float64) (float64, float64)  { return 0, 0 }
 func (*Form) Show(bool, bool) (bool, int, error) { return false, 0, ErrUnavailable }
 func (*Form) Hide() (bool, bool, error)          { return false, false, ErrUnavailable }
 func (*Form) Close()                             {}
 func (*Prompt) Key() bool                        { return false }
 func (*Form) Key() bool                          { return false }
+
+// Measure needs AppKit's fonts.
+func Measure(ControlKind, string, float64) (w, h float64) { return 0, 0 }
+
+// OpenPanel is never made in this build.
+type OpenPanel struct{}
+
+func NewOpenPanel(bool, string, string, func([]string)) (*OpenPanel, error) {
+	return nil, ErrUnavailable
+}
+func (*OpenPanel) Show() (bool, int, error)  { return false, 0, ErrUnavailable }
+func (*OpenPanel) Hide() (bool, bool, error) { return false, false, ErrUnavailable }
+func (*OpenPanel) Close()                    {}
+
+// View is never made in this build.
+type View struct{}
+
+func NewView(ViewKind, ViewEvents) (*View, error)      { return nil, ErrUnavailable }
+func (*View) Present([]byte, int, int, Rect) error     { return ErrUnavailable }
+func (*View) Open(Rect) error                          { return ErrUnavailable }
+func (*View) SetTitle(string) error                    { return ErrUnavailable }
+func (*View) SetLight(bool) error                      { return ErrUnavailable }
+func (*View) Show(bool, bool) (bool, int, bool, error) { return false, 0, false, ErrUnavailable }
+func (*View) IgnoreMouse(bool) (bool, error)           { return false, ErrUnavailable }
+func (*View) Hit() (bool, error)                       { return false, ErrUnavailable }
+func (*View) Key() bool                                { return false }
+func (*View) Size() (float64, float64, float64)        { return 0, 0, 0 }
+func (*View) Close()                                   {}
+
+func Looks() (dark, reduced bool) { return false, false }
+func MainScreen() int             { return -1 }

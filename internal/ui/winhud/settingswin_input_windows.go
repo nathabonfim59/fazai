@@ -136,11 +136,15 @@ func ownsFocus(hwnd uintptr) bool {
 	return f != 0 && (f == hwnd || isChild(hwnd, f))
 }
 
-// guardVisible shows or hides the window for the overlay and reports that it is confirmed. A
-// hidden window must hold neither the keyboard focus nor the foreground.
+// guardVisible shows or hides the window for the overlay and reports that it is confirmed.
 func (w *settingsWindow) guardVisible(on bool) bool {
-	hwnd := w.view.hwnd
 	w.since.Store(bootMillis())
+	return guardShow(w.view.hwnd, on, &w.view.lastFocus)
+}
+
+// guardShow shows or hides a window of the settings thread. A hidden one must hold neither the
+// keyboard focus nor the foreground; lastFocus is where the focus was.
+func guardShow(hwnd uintptr, on bool, lastFocus *uintptr) bool {
 	if on {
 		// SW_SHOWNA keeps a minimized or maximized window as it was, without activating it.
 		call(procShowWindow, hwnd, swShowNA)
@@ -149,7 +153,7 @@ func (w *settingsWindow) guardVisible(on bool) bool {
 	// End any mouse capture and modal move, size or scroll loop first.
 	sendMsg(hwnd, wmCancelMode, 0, 0)
 	if ownsFocus(hwnd) {
-		w.view.lastFocus = getFocus()
+		*lastFocus = getFocus()
 	}
 	call(procShowWindow, hwnd, swHide)
 	if ownsFocus(hwnd) {

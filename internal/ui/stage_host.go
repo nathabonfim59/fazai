@@ -12,6 +12,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/desktop"
 	"github.com/nathabonfim59/fazai/internal/ui/stage"
+	"github.com/nathabonfim59/fazai/internal/ui/stage/kit"
 	"github.com/nathabonfim59/fazai/internal/ui/webview"
 	"github.com/nathabonfim59/fazai/internal/ui/window"
 )
@@ -40,22 +41,17 @@ var _ viewStage = (*stage.Stage)(nil)
 // stageFactory builds the stage the first time a view is shown. emit takes what the user does.
 type stageFactory func(emit func(core.ViewEvent)) (viewStage, error)
 
-type viewKey struct{ plugin, id string }
-
 // stageHost implements core.Stage. It exists from newApp on, so App.Stage returns one stable
 // instance before Run. Calls are queued for the GTK main thread through the dispatcher, which
-// keeps those made before activation and drops those after shutdown. A view shown again before
-// its last version was drawn replaces it in the queue, so a plugin that reports progress in a
-// tight loop never builds a backlog.
+// keeps those made before activation and drops those after shutdown.
 type stageHost struct {
 	post      func(fn func()) bool
+	inbox     *kit.Inbox
 	err       error // why nothing can ever be drawn
 	build     stageFactory
 	loadPages func() error
 
 	mu       sync.Mutex
-	waiting  map[viewKey]*core.View
-	events   func(core.ViewEvent)
 	settings func() core.Settings // nil until fazai runs
 
 	// GTK main thread only.
@@ -69,7 +65,7 @@ type stageHost struct {
 var _ core.Stage = (*stageHost)(nil)
 
 func newStageHost(post func(fn func()) bool, err error) *stageHost {
-	return &stageHost{post: post, err: err, loadPages: webview.Load, waiting: make(map[viewKey]*core.View)}
+	return &stageHost{post: post, err: err, loadPages: webview.Load, inbox: kit.NewInbox(post)}
 }
 
 // ShowView queues v. The error covers what is known on the caller's goroutine; a view that
@@ -83,18 +79,7 @@ func (h *stageHost) ShowView(v core.View) error {
 			return err
 		}
 	}
-	v = stage.Copy(v)
-	k := viewKey{v.Plugin, v.ID}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if w := h.waiting[k]; w != nil {
-		*w = v
-		return nil
-	}
-	w := &v
-	h.waiting[k] = w
-	if !h.post(func() { h.show(k, w) }) {
-		delete(h.waiting, k)
+	if !h.inbox.Show(v, h.show) {
 		return errShuttingDown
 	}
 	return nil
@@ -105,10 +90,7 @@ func (h *stageHost) CloseView(plugin, id string) {
 	if h.err != nil {
 		return
 	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	delete(h.waiting, viewKey{plugin, id}) // a later show is a new one, after this close
-	h.post(func() {
+	h.inbox.Close(plugin, id, func() {
 		if h.views != nil {
 			h.views.CloseView(plugin, id)
 		}
@@ -116,39 +98,20 @@ func (h *stageHost) CloseView(plugin, id string) {
 }
 
 // SetViewEvents sets the one receiver.
-func (h *stageHost) SetViewEvents(fn func(core.ViewEvent)) {
-	h.mu.Lock()
-	h.events = fn
-	h.mu.Unlock()
-}
+func (h *stageHost) SetViewEvents(fn func(core.ViewEvent)) { h.inbox.SetEvents(fn) }
 
-func (h *stageHost) emit(ev core.ViewEvent) {
-	h.mu.Lock()
-	fn := h.events
-	h.mu.Unlock()
-	if fn != nil {
-		fn(ev)
-	}
-}
-
-func (h *stageHost) show(k viewKey, w *core.View) {
-	h.mu.Lock()
-	if h.waiting[k] == w {
-		delete(h.waiting, k)
-	}
-	v := *w
-	h.mu.Unlock()
+func (h *stageHost) show(v core.View) {
 	if !h.ready {
 		return
 	}
 	// The setting may have been turned off since.
 	if v.HTML != "" && !h.settings().AllowHTML {
-		h.emit(core.ViewEvent{Plugin: v.Plugin, View: v.ID, Kind: core.ViewClosed, Columns: 1})
+		h.inbox.Emit(kit.Refused(v))
 		return
 	}
 	err := error(nil)
 	if h.views == nil {
-		if h.views, err = h.build(h.emit); err != nil {
+		if h.views, err = h.build(h.inbox.Emit); err != nil {
 			h.views = nil
 		} else {
 			h.views.SetHUDKeys(h.hudKey)
@@ -160,7 +123,7 @@ func (h *stageHost) show(k viewKey, w *core.View) {
 	}
 	if err != nil {
 		slog.Warn("ui: a plugin's view can't be shown", "plugin", v.Plugin, "err", err)
-		h.emit(core.ViewEvent{Plugin: v.Plugin, View: v.ID, Kind: core.ViewClosed, Columns: 1})
+		h.inbox.Emit(kit.Refused(v))
 	}
 }
 

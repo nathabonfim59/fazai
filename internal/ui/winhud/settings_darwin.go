@@ -24,6 +24,12 @@ type formOps interface {
 	TextHeight(id int, w float64) float64
 	Metrics() (line, row float64)
 	Focus(id int)
+	Remove(id int) error
+	Slide(id, most, pos int, spoken string) error
+	Describe(id int, name, hint string) error
+	Order(ids []int) error
+	Focused() int
+	Scroll(to float64) (y, height float64)
 	Show(key, center bool) (visible bool, number int, err error)
 	Hide() (visible, key bool, err error)
 	Key() bool
@@ -190,6 +196,7 @@ func (m *macSettings) refresh() {
 		m.states[id] = s
 	}
 	m.refuseAgents()
+	m.states[ctlPlugins] = ctlState{hidden: m.h.plugs == nil}
 	if m.h.opts.TakeoverRequired {
 		m.states[ctlTakeover] = ctlState{disabled: true, checked: true}
 		m.states[ctlTakeoverHint] = ctlState{setText: true, text: copybook.Text(copybook.SettingsTakeoverHint) + " " + copybook.Text(copybook.SettingsTakeoverRequired)}
@@ -296,6 +303,10 @@ func (m *macSettings) click(id int, on bool, by cocoa.Action) {
 		if c == ctlSetupRecheck {
 			m.ctl.Recheck()
 			m.readPermissions()
+			return
+		}
+		if c == ctlPlugins && m.h.plugs != nil {
+			m.h.plugs.present()
 			return
 		}
 		if m.states[c].disabled {

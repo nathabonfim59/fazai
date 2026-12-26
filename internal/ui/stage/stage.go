@@ -15,6 +15,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/ui/capture"
 	"github.com/nathabonfim59/fazai/internal/ui/gtkcss"
 	"github.com/nathabonfim59/fazai/internal/ui/layershell"
+	"github.com/nathabonfim59/fazai/internal/ui/stage/kit"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
@@ -84,8 +85,8 @@ func New(o Options) (*Stage, error) {
 	}
 	st.css = css
 	gtk.StyleContextAddProviderForDisplay(st.display, css, gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-	st.images = newLoader(o.Post, st.imageReady)
-	st.images.start()
+	st.images = kit.NewLoader(o.Post, decodeImage, free, st.imageReady)
+	st.images.Start()
 	return st, nil
 }
 
@@ -95,10 +96,10 @@ func (st *Stage) Show(v core.View) error {
 	if st.closed {
 		return errClosed
 	}
-	v = normalize(v)
+	v = kit.Normalize(v)
 	i := slices.IndexFunc(st.open, func(s *surface) bool { return s.view.Plugin == v.Plugin })
 	if i >= 0 && st.open[i].view.Mode == v.Mode {
-		st.images.refresh()
+		st.images.Refresh()
 		st.open[i].update(v)
 		return nil
 	}
@@ -115,7 +116,7 @@ func (st *Stage) Show(v core.View) error {
 		st.open = slices.Delete(st.open, i, i+1)
 	}
 	st.open = append(st.open, s)
-	st.images.refresh()
+	st.images.Refresh()
 	st.cover()
 	s.open()
 	if old != nil {
@@ -128,7 +129,7 @@ func (st *Stage) Show(v core.View) error {
 // CloseView closes a view the plugin is done with, without an event.
 func (st *Stage) CloseView(plugin, id string) {
 	for _, s := range st.open {
-		if idOf(s.view) == (viewID{plugin, id}) {
+		if kit.IDOf(s.view) == (kit.ID{Plugin: plugin, ID: id}) {
 			st.remove(s)
 			return
 		}
@@ -138,7 +139,7 @@ func (st *Stage) CloseView(plugin, id string) {
 // Post hands JSON to the page of an open HTML view; there may be none.
 func (st *Stage) Post(plugin, id, data string) {
 	for _, s := range st.open {
-		if idOf(s.view) == (viewID{plugin, id}) && s.web.web != nil {
+		if kit.IDOf(s.view) == (kit.ID{Plugin: plugin, ID: id}) && s.web.web != nil {
 			s.web.web.Post(data)
 		}
 	}
@@ -250,11 +251,11 @@ func (st *Stage) Close() {
 		s.destroy()
 	}
 	st.open = nil
-	st.images.close()
+	st.images.Close()
 	gtk.StyleContextRemoveProviderForDisplay(st.display, st.css)
 }
 
-func (st *Stage) imageReady(k imageKey) {
+func (st *Stage) imageReady(k kit.ImageKey) {
 	for _, s := range st.open {
 		s.ready(k)
 	}
@@ -267,9 +268,9 @@ func (st *Stage) edgeRoom(s *surface) {
 	bar, foot := 0, 0
 	if s.view.Mode == core.ViewFullscreen {
 		if st.bottomHUD() {
-			foot = hudRoom
+			foot = kit.HUDRoom
 		} else {
-			bar = hudRoom
+			bar = kit.HUDRoom
 		}
 	}
 	s.barRoom.SetSizeRequest(bar, -1)
@@ -279,7 +280,7 @@ func (st *Stage) edgeRoom(s *surface) {
 	s.footRoom.SetVisible(foot > 0)
 	side := -1
 	if foot > 0 {
-		side = max(1, (s.w-2*s.m.pad-foot)/2-style.Space24) // equal, so the room is in the middle
+		side = max(1, (s.w-2*s.m.Pad-foot)/2-style.Space24) // equal, so the room is in the middle
 	}
 	s.words.SetSizeRequest(side, -1)
 	s.hint.SetSizeRequest(side, -1)

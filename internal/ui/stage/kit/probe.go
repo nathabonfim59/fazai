@@ -1,7 +1,7 @@
 // Package stage draws plugin views (core.View): a full screen or a window for looking at things
 // together with fazai, and a small panel in a corner. The host creates one Stage at activation
 // and calls it on the GTK main thread; images are read and scaled on workers of their own.
-package stage
+package kit
 
 import (
 	"bufio"
@@ -31,106 +31,106 @@ const (
 
 // Why an image isn't shown. The UI has one plain sentence for each.
 var (
-	errMissing     = errors.New("no such image")
-	errUnreadable  = errors.New("can't read the image file")
-	errUnsupported = errors.New("not a PNG, JPEG, WebP, GIF or SVG image")
-	errTooLarge    = errors.New("the image is too large")
-	errBroken      = errors.New("the image is damaged")
+	ErrMissing     = errors.New("no such image")
+	ErrUnreadable  = errors.New("can't read the image file")
+	ErrUnsupported = errors.New("not a PNG, JPEG, WebP, GIF or SVG image")
+	ErrTooLarge    = errors.New("the image is too large")
+	ErrBroken      = errors.New("the image is damaged")
 )
 
-// noLoaderError is a format this system's gdk-pixbuf can't decode.
-type noLoaderError struct{ format string }
+// NoLoaderError is a format this system's gdk-pixbuf can't decode.
+type NoLoaderError struct{ Format string }
 
-func (e noLoaderError) Error() string { return "no gdk-pixbuf loader for " + e.format }
+func (e NoLoaderError) Error() string { return "no gdk-pixbuf loader for " + e.Format }
 
 // Formats, named as gdk-pixbuf names its loaders.
 const (
-	formatPNG  = "png"
-	formatJPEG = "jpeg"
-	formatGIF  = "gif"
-	formatWebP = "webp"
-	formatSVG  = "svg"
+	FormatPNG  = "png"
+	FormatJPEG = "jpeg"
+	FormatGIF  = "gif"
+	FormatWebP = "webp"
+	FormatSVG  = "svg"
 )
 
-// stamp tells one version of a file from another.
-type stamp struct {
-	mod  time.Time
-	size int64
+// Stamp tells one version of a file from another.
+type Stamp struct {
+	Mod  time.Time
+	Size int64
 }
 
-// header is what a file says about itself before it is decoded.
-type header struct {
-	format string
-	w, h   int // 0 for an SVG, which has no size of its own that matters
-	stamp  stamp
+// Header is what a file says about itself before it is decoded.
+type Header struct {
+	Format string
+	W, H   int // 0 for an SVG, which has no size of its own that matters
+	Stamp  Stamp
 }
 
-func statImage(path string) (stamp, error) {
+func StatImage(path string) (Stamp, error) {
 	fi, err := os.Stat(path)
 	if err != nil {
-		return stamp{}, openError(err)
+		return Stamp{}, openError(err)
 	}
-	return stamp{fi.ModTime(), fi.Size()}, nil
+	return Stamp{fi.ModTime(), fi.Size()}, nil
 }
 
 func openError(err error) error {
 	if errors.Is(err, fs.ErrNotExist) {
-		return errMissing
+		return ErrMissing
 	}
-	return fmt.Errorf("%w: %w", errUnreadable, err)
+	return fmt.Errorf("%w: %w", ErrUnreadable, err)
 }
 
-// readHeader identifies an image by its content, never its name, and reads its size.
-func readHeader(path string) (header, error) {
+// ReadHeader identifies an image by its content, never its name, and reads its size.
+func ReadHeader(path string) (Header, error) {
 	// Nonblocking, so a pipe with that name can't hold the worker; only regular files go on.
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return header{}, openError(err)
+		return Header{}, openError(err)
 	}
 	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil {
-		return header{}, openError(err)
+		return Header{}, openError(err)
 	}
-	h := header{stamp: stamp{fi.ModTime(), fi.Size()}}
+	h := Header{Stamp: Stamp{fi.ModTime(), fi.Size()}}
 	if !fi.Mode().IsRegular() {
-		return h, errUnreadable
+		return h, ErrUnreadable
 	}
 	r := bufio.NewReaderSize(f, 4096)
 	head, err := r.Peek(4096)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return h, openError(err)
 	}
-	if h.format, h.w, h.h, err = identify(head, r); err != nil {
+	if h.Format, h.W, h.H, err = identify(head, r); err != nil {
 		return h, err
 	}
 	limit := int64(maxFile)
-	if h.format == formatSVG {
+	if h.Format == FormatSVG {
 		limit = maxSVGFile
 	}
-	if h.stamp.size > limit || h.w > maxSide || h.h > maxSide || h.w*h.h > maxPixels {
-		return h, errTooLarge
+	if h.Stamp.Size > limit || h.W > maxSide || h.H > maxSide || h.W*h.H > maxPixels {
+		return h, ErrTooLarge
 	}
 	return h, nil
 }
 
 func identify(head []byte, r io.Reader) (format string, w, h int, err error) {
 	if w, h, ok := webpSize(head); ok {
-		return formatWebP, w, h, nil
+		return FormatWebP, w, h, nil
 	}
 	if isSVG(head) {
-		return formatSVG, 0, 0, nil
+		return FormatSVG, 0, 0, nil
 	}
 	known := bytes.HasPrefix(head, []byte("\x89PNG\r\n\x1a\n")) || bytes.HasPrefix(head, []byte("\xff\xd8")) ||
 		bytes.HasPrefix(head, []byte("GIF8")) || isWebP(head)
 	cfg, format, err := image.DecodeConfig(r)
 	switch {
 	case err != nil && known:
-		return "", 0, 0, fmt.Errorf("%w: %w", errBroken, err)
+		return "", 0, 0, fmt.Errorf("%w: %w", ErrBroken, err)
 	case err != nil:
-		return "", 0, 0, errUnsupported
+		return "", 0, 0, ErrUnsupported
 	case cfg.Width <= 0 || cfg.Height <= 0:
-		return "", 0, 0, errBroken
+		return "", 0, 0, ErrBroken
 	}
 	return format, cfg.Width, cfg.Height, nil
 }

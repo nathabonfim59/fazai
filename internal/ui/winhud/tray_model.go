@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 	"github.com/nathabonfim59/fazai/internal/ui/tray"
 )
 
@@ -28,7 +29,12 @@ type trayModelDeps struct {
 	// Type opens the text entry, like Open. It is nil where there is none, and the menu then
 	// lacks the item.
 	Type func()
+	// Plugins opens the plugins window, like Open. It is nil where there are none.
+	Plugins func()
 }
+
+// trayPlugins is an item only the native menus have: the Linux window has a page for it.
+const trayPlugins tray.Action = 100
 
 // trayMenu is one opening of the menu: the items as the user sees them and the guard
 // generation they were shown in. An item's command id is its Action; 0 is no choice.
@@ -77,6 +83,15 @@ func trayItems(s tray.Snapshot, typing bool) []tray.Item {
 	})
 }
 
+// items is the menu for the state and settings now in effect.
+func (m *trayModel) items(st core.Status) []tray.Item {
+	items := trayItems(traySnapshot(st.State, st.Settings), m.d.Type != nil)
+	if i := slices.IndexFunc(items, func(it tray.Item) bool { return it.Action == tray.Open }); i >= 0 && m.d.Plugins != nil {
+		items = slices.Insert(items, i+1, tray.Item{Action: trayPlugins, Label: copybook.Text(copybook.PluginsOpen), Enabled: true})
+	}
+	return items
+}
+
 // setSnapshot takes the state and settings now in effect, after the HUD applied an event, and
 // reports whether they changed. Then the icon must be redrawn and an open popup dismissed: its
 // menu is already void, so a choice made from a stale check mark does nothing.
@@ -121,7 +136,7 @@ func (m *trayModel) open() (trayMenu, bool) {
 	if !m.current(serial, gate) {
 		return trayMenu{}, false
 	}
-	return trayMenu{items: trayItems(traySnapshot(st.State, st.Settings), m.d.Type != nil), serial: serial, gate: gate}, true
+	return trayMenu{items: m.items(st), serial: serial, gate: gate}, true
 }
 
 // current reports that the menu is still in effect in the guard generation it was made in. It
@@ -157,7 +172,7 @@ func (m *trayModel) choose(menu trayMenu, id uint32) bool {
 		return false
 	}
 	st := m.d.Ctl.Status()
-	if now, ok := trayItem(trayItems(traySnapshot(st.State, st.Settings), m.d.Type != nil), id); !ok || !now.Enabled {
+	if now, ok := trayItem(m.items(st), id); !ok || !now.Enabled {
 		return false
 	}
 	// Last, so nothing slow sits between the recheck and the action.
@@ -189,6 +204,11 @@ func (m *trayModel) choose(menu trayMenu, id uint32) bool {
 		}
 	case tray.Open:
 		m.d.Open()
+	case trayPlugins:
+		if m.d.Plugins == nil {
+			return false
+		}
+		m.d.Plugins()
 	case tray.Quit:
 		m.d.Quit()
 	default:

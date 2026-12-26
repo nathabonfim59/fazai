@@ -5,8 +5,6 @@ package plugins
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/diamondburned/gotk4/pkg/core/gerror"
@@ -19,12 +17,6 @@ import (
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
-// Pick is what a chooser is opened for.
-type Pick struct {
-	Files bool // files, else folders
-	Write bool // the plugin may then change and delete them too
-}
-
 // Chooser lets the user pick paths, starting on the GTK thread and calling done there once: with
 // no paths when the user picked none, or an error when no chooser can be shown.
 type Chooser func(parent *gtk.Window, what Pick, done func(paths []string, err error))
@@ -33,11 +25,7 @@ type Chooser func(parent *gtk.Window, what Pick, done func(paths []string, err e
 func DesktopChooser(parent *gtk.Window, what Pick, done func([]string, error)) {
 	d := gtk.NewFileDialog()
 	d.SetModal(true)
-	title := copybook.PluginsPickReadable
-	if what.Write {
-		title = copybook.PluginsPickWritable
-	}
-	d.SetTitle(copybook.Text(title))
+	d.SetTitle(what.Title())
 	d.SetAcceptLabel(copybook.Text(copybook.PluginsAdd))
 	finish := func(files *gio.ListModel, err error) {
 		if err != nil {
@@ -51,7 +39,7 @@ func DesktopChooser(parent *gtk.Window, what Pick, done func([]string, error)) {
 		var paths []string
 		for i := range files.NItems() {
 			if f, ok := files.Item(i).Cast().(gio.Filer); ok && f.Path() != "" {
-				paths = append(paths, shorten(f.Path()))
+				paths = append(paths, Shorten(f.Path()))
 			}
 		}
 		done(paths, nil)
@@ -61,18 +49,6 @@ func DesktopChooser(parent *gtk.Window, what Pick, done func([]string, error)) {
 	} else {
 		d.SelectMultipleFolders(context.Background(), parent, func(r gio.AsyncResulter) { finish(d.SelectMultipleFoldersFinish(r)) })
 	}
-}
-
-// shorten writes a path as people do, with ~ for their own folder.
-func shorten(path string) string {
-	home, err := os.UserHomeDir()
-	if err != nil || home == "/" {
-		return path
-	}
-	if rest, ok := strings.CutPrefix(path, filepath.Clean(home)+"/"); ok {
-		return "~/" + rest
-	}
-	return path
 }
 
 // pathActions is what a pathBox does with the user's presses.

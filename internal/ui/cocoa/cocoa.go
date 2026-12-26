@@ -138,6 +138,11 @@ const (
 	ControlEdit
 	ControlList
 	ControlMessage // read-only text that scrolls when it is long
+	ControlRow     // a flat button in bold, its text at the left
+	ControlFlat    // a flat button that reads like a link
+	ControlSlider  // reports its steps through Pick
+	ControlRule    // a line across
+	ControlCopy    // a field to copy from
 )
 
 // Control is one control of a form.
@@ -148,8 +153,21 @@ type Control struct {
 	Name  string // for assistive technology, where Text doesn't say it
 	Body  bool   // in the part that scrolls
 	Muted bool
-	Group int // tells radio groups apart, 0 to 7
+	Tone  ControlTone
+	Group int // tells radio groups apart, 0 to 7; LoneRadio leaves turning the others off to Go
 }
+
+// LoneRadio is the Group of a radio AppKit keeps in none.
+const LoneRadio = -1
+
+// ControlTone is how a text looks, beyond Muted.
+type ControlTone int
+
+const (
+	TonePlain ControlTone = iota
+	ToneWarn
+	ToneBad
+)
 
 // ControlState is what a control shows. Text applies only with SetText.
 type ControlState struct {
@@ -175,6 +193,54 @@ type FormEvents struct {
 	Resized func()
 	Close   func() // the close button: the form stays until it is hidden
 	Keyed   func() // it got the keyboard
+	// Left is a field losing the keyboard to another control. It may be nil.
+	Left func(id int, by Action)
+}
+
+// ViewKind is how a View is on screen.
+type ViewKind int
+
+const (
+	ViewFull   ViewKind = iota // over everything but the HUD
+	ViewWindow                 // an ordinary titled window
+	ViewPanel                  // over other windows, never with the keyboard
+)
+
+// ViewEventKind is what happened in a View beyond the mouse.
+type ViewEventKind int
+
+const (
+	ViewKey     ViewEventKind = iota
+	ViewClose                 // the close button: the view stays until it is closed
+	ViewResized               // to another size or another scale
+	ViewLooks                 // the system's appearance changed
+)
+
+// ViewEvent is one of those. Code, Text, Mods and Repeat are a key's: its virtual key code, what it
+// types and NSEventModifierFlags.
+type ViewEvent struct {
+	Kind   ViewEventKind
+	Code   uint16
+	Text   string
+	Mods   uint64
+	Repeat bool
+	At     uint64 // Uptime when it happened
+	Own    bool   // fazai injected it
+}
+
+// The modifiers of a ViewEvent that make a key a shortcut.
+const (
+	HeldControl = 1 << 18
+	HeldOption  = 1 << 19
+	HeldCommand = 1 << 20
+	HeldShift   = 1 << 17
+)
+
+// ViewEvents is what a view asks and tells, on the main thread.
+type ViewEvents struct {
+	Allow   func(Input) bool // whether to handle an event; one refused is dropped unseen
+	Pointer func(Pointer)
+	Tell    func(ViewEvent)
 }
 
 // FontSpec asks for the system font. Size is in points and Weight on the CSS scale.

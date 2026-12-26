@@ -3,8 +3,6 @@
 package plugins
 
 import (
-	"sync"
-
 	coreglib "github.com/diamondburned/gotk4/pkg/core/glib"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 	"github.com/diamondburned/gotk4/pkg/pango"
@@ -15,24 +13,10 @@ import (
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
-// pollMS is how often the list is read again while the page is on screen, so a plugin installed
-// from the terminal, as the page suggests, shows up by itself.
-const pollMS = 2000
-
-// Page is confined to the GTK main thread. Everything it asks of core.Plugins runs on a
-// goroutine, one call at a time, and comes back through post.
+// Page is confined to the GTK main thread.
 type Page struct {
-	plugins core.Plugins
-	post    func(func()) bool
+	runner
 	choose  Chooser
-	work    sync.Mutex // held around calls into plugins
-	queue   []func()   // changes that wait for the one before them
-
-	model   model
-	reading bool
-	acting  int // changes under way
-	changes int // changes ever started: a list read before one is old news
-	closed  bool
 	showing bool // show is at work
 	again   bool // and was asked for once more meanwhile
 	poll    coreglib.SourceHandle
@@ -53,7 +37,8 @@ func New(p core.Plugins, post func(func()) bool, choose Chooser) *Page {
 	if choose == nil {
 		choose = DesktopChooser
 	}
-	pg := &Page{plugins: p, post: post, choose: choose, byID: make(map[string]*card)}
+	pg := &Page{runner: runner{plugins: p, post: post}, choose: choose, byID: make(map[string]*card)}
+	pg.shown = pg.show
 	pg.build()
 	return pg
 }
@@ -78,7 +63,7 @@ func (p *Page) startPolling() {
 		return
 	}
 	p.refresh()
-	p.poll = coreglib.TimeoutAdd(pollMS, func() bool {
+	p.poll = coreglib.TimeoutAdd(uint(pollEvery.Milliseconds()), func() bool {
 		p.refresh()
 		return true
 	})
@@ -89,71 +74,6 @@ func (p *Page) stopPolling() {
 		coreglib.SourceRemove(p.poll)
 		p.poll = 0
 	}
-}
-
-func (p *Page) refresh() {
-	if p.closed || p.reading || p.acting > 0 {
-		return
-	}
-	p.reading = true
-	at := p.changes
-	go func() {
-		p.work.Lock()
-		infos := p.plugins.List()
-		p.work.Unlock()
-		p.post(func() {
-			p.reading = false
-			if p.closed || at != p.changes {
-				return
-			}
-			p.model.setInfos(infos)
-			p.show()
-		})
-	}()
-}
-
-// start runs do off the GTK thread once every change before it has ended, and then done with what
-// it left behind. In order, because of two values of one slider the last has to win.
-func (p *Page) start(do func() result, done func(result)) {
-	p.acting++
-	p.changes++
-	run := func() {
-		go func() {
-			p.work.Lock()
-			r := do()
-			p.work.Unlock()
-			p.post(func() {
-				p.acting--
-				p.queue = p.queue[1:]
-				if p.closed {
-					return
-				}
-				if len(p.queue) > 0 {
-					p.queue[0]()
-				}
-				done(r)
-			})
-		}()
-	}
-	p.queue = append(p.queue, run)
-	if len(p.queue) == 1 {
-		run()
-	}
-}
-
-// alter changes a setting or folder when act says that there is something to change. The control
-// shows the truth again either way.
-func (p *Page) alter(id, opt string, act bool, do func(core.Plugins) error) {
-	if p.closed {
-		return
-	}
-	if act {
-		p.start(func() result { return apply(p.plugins, do) }, func(r result) {
-			p.model.settled(id, opt, r)
-			p.show()
-		})
-	}
-	p.show()
 }
 
 // window is the one the page is in, nil when it is in none.
@@ -171,15 +91,12 @@ func (p *Page) window() *gtk.Window {
 	return nil
 }
 
-func (p *Page) change(id string, q question, on bool, shown []string) {
-	p.start(func() result { return change(p.plugins, id, q, on, shown) }, func(r result) {
-		p.model.done(id, r)
-		p.show()
-		if c := p.byID[id]; c != nil && r.stale {
+func (p *Page) change(id string, q question, on bool, seen []string) {
+	p.runner.change(id, q, on, seen, func() {
+		if c := p.byID[id]; c != nil {
 			c.cancel.GrabFocus()
 		}
 	})
-	p.show()
 }
 
 func (p *Page) flip(id string, on bool) {

@@ -39,6 +39,10 @@ type HUD struct {
 	// prefsRef is the settings window's place among the guarded surfaces. UI-thread state.
 	prefsRef  *surfaceRef
 	prefsHWND uintptr
+	plugsRef  *surfaceRef // the same for the plugins window
+	plugsHWND uintptr
+
+	views *stageHost
 }
 
 // New makes the HUD. It touches no window: the overlay exists at once, so the core can hold
@@ -58,7 +62,18 @@ func New() *HUD {
 		h.ov = nil
 		h.q.stop()
 	}
+	h.views = newStageHost(h.q.post, h.ovErr)
 	return h
+}
+
+// Stage draws plugins' views. It can be used before Run.
+func (h *HUD) Stage() core.Stage { return h.views }
+
+// SetPlugins gives the HUD the plugins for its Plugins window. Call it before Run.
+func (h *HUD) SetPlugins(p core.Plugins) {
+	if p != nil {
+		h.addPlugins(p)
+	}
 }
 
 // Overlay is the HUD's overlay. When it could not be made, every guard fails and never runs
@@ -199,6 +214,7 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 	if err := l.start(st); err != nil {
 		return err
 	}
+	h.startViews(t)
 	h.notif = h.startTray(ctl, st, func() {
 		if qerr := t.signalQuit(); qerr != nil {
 			record(qerr)
@@ -227,6 +243,10 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 // startTray puts fazai in the notification area, on the UI thread. The HUD works the same
 // without it, so a failure is only logged. quit runs on the UI thread.
 func (h *HUD) startTray(ctl core.Controller, st core.Status, quit func()) *winTray {
+	var plugs func()
+	if h.prefs.plugs != nil {
+		plugs = h.prefs.plugs.open
+	}
 	m, err := newTrayModel(trayModelDeps{
 		Ctl: ctl,
 		Quit: func() {
@@ -239,7 +259,8 @@ func (h *HUD) startTray(ctl core.Controller, st core.Status, quit func()) *winTr
 			h.loop.apply(ev)
 			h.prefs.event(ev)
 		}),
-		Open: func() { h.Show("window") },
+		Open:    func() { h.Show("window") },
+		Plugins: plugs,
 	}, st)
 	if err != nil {
 		slog.Warn("winhud: tray unavailable", "err", err)

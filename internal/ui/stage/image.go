@@ -3,19 +3,14 @@
 package stage
 
 import (
-	"errors"
-
 	coreglib "github.com/diamondburned/gotk4/pkg/core/glib"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 	"github.com/nathabonfim59/fazai/internal/ui/icon"
+	"github.com/nathabonfim59/fazai/internal/ui/stage/kit"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
-
-// slowMS is how long the image before stays while the next one is read. A decode that takes
-// longer gives way to a word about it, so an old image never passes for the new one.
-const slowMS = 150
 
 // imageView is the place one image is shown in. It never asks for the image's own size: its
 // owner decides how much room there is.
@@ -28,8 +23,8 @@ type imageView struct {
 
 	loading bool // says so when an image takes a while
 	slow    coreglib.SourceHandle
-	key     imageKey // what is shown or awaited; the zero key is nothing
-	shown   *picture // nil while awaited
+	key     kit.ImageKey // what is shown or awaited; the zero key is nothing
+	shown   *picture     // nil while awaited
 }
 
 func newImageView(loading bool) *imageView {
@@ -64,7 +59,7 @@ func newImageView(loading bool) *imageView {
 func (v *imageView) describe(name string) { v.pic.SetAlternativeText(name) }
 
 // expect starts waiting for k's image; one already shown for k stays.
-func (v *imageView) expect(k imageKey) {
+func (v *imageView) expect(k kit.ImageKey) {
 	if v.key == k {
 		return
 	}
@@ -74,7 +69,7 @@ func (v *imageView) expect(k imageKey) {
 		return
 	}
 	if v.slow == 0 {
-		v.slow = coreglib.TimeoutAdd(slowMS, func() bool {
+		v.slow = coreglib.TimeoutAdd(kit.SlowMS, func() bool {
 			v.slow = 0
 			v.clear()
 			v.say(copybook.StageLoading)
@@ -84,33 +79,33 @@ func (v *imageView) expect(k imageKey) {
 }
 
 // show draws p, the image for k.
-func (v *imageView) show(k imageKey, p *picture) {
+func (v *imageView) show(k kit.ImageKey, p *picture) {
 	if v.key == k && v.shown == p {
 		return
 	}
 	v.stopWaiting()
 	v.key, v.shown = k, p
-	if p.err != nil || p.tex == nil {
+	if p.Err != nil || p.Tex == nil {
 		v.clear()
-		v.say(excuse(p.err))
+		v.say(kit.Excuse(p.Err))
 		return
 	}
 	v.message.SetVisible(false)
 	fit := gtk.ContentFitContain
-	if p.small {
+	if p.Small {
 		fit = gtk.ContentFitScaleDown
 	}
 	v.pic.SetContentFit(fit)
-	v.pic.SetPaintable(p.tex)
+	v.pic.SetPaintable(p.Tex)
 }
 
 // blank forgets the image, and with it the view's hold on its pixels.
 func (v *imageView) blank() {
-	if v.key == (imageKey{}) {
+	if v.key == (kit.ImageKey{}) {
 		return
 	}
 	v.stopWaiting()
-	v.key, v.shown = imageKey{}, nil
+	v.key, v.shown = kit.ImageKey{}, nil
 	v.clear()
 	v.message.SetVisible(false)
 }
@@ -127,26 +122,4 @@ func (v *imageView) stopWaiting() {
 		coreglib.SourceRemove(v.slow)
 		v.slow = 0
 	}
-}
-
-// excuse is the sentence shown in place of an image.
-func excuse(err error) copybook.Key {
-	var no noLoaderError
-	switch {
-	case errors.As(err, &no) && no.format == formatWebP:
-		return copybook.StageImageWebP
-	case errors.As(err, &no) && no.format == formatSVG:
-		return copybook.StageImageSVG
-	case errors.As(err, &no):
-		return copybook.StageImageFormat
-	case errors.Is(err, errMissing):
-		return copybook.StageImageMissing
-	case errors.Is(err, errUnreadable):
-		return copybook.StageImageUnreadable
-	case errors.Is(err, errTooLarge):
-		return copybook.StageImageTooLarge
-	case errors.Is(err, errUnsupported):
-		return copybook.StageImageUnsupported
-	}
-	return copybook.StageImageBroken
 }

@@ -9,12 +9,11 @@ import (
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/ui/stage/kit"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
 const (
-	columnMax  = 760 // the widest a column of text and images gets
-	columnTall = 3   // an image in a column is at most this many times as tall as wide
 	scrollTime = 180_000
 )
 
@@ -87,7 +86,7 @@ func (l *list) show(items []core.ViewItem, cards bool) {
 
 func (l *list) drop(b *block) {
 	b.release()
-	if b.at.width > 0 {
+	if b.at.Width > 0 {
 		l.grid.Remove(b.root)
 	}
 }
@@ -110,14 +109,14 @@ func (l *list) layout(width, pad, minCard int) {
 	}
 	used := room
 	if l.cards {
-		l.cols, l.card = columns(room, longestRun(items), minCard)
-		used = l.cols*l.card + (l.cols-1)*gridGap
-		l.grid.SetColumnSpacing(gridGap)
-		l.grid.SetRowSpacing(gridGap)
+		l.cols, l.card = kit.Columns(room, kit.LongestRun(items), minCard)
+		used = l.cols*l.card + (l.cols-1)*kit.GridGap
+		l.grid.SetColumnSpacing(kit.GridGap)
+		l.grid.SetRowSpacing(kit.GridGap)
 	} else {
-		l.cols, l.card = 1, min(room, columnMax)
-		if slices.ContainsFunc(items, hasRow) {
-			l.card = min(room, wideMax)
+		l.cols, l.card = 1, min(room, kit.ColumnMax)
+		if slices.ContainsFunc(items, kit.HasRow) {
+			l.card = min(room, kit.WideMax)
 		}
 		used = l.card
 		l.grid.SetRowSpacing(style.Space16)
@@ -128,19 +127,19 @@ func (l *list) layout(width, pad, minCard int) {
 	l.grid.SetMarginEnd(width - used - side)
 	l.grid.SetMarginTop(style.Space4) // the ring of a marked card
 	l.grid.SetMarginBottom(style.Space24)
-	for i, c := range cells(items, l.cols) {
+	for i, c := range kit.Cells(items, l.cols) {
 		b := l.blocks[i]
 		if b.at != c {
-			if b.at.width > 0 {
+			if b.at.Width > 0 {
 				l.grid.Remove(b.root)
 			}
-			l.grid.Attach(b.root, c.col, c.row, c.width, 1)
+			l.grid.Attach(b.root, c.Col, c.Row, c.Width, 1)
 			b.at = c
 		}
 		if l.cards {
 			b.size(l.card)
 		} else {
-			b.layout(l.card, l.card*columnTall)
+			b.layout(l.card, l.card*kit.ColumnTall)
 		}
 	}
 }

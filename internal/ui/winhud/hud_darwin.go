@@ -36,8 +36,11 @@ type HUD struct {
 	menu   *macTray // nil without a menu bar item
 	prompt *macPrompt
 	prefs  *macSettings
-	hotKey hotKeyOps // the shortcut that opens the prompt, nil when it is off or taken
-	busy   bool      // a pass runs: one that comes inside it waits for the next
+	plugs  *macPlugins  // nil without plugins
+	source core.Plugins // what it shows
+	hotKey hotKeyOps    // the shortcut that opens the prompt, nil when it is off or taken
+	views  *stageHost
+	busy   bool // a pass runs: one that comes inside it waits for the next
 }
 
 // Options are the HUD's choices that core.Settings has no field for.
@@ -80,8 +83,15 @@ func newHUD(host macHost, o Options) *HUD {
 		h.ov = nil
 		h.q.stop()
 	}
+	h.views = newStageHost(h.q.post, h.ovErr)
 	return h
 }
+
+// Stage draws plugins' views. It can be used before Run.
+func (h *HUD) Stage() core.Stage { return h.views }
+
+// SetPlugins gives the HUD the plugins for its Plugins window. Call it before Run.
+func (h *HUD) SetPlugins(p core.Plugins) { h.source = p }
 
 // Overlay is the HUD's overlay. When it could not be made, every guard fails and never runs
 // its function, so nothing is captured or clicked with the HUD unprotected; Run reports why.
@@ -209,6 +219,9 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 		if h.prefs != nil {
 			h.prefs.free()
 		}
+		if h.plugs != nil {
+			h.plugs.free()
+		}
 		if h.menu != nil {
 			h.menu.close()
 			// Last, once nothing else needs the main thread: joins a settings save in flight.
@@ -259,7 +272,11 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 	if err := l.start(st); err != nil {
 		return err
 	}
+	l.startViews(h.views, macStage{h})
 	h.prefs = newMacSettings(h, ctl, st)
+	if h.source != nil {
+		h.plugs = newMacPlugins(h, h.source, ctl)
+	}
 	h.startMenu(ctl, st)
 	h.startShortcut()
 	pump := &eventPump{post: h.q.post, apply: h.apply, fail: fail, ended: func() {
@@ -279,6 +296,10 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 // startMenu puts fazai in the menu bar. The HUD works the same without it, so a failure is only
 // logged.
 func (h *HUD) startMenu(ctl core.Controller, st core.Status) {
+	var plugs func()
+	if h.plugs != nil {
+		plugs = func() { h.later("open the plugins", h.plugs.present) }
+	}
 	m, err := newTrayModel(trayModelDeps{
 		Ctl:     ctl,
 		Quit:    h.quit,
@@ -286,6 +307,7 @@ func (h *HUD) startMenu(ctl core.Controller, st core.Status) {
 		Refused: refusalNotice(h.q.post, h.apply),
 		Open:    func() { h.Show("window") },
 		Type:    func() { h.Show("hud") },
+		Plugins: plugs,
 	}, st)
 	if err == nil {
 		h.menu, err = newMacTray(h.host, m, h.q.post)

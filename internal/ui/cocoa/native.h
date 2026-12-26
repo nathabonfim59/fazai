@@ -29,6 +29,8 @@ extern void fz_ui_go_timer(void);
 extern void fz_ui_go_screens(void);
 extern void fz_ui_go_quit(void);
 extern void fz_ui_go_pointer(uint64_t panel, int kind, double x, double y, double wheel, uint64_t at, int own);
+// Something happened in a view: what and code as in view_darwin.m, mods an NSEventModifierFlags.
+extern void fz_ui_go_view(uint64_t view, int what, int code, char *text, uint64_t mods, int repeat, uint64_t at, int own);
 extern void fz_ui_go_menu_fill(uint64_t menu, uint64_t at, int own);
 extern void fz_ui_go_menu_up(uint64_t menu, int up);
 extern void fz_ui_go_menu_choose(uint64_t menu, int tag, int own);
@@ -48,6 +50,8 @@ extern void fz_ui_go_form_click(uint64_t form, int ctl, int on, fz_ui_cause from
 extern void fz_ui_go_form_edit(uint64_t form, int ctl, char *text, fz_ui_cause from);
 extern void fz_ui_go_form_pick(uint64_t form, int ctl, int row, fz_ui_cause from);
 extern void fz_ui_go_form_key(uint64_t form, int ctl, int escape, fz_ui_cause from);
+// A field lost the keyboard, or sent its text.
+extern void fz_ui_go_form_left(uint64_t form, int ctl, fz_ui_cause from);
 extern void fz_ui_go_form_tell(uint64_t form, int what);
 
 // For a window that takes the keyboard: whether to drop an event before AppKit sees it, and

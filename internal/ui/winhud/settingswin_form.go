@@ -94,6 +94,7 @@ const (
 	ctlEdge0
 	ctlEdge1
 	ctlHexStatus
+	ctlPlugins // opens the plugins window; first in the body
 )
 
 // ctlKind is the native control a spec becomes.
@@ -197,6 +198,7 @@ func settingsControls() []ctlSpec {
 		}
 	}
 
+	add(ctlPlugins, kindButton, mnemonic(text(copybook.PluginsOpen), 'g'))
 	add(ctlAgentHeading, kindHeading, text(copybook.SettingsGroupAgent))
 	add(ctlAgentLabel, kindText, mnemonic(text(copybook.SettingsAgent), 'C'))
 	add(ctlAgentHint, kindText, text(copybook.SettingsAgentHint))
@@ -318,6 +320,7 @@ func settingsStates(v settings.View) map[ctlID]ctlState {
 	m[ctlSave] = ctlState{disabled: !v.Dirty}
 	m[ctlDiscard] = ctlState{disabled: !v.Dirty}
 	m[ctlRetry] = ctlState{hidden: !v.RetryShown}
+	m[ctlPlugins] = ctlState{hidden: true} // the window knows whether there are any
 	m[ctlNoMatches] = ctlState{hidden: !v.NoMatches}
 	m[ctlYoloWarning] = ctlState{hidden: !v.YoloWarning}
 

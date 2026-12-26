@@ -1,4 +1,4 @@
-package stage
+package kit
 
 import (
 	"math"
@@ -30,28 +30,28 @@ func TestNormalizeKeepsToTheLimits(t *testing.T) {
 	for range 200 {
 		v.Items = append(v.Items, core.ViewItem{Kind: core.ItemRow, Items: make([]core.ViewItem, 4)})
 	}
-	got := normalize(v)
+	got := Normalize(v)
 	if got.Mode != core.ViewWindow || got.Layout != core.LayoutStack {
 		t.Errorf("mode %q layout %q, want window and stack", got.Mode, got.Layout)
 	}
-	if n, _ := count(got.Items); n != maxItems {
-		t.Errorf("%d items with the nested ones, want %d", n, maxItems)
+	if n, _ := count(got.Items); n != MaxItems {
+		t.Errorf("%d items with the nested ones, want %d", n, MaxItems)
 	}
 	if got.Index != len(got.Items) {
 		t.Errorf("index %d of %d", got.Index, len(got.Items))
 	}
-	if len(got.Preload) != maxPreload {
-		t.Errorf("%d images to read ahead, want %d", len(got.Preload), maxPreload)
+	if len(got.Preload) != MaxPreload {
+		t.Errorf("%d images to read ahead, want %d", len(got.Preload), MaxPreload)
 	}
 	for _, r := range got.Title {
 		if r == '\n' || r == '\u202e' {
 			t.Errorf("title %q keeps %q", got.Title, r)
 		}
 	}
-	if _, d := count(normalize(core.View{Items: []core.ViewItem{nested(20)}}).Items); d != maxDepth+1 {
-		t.Errorf("depth %d, want %d", d, maxDepth+1)
+	if _, d := count(Normalize(core.View{Items: []core.ViewItem{nested(20)}}).Items); d != MaxDepth+1 {
+		t.Errorf("depth %d, want %d", d, MaxDepth+1)
 	}
-	if got := normalize(core.View{HTML: "<p>", Items: make([]core.ViewItem, 3), Index: 2}); len(got.Items) != 0 || got.Index != 0 {
+	if got := Normalize(core.View{HTML: "<p>", Items: make([]core.ViewItem, 3), Index: 2}); len(got.Items) != 0 || got.Index != 0 {
 		t.Errorf("a page keeps %d items, index %d", len(got.Items), got.Index)
 	}
 }
@@ -83,15 +83,15 @@ func TestCopyIsDeep(t *testing.T) {
 func TestPosition(t *testing.T) {
 	items := make([]core.ViewItem, 12)
 	v := core.View{Layout: core.LayoutSlides, Items: items, Index: 2}
-	want := position(v)
+	want := Position(v)
 	if want == "" {
 		t.Fatal("no position for a slide among twelve")
 	}
-	if v.Subtitle = want; subtitle(v) != "" {
+	if v.Subtitle = want; Subtitle(v) != "" {
 		t.Error("the position is said twice")
 	}
 	v.Layout = core.LayoutGrid
-	if got := position(v); got != "" {
+	if got := Position(v); got != "" {
 		t.Errorf("a grid has the position %q", got)
 	}
 }
@@ -101,28 +101,28 @@ func TestAround(t *testing.T) {
 		i, n int
 		want []int
 	}{{0, 1, []int{0}}, {0, 5, []int{0, 1, 2}}, {2, 5, []int{2, 3, 1, 4}}, {4, 5, []int{4, 3}}} {
-		if got := around(c.i, c.n); !slices.Equal(got, c.want) {
-			t.Errorf("around(%d, %d) = %v, want %v", c.i, c.n, got, c.want)
+		if got := Around(c.i, c.n); !slices.Equal(got, c.want) {
+			t.Errorf("Around(%d, %d) = %v, want %v", c.i, c.n, got, c.want)
 		}
 	}
 }
 
 func TestCells(t *testing.T) {
 	items := []core.ViewItem{{Kind: core.ItemImage}, {Kind: core.ItemHeading}, {Kind: core.ItemImage}, {Kind: core.ItemImage}, {Kind: core.ItemImage}}
-	want := []cell{{0, 0, 1}, {0, 1, 2}, {0, 2, 1}, {1, 2, 1}, {0, 3, 1}}
-	if got := cells(items, 2); !slices.Equal(got, want) {
+	want := []Cell{{0, 0, 1}, {0, 1, 2}, {0, 2, 1}, {1, 2, 1}, {0, 3, 1}}
+	if got := Cells(items, 2); !slices.Equal(got, want) {
 		t.Errorf("cells %v, want %v", got, want)
 	}
-	if got := longestRun(items); got != 3 {
+	if got := LongestRun(items); got != 3 {
 		t.Errorf("longest run %d, want 3", got)
 	}
 }
 
 func TestColumns(t *testing.T) {
 	for _, c := range []struct{ width, cards, cols int }{{1500, 50, 5}, {1500, 2, 2}, {200, 9, 1}, {1500, 0, 1}} {
-		cols, card := columns(c.width, c.cards, cardMin)
-		if cols != c.cols || cols*card+(cols-1)*gridGap > c.width || card > cardMax {
-			t.Errorf("columns(%d, %d) = %d of %d, want %d", c.width, c.cards, cols, card, c.cols)
+		cols, card := Columns(c.width, c.cards, CardMin)
+		if cols != c.cols || cols*card+(cols-1)*GridGap > c.width || card > CardMax {
+			t.Errorf("Columns(%d, %d) = %d of %d, want %d", c.width, c.cards, cols, card, c.cols)
 		}
 	}
 }
@@ -131,18 +131,18 @@ func TestShare(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		w     int
-		parts []want
+		parts []Want
 		want  []int
 		ok    bool
 	}{
-		{"by weight", 1024, []want{{weight: 3}, {weight: 1}}, []int{750, 250}, true},
-		{"natural first", 1024, []want{{weight: 1}, {natural: 200}}, []int{800, 200}, true},
-		{"the widest gives way", 1024, []want{{natural: 100}, {natural: 5000}}, []int{100, 900}, true},
-		{"too narrow", 280, []want{{weight: 1}, {weight: 1}}, nil, false},
-		{"a small label may be small", 400, []want{{natural: 30}, {weight: 1}}, []int{30, 346}, true},
-		{"no room at all", 10, []want{{weight: 1}, {weight: 1}}, nil, false},
+		{"by weight", 1024, []Want{{Weight: 3}, {Weight: 1}}, []int{750, 250}, true},
+		{"natural first", 1024, []Want{{Weight: 1}, {Natural: 200}}, []int{800, 200}, true},
+		{"the widest gives way", 1024, []Want{{Natural: 100}, {Natural: 5000}}, []int{100, 900}, true},
+		{"too narrow", 280, []Want{{Weight: 1}, {Weight: 1}}, nil, false},
+		{"a small label may be small", 400, []Want{{Natural: 30}, {Weight: 1}}, []int{30, 346}, true},
+		{"no room at all", 10, []Want{{Weight: 1}, {Weight: 1}}, nil, false},
 	} {
-		got, ok := share(c.w, 24, c.parts)
+		got, ok := Share(c.w, 24, c.parts)
 		if ok != c.ok || ok && !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v %v, want %v %v", c.name, got, ok, c.want, c.ok)
 		}
@@ -155,27 +155,11 @@ func TestSlots(t *testing.T) {
 	}
 	row := core.ViewItem{Kind: core.ItemRow, Items: []core.ViewItem{
 		img("big", 3), {Kind: core.ItemCard, Weight: 1, Items: []core.ViewItem{img("small", 0)}}}}
-	want := []slot{{"big", 750, 600}, {"small", 250 - 2*boxInset, 600}}
-	if got := slots(row, 1024, 600); !slices.Equal(got, want) {
+	want := []Slot{{"big", 750, 600}, {"small", 250 - 2*BoxInset, 600}}
+	if got := Slots(row, 1024, 600); !slices.Equal(got, want) {
 		t.Errorf("slots %v, want %v", got, want)
 	}
-	if got := slots(row, 200, 600); len(got) != 2 || got[0] != (slot{"big", 200, 360}) {
+	if got := Slots(row, 200, 600); len(got) != 2 || got[0] != (Slot{"big", 200, 360}) {
 		t.Errorf("a folded row has the slots %v", got)
-	}
-}
-
-func TestKeyNames(t *testing.T) {
-	for _, c := range []struct {
-		sym  uint
-		r    rune
-		want string
-	}{{0xff53, 0, "right"}, {0xff98, 0, "right"}, {' ', ' ', "space"}, {0xff8d, '\r', "enter"}, {'n', 'n', "n"},
-		{0xe7, 'ç', "ç"}, {symEscape, 0x1b, ""}, {0xffe1, 0, ""}} {
-		if got := keyName(c.sym, c.r); got != c.want {
-			t.Errorf("key %#x is %q, want %q", c.sym, got, c.want)
-		}
-	}
-	if repeats("n") || !repeats("down") {
-		t.Error("only arrows repeat")
 	}
 }

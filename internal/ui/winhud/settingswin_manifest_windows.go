@@ -98,7 +98,7 @@ func initCommonControls() error {
 	if err != nil {
 		return fmt.Errorf("winhud: find InitCommonControlsEx: %w", err)
 	}
-	icc := struct{ size, classes uint32 }{8, 0x4000} // ICC_STANDARD_CLASSES
+	icc := struct{ size, classes uint32 }{8, 0x4000 | 0x0004} // ICC_STANDARD_CLASSES, ICC_BAR_CLASSES for sliders
 	// ABI: InitCommonControlsEx(const INITCOMMONCONTROLSEX*) returns BOOL.
 	r, _, _ := syscall.SyscallN(proc, uintptr(unsafe.Pointer(&icc)))
 	runtime.KeepAlive(&icc)

@@ -3,7 +3,6 @@
 package stage
 
 import (
-	"path/filepath"
 	"strconv"
 
 	coreglib "github.com/diamondburned/gotk4/pkg/core/glib"
@@ -11,6 +10,7 @@ import (
 	"github.com/diamondburned/gotk4/pkg/pango"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/ui/stage/kit"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
@@ -74,10 +74,10 @@ type block struct {
 	line    *gtk.Box // a divider's
 	natural int      // the width it would like in a row; 0 until measured
 
-	w, maxH int     // the room an image has
-	at      cell    // where the grid has it
-	ratio   float64 // of the image, kept after its pixels are gone; 0 until known
-	height  int     // the height last asked for
+	w, maxH int      // the room an image has
+	at      kit.Cell // where the grid has it
+	ratio   float64  // of the image, kept after its pixels are gone; 0 until known
+	height  int      // the height last asked for
 	marked  bool
 }
 
@@ -89,7 +89,7 @@ func (b *block) matches(k core.ViewItemKind, card bool) bool {
 // newBlock builds the widgets for a top-level item. i is its 1-based index.
 func newBlock(it core.ViewItem, card bool, i int, h *hooks) *block {
 	b := &block{hooks: h, item: core.ViewItem{Kind: it.Kind}, card: card}
-	if card && !spans(it.Kind) {
+	if card && !kit.Spans(it.Kind) {
 		b.buildCard(i)
 	} else {
 		b.buildColumn()
@@ -203,7 +203,7 @@ func (b *block) buildCard(i int) {
 		b.body.SetMarginEnd(style.Space16)
 		b.body.SetMarginTop(style.Space16)
 		b.body.SetMarginBottom(style.Space8)
-		if !holds(b.item.Kind) {
+		if !kit.Holds(b.item.Kind) {
 			b.body.SetVAlign(gtk.AlignCenter)
 			b.body.SetVExpand(true)
 		}
@@ -264,7 +264,7 @@ func (b *block) fill(it core.ViewItem) {
 	b.fillKids(it)
 	old := b.item
 	b.item = it
-	if same(it, old) {
+	if kit.Same(it, old) {
 		return
 	}
 	b.natural = 0
@@ -283,14 +283,14 @@ func (b *block) fill(it core.ViewItem) {
 		it.Title, it.Caption = "", "" // its part says them
 	}
 	if b.title != nil {
-		if b.card && !spans(it.Kind) {
+		if b.card && !kit.Spans(it.Kind) {
 			setText(b.title, it.Title) // the number keeps its line
 		} else {
 			setOptional(b.title, it.Title)
 		}
 	}
 	if b.text != nil {
-		setText(b.text, prose(it))
+		setText(b.text, kit.Prose(it))
 	}
 	if b.caption != nil {
 		setOptional(b.caption, it.Caption)
@@ -304,7 +304,7 @@ func (b *block) fill(it core.ViewItem) {
 		}
 	}
 	if b.image != nil {
-		b.image.describe(imageName(it))
+		b.image.describe(kit.ImageName(it))
 		if old.Path != it.Path {
 			b.ratio = 0
 		}
@@ -320,22 +320,6 @@ func swapClass(w interface {
 	} else {
 		w.RemoveCSSClass(class)
 	}
-}
-
-// prose is the text of an item that isn't an image. A heading or a button may come as its title.
-func prose(it core.ViewItem) string {
-	if (it.Kind == core.ItemHeading || it.Kind == core.ItemButton) && it.Text == "" {
-		return it.Title
-	}
-	return it.Text
-}
-
-// imageName is what an image is called when it can't be seen.
-func imageName(it core.ViewItem) string {
-	if it.Title != "" {
-		return it.Title
-	}
-	return filepath.Base(it.Path)
 }
 
 // mark rings the card in focus and says so to assistive technology.
@@ -354,13 +338,13 @@ func (b *block) mark(on bool) {
 // size makes b a cell w px wide with a picture area of the usual height, and gives its text the
 // lines that fit.
 func (b *block) size(w int) {
-	h := thumbHeight(w)
+	h := kit.ThumbHeight(w)
 	b.w, b.maxH = w, h
 	if b.area == nil {
 		return
 	}
 	if b.body != nil {
-		b.layoutKids(max(1, w-2*boxInset), h)
+		b.layoutKids(max(1, w-2*kit.BoxInset), h)
 	}
 	if b.height == h {
 		return
@@ -384,10 +368,10 @@ func (b *block) sizeImage() {
 	}
 	h = max(1, min(h, b.maxH))
 	if p := b.image.shown; p != nil {
-		if p.err != nil {
+		if p.Err != nil {
 			h = min(h, 160)
-		} else if p.small {
-			h = min(h, p.h)
+		} else if p.Small {
+			h = min(h, p.H)
 		}
 	}
 	if b.height != h {

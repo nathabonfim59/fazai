@@ -80,7 +80,7 @@ char *fz_ui_prompt_new(uint64_t id, const char *placeholder, const char *name, f
 		p.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
 		p.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary |
 				       NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle;
-		p.level = NSStatusWindowLevel + 2;
+		p.level = NSStatusWindowLevel + 3;
 		p.delegate = p;
 
 		NSView *plate = [NSView new];

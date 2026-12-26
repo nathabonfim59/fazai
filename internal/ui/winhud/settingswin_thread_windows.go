@@ -66,6 +66,8 @@ type settingsWindow struct {
 	// Settings-thread state.
 	model *settings.Model
 	view  settingsView
+
+	plugs *pluginsWindow // on the same thread; nil without plugins. Set before start.
 }
 
 func newSettingsWindow(host settingsHost) *settingsWindow {
@@ -128,12 +130,15 @@ func (w *settingsWindow) loop() (err error) {
 		w.mu.Lock()
 		w.t = nil
 		w.mu.Unlock()
+		if w.plugs != nil {
+			err = errors.Join(err, w.plugs.destroy())
+		}
 		err = errors.Join(err, w.destroy())
 		release()
 		err = errors.Join(err, t.close())
 	}()
 	w.model = settings.NewModel(w.ctl, w.host.applied)
-	t.filter = w.filter
+	t.filter = func(m *msg) bool { return (w.plugs != nil && w.plugs.filter(m)) || w.filter(m) }
 	w.mu.Lock()
 	w.t = t
 	halt := w.halt

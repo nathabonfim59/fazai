@@ -259,8 +259,10 @@ Open it with `fazai ctl show window`.
 
 ## Views
 
-`internal/ui/stage` draws what plugins show. [The plugin API](plugins-api.md) says what authors
-can put in a view; this is how it looks and behaves.
+`internal/ui/stage` draws what plugins show with GTK on Linux, and `internal/ui/winhud/stage_*.go`
+draws the same on Windows and macOS, in pixels of its own. What they share without a toolkit, such
+as columns, key names and image limits, is in `internal/ui/stage/kit`. [The plugin
+API](plugins-api.md) says what authors can put in a view; this is how it looks and behaves.
 
 - **Places.** Full screen is a layer surface under the capsule, on the monitor where it opened.
   A window opens at 1100 × 760 px or what the monitor has room for. The panel is 360 px wide, as
@@ -288,16 +290,19 @@ can put in a view; this is how it looks and behaves.
   not its name. Images are decoded on two workers at the size they are shown, up to 100
   megapixels, and at most 160 MB of pixels are kept, except that the image on screen always is.
   Small images grow four times at most. See-through ones lie on a gray checkerboard. A missing,
-  damaged or unsupported file is a plain sentence in the image's place.
+  damaged or unsupported file is a plain sentence in the image's place. Windows and macOS decode
+  in Go: WebP always works there, but SVG and animated WebP don't.
 - **HTML pages.** With "Custom HTML screens" on, a view can be a page, drawn by WebKitGTK 6 below
   the title bar. In a panel it is 270 px high. The library is opened the first time a page is
   shown and is no dependency. A page has no network, no clipboard, no dialogs and no files but
   its own folder. Its menus close and can't reopen while the HUD wants the keyboard. A page that
   hangs, crashes or sends too much is covered or replaced by one plain sentence, and Esc closes
-  it as usual.
+  it as usual. Windows and macOS can't draw pages yet and say so.
 
 Views take part in screenshot hiding and pointer pass-through like every surface.
-`fazai-stage.css` holds their rules, scoped under `.fazai-stage` with `.fz-dark` or `.fz-light`.
+`fazai-stage.css` holds their rules on Linux, scoped under `.fazai-stage` with `.fz-dark` or
+`.fz-light`. The same colors for Windows and macOS are in `winhud/stage_type.go`; a test compares
+them with the stylesheet.
 
 ## System tray
 

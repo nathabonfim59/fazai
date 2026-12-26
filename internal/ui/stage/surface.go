@@ -17,36 +17,13 @@ import (
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 	"github.com/nathabonfim59/fazai/internal/ui/icon"
 	"github.com/nathabonfim59/fazai/internal/ui/layershell"
+	"github.com/nathabonfim59/fazai/internal/ui/stage/kit"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 	"github.com/nathabonfim59/fazai/internal/ui/window"
 )
 
-const (
-	panelW = 360
-	// hudRoom is what the HUD capsule needs in the middle of its edge: the widest it opens to
-	// and some air. The bar and the foot of a full screen keep it free of words.
-	hudRoom = style.PanelMaxW + 2*style.Space16
-
-	// The size a view's window opens at, less on a small screen.
-	windowW = 1100
-	windowH = 760
-)
-
-// metrics are one place's measures in logical px.
-type metrics struct {
-	pad     int // free at the sides
-	bar     int
-	foot    int // with words in it
-	footLow int // with only the hint
-	footOff int // with nothing
-	cardMin int
-	class   string
-}
-
-var places = map[core.ViewMode]metrics{
-	core.ViewFullscreen: {pad: 32, bar: 72, foot: 96, footLow: 64, footOff: 32, cardMin: cardMin, class: style.StageFull},
-	core.ViewWindow:     {pad: 24, bar: 56, foot: 76, footLow: 48, footOff: 24, cardMin: 220, class: style.StageWindow},
-	core.ViewPanel:      {pad: 16, bar: 52, foot: 72, footLow: 40, footOff: 16, cardMin: 140, class: style.StageCorner},
+var placeClasses = map[core.ViewMode]string{
+	core.ViewFullscreen: style.StageFull, core.ViewWindow: style.StageWindow, core.ViewPanel: style.StageCorner,
 }
 
 // surface is one open view: a layer surface over the screen or in its corner, or a window. It
@@ -55,7 +32,7 @@ var places = map[core.ViewMode]metrics{
 type surface struct {
 	st   *Stage
 	view core.View
-	m    metrics
+	m    kit.Metrics
 
 	win     *gtk.Window
 	reg     *capture.Surface
@@ -96,7 +73,7 @@ type surface struct {
 }
 
 func newSurface(st *Stage, v core.View) (*surface, error) {
-	s := &surface{st: st, view: v, m: places[v.Mode], held: make(map[uint]bool), jump: true, placed: -1}
+	s := &surface{st: st, view: v, m: kit.Places[v.Mode], held: make(map[uint]bool), jump: true, placed: -1}
 	s.build()
 	s.guess()
 
@@ -161,7 +138,7 @@ func (s *surface) button(i icon.Icon, name copybook.Key, do func()) *gtk.Button 
 }
 
 func (s *surface) build() {
-	pad := s.m.pad
+	pad := s.m.Pad
 
 	s.title = plain("", style.StageViewTitle)
 	s.sub = plain("", style.StageQuiet)
@@ -173,8 +150,8 @@ func (s *surface) build() {
 	names.Append(s.sub)
 
 	s.pos = plain("", style.StageQuiet, style.ClassTabular)
-	s.prev = s.button(icon.Left, copybook.StagePrevious, func() { s.pick(current(s.view)) })
-	s.next = s.button(icon.Right, copybook.StageNext, func() { s.pick(current(s.view) + 2) })
+	s.prev = s.button(icon.Left, copybook.StagePrevious, func() { s.pick(kit.Current(s.view)) })
+	s.next = s.button(icon.Right, copybook.StageNext, func() { s.pick(kit.Current(s.view) + 2) })
 	s.close = s.button(icon.Cross, copybook.StageClose, s.userClose)
 	tools := gtk.NewBox(gtk.OrientationHorizontal, style.Space4)
 	tools.SetVAlign(gtk.AlignCenter)
@@ -188,7 +165,7 @@ func (s *surface) build() {
 
 	s.barRoom = gtk.NewBox(gtk.OrientationHorizontal, 0)
 	s.bar = gtk.NewCenterBox()
-	s.bar.SetSizeRequest(-1, s.m.bar)
+	s.bar.SetSizeRequest(-1, s.m.Bar)
 	s.bar.SetMarginStart(pad)
 	s.bar.SetMarginEnd(pad - inset)
 	s.bar.SetStartWidget(names)
@@ -258,11 +235,11 @@ func (s *surface) build() {
 
 	s.win = gtk.NewWindow()
 	s.win.AddCSSClass(style.StageClass)
-	s.win.AddCSSClass(s.m.class)
+	s.win.AddCSSClass(placeClasses[s.view.Mode])
 	s.win.SetChild(s.root)
 	if s.view.Mode == core.ViewPanel {
 		s.root.AddCSSClass(style.StagePlate)
-		s.root.SetSizeRequest(panelW, -1)
+		s.root.SetSizeRequest(kit.PanelW, -1)
 		s.root.SetOverflow(gtk.OverflowHidden)
 		for _, sc := range []*gtk.ScrolledWindow{s.page, s.list.scroll} {
 			sc.SetPropagateNaturalHeight(true)
@@ -302,9 +279,9 @@ func (s *surface) guess() {
 	case core.ViewFullscreen:
 		s.w, s.h = w, h
 	case core.ViewWindow:
-		s.w, s.h = window.Fit(s.win.Widget.Display(), windowW, windowH)
+		s.w, s.h = window.Fit(s.win.Widget.Display(), kit.WindowW, kit.WindowH)
 	default:
-		s.w, s.h = panelW, h
+		s.w, s.h = kit.PanelW, h
 	}
 }
 
@@ -402,7 +379,7 @@ func (s *surface) destroy() {
 	if s.unpin != nil {
 		s.unpin()
 	}
-	s.st.images.want(s, nil)
+	s.st.images.Want(s, nil)
 	s.slide.blank()
 	s.dropPage()
 	s.web.drop()
@@ -478,9 +455,9 @@ func (s *surface) keyPressed(sym, _ uint, state gdk.ModifierType) bool {
 		case symPageDown:
 			s.list.page(0, 1)
 		case symHome:
-			s.list.page(0, -maxItems*columnTall)
+			s.list.page(0, -kit.MaxItems*kit.ColumnTall)
 		case symEnd:
-			s.list.page(0, maxItems*columnTall)
+			s.list.page(0, kit.MaxItems*kit.ColumnTall)
 		}
 	}
 	if sym == symTab || sym == symBackTab {
@@ -490,7 +467,7 @@ func (s *surface) keyPressed(sym, _ uint, state gdk.ModifierType) bool {
 	if name == "" {
 		return false
 	}
-	if repeat && !repeats(name) {
+	if repeat && !kit.Repeats(name) {
 		return true
 	}
 	if name == "space" || name == "enter" {
@@ -498,7 +475,7 @@ func (s *surface) keyPressed(sym, _ uint, state gdk.ModifierType) bool {
 			return true
 		}
 	}
-	if scrollsItself(s.view) {
+	if kit.ScrollsItself(s.view) {
 		switch name {
 		case "up":
 			s.list.page(-1, 0)
@@ -545,14 +522,14 @@ func (s *surface) update(v core.View) {
 	}
 	s.win.SetTitle(name)
 	setOptional(s.title, v.Title)
-	setOptional(s.sub, subtitle(v))
+	setOptional(s.sub, kit.Subtitle(v))
 	setOptional(s.hint, v.Hint)
-	many := position(v) != ""
-	setOptional(s.pos, position(v))
+	many := kit.Position(v) != ""
+	setOptional(s.pos, kit.Position(v))
 	s.prev.SetVisible(many)
 	s.next.SetVisible(many)
-	s.prev.SetSensitive(current(v) > 0)
-	s.next.SetSensitive(current(v)+1 < len(v.Items))
+	s.prev.SetSensitive(kit.Current(v) > 0)
+	s.next.SetSensitive(kit.Current(v)+1 < len(v.Items))
 	s.arrange()
 }
 
@@ -565,7 +542,7 @@ func (s *surface) arrange() {
 		s.list.clear()
 		s.slide.blank()
 		s.dropPage()
-		s.st.images.want(s, nil)
+		s.st.images.Want(s, nil)
 		s.pages.SetOpacity(1)
 		s.web.show(v)
 		s.pages.SetVisibleChild(s.web.root)
@@ -581,7 +558,7 @@ func (s *surface) arrange() {
 		s.dropPage()
 		s.empty.SetSizeRequest(-1, 96)
 		s.pages.SetVisibleChild(s.empty)
-		s.st.images.want(s, nil)
+		s.st.images.Want(s, nil)
 		s.later()
 		return
 	}
@@ -594,7 +571,7 @@ func (s *surface) arrange() {
 	s.dropPage()
 	s.list.reduced = s.st.reduced
 	s.list.show(v.Items, v.Layout == core.LayoutGrid)
-	s.list.layout(s.w, s.m.pad, s.m.cardMin)
+	s.list.layout(s.w, s.m.Pad, s.m.CardMin)
 	s.list.mark(v.Index)
 	if v.Mode == core.ViewPanel {
 		s.list.scroll.SetMaxContentHeight(s.panelRoom())
@@ -607,7 +584,7 @@ func (s *surface) arrange() {
 	for _, b := range s.list.blocks {
 		b.images(func(b *block) {
 			k := s.key(b.item.Path, b.w, b.maxH)
-			if p := s.st.images.get(k); p != nil {
+			if p := s.st.images.Get(k); p != nil {
 				s.showIn(b, k, p)
 			}
 		})
@@ -620,53 +597,31 @@ func (s *surface) arrange() {
 // moves from one slide to the next.
 func (s *surface) layFoot() {
 	v := s.view
-	var it core.ViewItem
-	words := false
-	if v.HTML == "" && v.Layout == core.LayoutSlides && len(v.Items) > 0 {
-		it = v.Items[current(v)]
-		for _, o := range v.Items {
-			if o.Kind == core.ItemImage && (o.Title != "" || o.Caption != "") {
-				words = true
-				break
-			}
-		}
-	}
-	if it.Kind != core.ItemImage {
-		it = core.ViewItem{} // the page itself says it
-	}
+	it := kit.Words(v)
 	setOptional(s.itemTitle, it.Title)
 	setOptional(s.caption, it.Caption)
-	switch {
-	case words:
-		s.footH = s.m.foot
-	case v.Hint != "":
-		s.footH = s.m.footLow
-	case v.HTML != "":
-		s.footH = 0 // the page goes down to the edge
-	default:
-		s.footH = s.m.footOff
-	}
+	s.footH = s.m.FootHeight(v)
 	s.foot.SetSizeRequest(-1, s.footH)
 }
 
 // slideRoom is the room of one slide in logical px.
 func (s *surface) slideRoom() (w, h int) {
-	w = max(1, s.w-2*s.m.pad)
+	w = max(1, s.w-2*s.m.Pad)
 	if s.view.Mode == core.ViewPanel {
 		return w, w * 10 / 16
 	}
-	return w, max(1, s.h-s.m.bar-s.footH)
+	return w, max(1, s.h-s.m.Bar-s.footH)
 }
 
 func (s *surface) showSlide() {
 	v := s.view
-	i := current(v)
+	i := kit.Current(v)
 	it := v.Items[i]
 	w, h := s.slideRoom()
-	var keys []imageKey
-	for _, j := range around(i, len(v.Items)) {
-		for _, o := range slots(v.Items[j], w, h) {
-			keys = append(keys, s.key(o.path, o.w, o.h))
+	var keys []kit.ImageKey
+	for _, j := range kit.Around(i, len(v.Items)) {
+		for _, o := range kit.Slots(v.Items[j], w, h) {
+			keys = append(keys, s.key(o.Path, o.W, o.H))
 		}
 	}
 	ahead := func(w, h int) {
@@ -680,14 +635,14 @@ func (s *surface) showSlide() {
 		if v.Mode == core.ViewPanel {
 			s.slide.root.SetSizeRequest(-1, h)
 		}
-		s.slide.describe(imageName(it))
-		if p := s.st.images.get(keys[0]); p != nil {
+		s.slide.describe(kit.ImageName(it))
+		if p := s.st.images.Get(keys[0]); p != nil {
 			s.slide.show(keys[0], p)
 		} else {
 			s.slide.expect(keys[0])
 		}
 		s.pages.SetVisibleChild(s.slide.root)
-		s.st.images.want(s, keys)
+		s.st.images.Want(s, keys)
 		return
 	}
 	s.slide.blank()
@@ -703,9 +658,9 @@ func (s *surface) showSlide() {
 		s.page.VAdjustment().SetValue(0)
 	}
 	// Prose stays narrow; what a plugin arranged itself gets the room there is.
-	side := s.m.pad
-	if !hasRow(it) && !elastic(it) {
-		side += max(0, w-columnMax-120) / 2
+	side := s.m.Pad
+	if !kit.HasRow(it) && !kit.Elastic(it) {
+		side += max(0, w-kit.ColumnMax-120) / 2
 	}
 	s.pageBox.SetMarginStart(side)
 	s.pageBox.SetMarginEnd(side)
@@ -713,21 +668,21 @@ func (s *surface) showSlide() {
 		s.page.SetMaxContentHeight(s.panelRoom())
 	}
 	s.pageBlock.layout(max(1, s.w-2*side), h)
-	var mine []imageKey
+	var mine []kit.ImageKey
 	s.pageBlock.images(func(b *block) {
 		if len(mine) == 0 {
 			w, h = b.w, b.maxH // where the next picture is likely to be
 		}
 		k := s.key(b.item.Path, b.w, b.maxH)
 		mine = append(mine, k)
-		if p := s.st.images.get(k); p != nil {
+		if p := s.st.images.Get(k); p != nil {
 			s.showIn(b, k, p)
 		} else {
 			b.image.expect(k)
 		}
 	})
 	ahead(w, h)
-	s.st.images.want(s, append(mine, keys...))
+	s.st.images.Want(s, append(mine, keys...))
 	s.pages.SetVisibleChild(s.page)
 }
 
@@ -741,12 +696,12 @@ func (s *surface) dropPage() {
 
 // key is the image at path for a box of logical px. A window's box moves in steps, so dragging
 // its edge does not decode again at every pixel.
-func (s *surface) key(path string, w, h int) imageKey {
+func (s *surface) key(path string, w, h int) kit.ImageKey {
 	px := func(v int) int { return max(1, int(math.Ceil(float64(v)*s.scale))) }
-	k := imageKey{path, px(w), px(h)}
+	k := kit.ImageKey{Path: path, W: px(w), H: px(h)}
 	if s.view.Mode == core.ViewWindow {
 		const step = 256
-		k.w, k.h = (k.w+step-1)/step*step, (k.h+step-1)/step*step
+		k.W, k.H = (k.W+step-1)/step*step, (k.H+step-1)/step*step
 	}
 	return k
 }
@@ -765,7 +720,7 @@ func (s *surface) panelRoom() int {
 			screen = g.Height()
 		}
 	}
-	return max(96, screen*45/100-s.m.bar-s.footH)
+	return max(96, screen*45/100-s.m.Bar-s.footH)
 }
 
 // resized follows the size and scale the compositor gave the view.
@@ -828,7 +783,7 @@ func (s *surface) settle() {
 func (s *surface) wantNear() {
 	near := s.list.near()
 	in := make(map[*block]bool, len(near))
-	keys := make([]imageKey, len(near))
+	keys := make([]kit.ImageKey, len(near))
 	for i, b := range near {
 		in[b] = true
 		keys[i] = s.key(b.item.Path, b.w, b.maxH)
@@ -840,9 +795,9 @@ func (s *surface) wantNear() {
 			}
 		})
 	}
-	s.st.images.want(s, keys)
+	s.st.images.Want(s, keys)
 	for i, b := range near {
-		if p := s.st.images.get(keys[i]); p != nil {
+		if p := s.st.images.Get(keys[i]); p != nil {
 			s.showIn(b, keys[i], p)
 		} else {
 			b.image.expect(keys[i])
@@ -850,13 +805,13 @@ func (s *surface) wantNear() {
 	}
 }
 
-func (s *surface) showIn(b *block, k imageKey, p *picture) {
+func (s *surface) showIn(b *block, k kit.ImageKey, p *picture) {
 	b.image.show(k, p)
 	if b.card {
 		return
 	}
-	if p.ratio > 0 {
-		b.ratio = p.ratio
+	if p.Ratio > 0 {
+		b.ratio = p.Ratio
 	}
 	old := b.height
 	b.sizeImage()
@@ -866,8 +821,8 @@ func (s *surface) showIn(b *block, k imageKey, p *picture) {
 }
 
 // ready is the loader's word that k arrived.
-func (s *surface) ready(k imageKey) {
-	p := s.st.images.get(k)
+func (s *surface) ready(k kit.ImageKey) {
+	p := s.st.images.Get(k)
 	if p == nil {
 		return
 	}

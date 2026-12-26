@@ -1,13 +1,8 @@
-//go:build linux
-
-package stage
+package kit
 
 import (
 	"slices"
 	"sync"
-
-	coreglib "github.com/diamondburned/gotk4/pkg/core/glib"
-	"github.com/diamondburned/gotk4/pkg/gdk/v4"
 )
 
 const (
@@ -15,85 +10,92 @@ const (
 	// screens at 4K.
 	cacheBudget = 160 << 20
 	loadWorkers = 2
-	// bigImage is where decodes start to take turns, so two huge files never add up.
-	bigImage = 16_000_000
+	// BigImage is where decodes start to take turns, so two huge files never add up.
+	BigImage = 16_000_000
 )
 
-// imageKey is one image scaled for one box, in physical pixels.
-type imageKey struct {
-	path string
-	w, h int
+// ImageKey is one image scaled for one box, in physical pixels.
+type ImageKey struct {
+	Path string
+	W, H int
 }
 
-func (k imageKey) bytes() int { return k.w * k.h * 4 }
+func (k ImageKey) bytes() int { return k.W * k.H * 4 }
 
-// picture is a decoded image, or why there is none.
-type picture struct {
-	tex   *gdk.Texture // nil when err is set
-	w, h  int          // the texture's size
-	ratio float64      // width over height of the image
-	small bool         // enlarged as far as it may be: shown at the texture's size, not stretched
-	err   error
-	stamp stamp
+// Picture is a decoded image, or why there is none. T is what the UI draws it from.
+type Picture[T comparable] struct {
+	Tex   T       // the zero value when Err is set
+	W, H  int     // the texture's size
+	Ratio float64 // width over height of the image
+	Small bool    // enlarged as far as it may be: shown at the texture's size, not stretched
+	Err   error
+	Stamp Stamp
 }
 
-func (p *picture) bytes() int { return p.w * p.h * 4 }
+func (p *Picture[T]) bytes() int { return p.W * p.H * 4 }
 
-// release drops the pixels at once: the collector does not see how large they are. A widget
-// still showing the texture keeps its own reference.
-func (p *picture) release() {
-	if p.tex != nil {
-		coreglib.Destroy(p.tex)
-		p.tex = nil
-	}
-}
-
-type cached struct {
-	pic *picture
+type cached[T comparable] struct {
+	pic *Picture[T]
 	gen int // the refresh this was last compared with its file for
 }
 
-// loader decodes images on its workers and keeps the wanted ones. Its owners say what they want,
+// Loader decodes images on its workers and keeps the wanted ones. Its owners say what they want,
 // most urgent first, each time that changes; whatever is no longer wanted is never started and
-// is the first to be dropped. Everything but the workers runs on the GTK main thread, and the
-// textures are only touched and released there.
-type loader struct {
+// is the first to be dropped. Everything but the workers runs on the UI thread, and the textures
+// are only touched and released there.
+type Loader[T comparable] struct {
 	post   func(func()) bool
-	decode func(imageKey) *picture
-	stat   func(string) (stamp, error)
-	ready  func(imageKey) // an image arrived, failed or changed
+	decode func(ImageKey) *Picture[T]
+	free   func(T) // nil when the collector does it
+	stat   func(string) (Stamp, error)
+	ready  func(ImageKey) // an image arrived, failed or changed
 	budget int
 
 	mu     sync.Mutex
 	wake   *sync.Cond
-	wants  map[any][]imageKey
+	wants  map[any][]ImageKey
 	owners []any // the latest first
-	order  []imageKey
-	cache  map[imageKey]*cached
-	busy   map[imageKey]bool
+	order  []ImageKey
+	cache  map[ImageKey]*cached[T]
+	busy   map[ImageKey]bool
 	gen    int
 	closed bool
 	wg     sync.WaitGroup
 }
 
-func newLoader(post func(func()) bool, ready func(imageKey)) *loader {
-	l := &loader{
-		post: post, decode: decodeImage, stat: statImage, ready: ready, budget: cacheBudget,
-		wants: make(map[any][]imageKey), cache: make(map[imageKey]*cached), busy: make(map[imageKey]bool),
+// NewLoader makes a loader that is idle until Start. post runs a func on the UI thread, or reports
+// false once it no longer will. decode runs on a worker.
+func NewLoader[T comparable](post func(func()) bool, decode func(ImageKey) *Picture[T], free func(T), ready func(ImageKey)) *Loader[T] {
+	l := &Loader[T]{
+		post: post, decode: decode, free: free, stat: StatImage, ready: ready, budget: cacheBudget,
+		wants: make(map[any][]ImageKey), cache: make(map[ImageKey]*cached[T]), busy: make(map[ImageKey]bool),
 	}
 	l.wake = sync.NewCond(&l.mu)
 	return l
 }
 
-func (l *loader) start() {
+// release drops p's pixels at once: the collector may not see how large they are. Whatever still
+// shows the texture keeps its own reference.
+func (l *Loader[T]) release(p *Picture[T]) {
+	var none T
+	if p.Tex != none {
+		if l.free != nil {
+			l.free(p.Tex)
+		}
+		p.Tex = none
+	}
+}
+
+// Start starts the workers.
+func (l *Loader[T]) Start() {
 	for range loadWorkers {
 		l.wg.Add(1)
 		go l.work()
 	}
 }
 
-// get is the picture for k, or nil while there is none yet.
-func (l *loader) get(k imageKey) *picture {
+// Get is the picture for k, or nil while there is none yet.
+func (l *Loader[T]) Get(k ImageKey) *Picture[T] {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if c := l.cache[k]; c != nil {
@@ -102,8 +104,8 @@ func (l *loader) get(k imageKey) *picture {
 	return nil
 }
 
-// want replaces what owner needs, most urgent first. An empty list forgets the owner.
-func (l *loader) want(owner any, keys []imageKey) {
+// Want replaces what owner needs, most urgent first. An empty list forgets the owner.
+func (l *Loader[T]) Want(owner any, keys []ImageKey) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.closed || slices.Equal(keys, l.wants[owner]) {
@@ -119,7 +121,7 @@ func (l *loader) want(owner any, keys []imageKey) {
 		l.wants[owner] = slices.Clone(keys)
 	}
 	l.order = l.order[:0]
-	seen := make(map[imageKey]bool)
+	seen := make(map[ImageKey]bool)
 	for _, o := range l.owners {
 		for _, k := range l.wants[o] {
 			if !seen[k] {
@@ -132,9 +134,9 @@ func (l *loader) want(owner any, keys []imageKey) {
 	l.wake.Broadcast()
 }
 
-// refresh has the wanted images compared with their files again: a plugin that shows a view once
+// Refresh has the wanted images compared with their files again: a plugin that shows a view once
 // more may have written them anew.
-func (l *loader) refresh() {
+func (l *Loader[T]) Refresh() {
 	l.mu.Lock()
 	l.gen++
 	l.wake.Broadcast()
@@ -143,13 +145,13 @@ func (l *loader) refresh() {
 
 // trimLocked drops what is over the budget, least wanted first. An unwanted image goes even
 // under it when nothing is wanted at all, so a closed view leaves nothing behind.
-func (l *loader) trimLocked() {
-	rank := make(map[imageKey]int, len(l.order))
+func (l *Loader[T]) trimLocked() {
+	rank := make(map[ImageKey]int, len(l.order))
 	for i, k := range l.order {
 		rank[k] = i
 	}
-	drop := func(k imageKey) {
-		l.cache[k].pic.release()
+	drop := func(k ImageKey) {
+		l.release(l.cache[k].pic)
 		delete(l.cache, k)
 	}
 	total := 0
@@ -161,7 +163,7 @@ func (l *loader) trimLocked() {
 		total += c.pic.bytes()
 	}
 	for total > l.budget {
-		worst, at := imageKey{}, -1
+		worst, at := ImageKey{}, -1
 		for k := range l.cache {
 			r, ok := rank[k]
 			if !ok {
@@ -180,15 +182,15 @@ func (l *loader) trimLocked() {
 }
 
 // job is what a worker does next.
-type job struct {
-	key imageKey
-	old *picture // set when only a changed file needs decoding again
+type job[T comparable] struct {
+	key ImageKey
+	old *Picture[T] // set when only a changed file needs decoding again
 	gen int
 }
 
 // nextLocked picks the most urgent missing image that fits the budget beside the more urgent
 // ones, then the most urgent one not yet compared with its file.
-func (l *loader) nextLocked() (job, bool) {
+func (l *Loader[T]) nextLocked() (job[T], bool) {
 	used := 0
 	for i, k := range l.order {
 		c := l.cache[k]
@@ -201,18 +203,18 @@ func (l *loader) nextLocked() (job, bool) {
 			break
 		}
 		if !l.busy[k] {
-			return job{key: k, gen: l.gen}, true
+			return job[T]{key: k, gen: l.gen}, true
 		}
 	}
 	for _, k := range l.order {
 		if c := l.cache[k]; c != nil && c.gen != l.gen && !l.busy[k] {
-			return job{key: k, old: c.pic, gen: l.gen}, true
+			return job[T]{key: k, old: c.pic, gen: l.gen}, true
 		}
 	}
-	return job{}, false
+	return job[T]{}, false
 }
 
-func (l *loader) work() {
+func (l *Loader[T]) work() {
 	defer l.wg.Done()
 	for {
 		l.mu.Lock()
@@ -226,15 +228,15 @@ func (l *loader) work() {
 			return
 		}
 		l.busy[j.key] = true
-		var old stamp
+		var old Stamp
 		if j.old != nil {
-			old = j.old.stamp
+			old = j.old.Stamp
 		}
 		l.mu.Unlock()
 
-		var pic *picture
+		var pic *Picture[T]
 		if j.old != nil {
-			if s, err := l.stat(j.key.path); err != nil || s != old {
+			if s, err := l.stat(j.key.Path); err != nil || s != old {
 				pic = l.decode(j.key)
 			}
 		} else {
@@ -243,30 +245,30 @@ func (l *loader) work() {
 		if !l.post(func() { l.finish(j, pic) }) {
 			// Shutting down: the main loop won't run it, and nothing else holds pic.
 			if pic != nil {
-				pic.release()
+				l.release(pic)
 			}
 			return
 		}
 	}
 }
 
-// finish stores a worker's result on the GTK main thread; a nil pic means the file is unchanged.
-func (l *loader) finish(j job, pic *picture) {
+// finish stores a worker's result on the UI thread; a nil pic means the file is unchanged.
+func (l *Loader[T]) finish(j job[T], pic *Picture[T]) {
 	l.mu.Lock()
 	delete(l.busy, j.key)
 	if l.closed {
 		l.mu.Unlock()
 		if pic != nil {
-			pic.release()
+			l.release(pic)
 		}
 		return
 	}
 	c := l.cache[j.key]
 	if pic != nil {
 		if c != nil {
-			c.pic.release()
+			l.release(c.pic)
 		}
-		l.cache[j.key] = &cached{pic: pic, gen: j.gen}
+		l.cache[j.key] = &cached[T]{pic: pic, gen: j.gen}
 		l.trimLocked()
 	} else if c != nil {
 		c.gen = j.gen
@@ -278,8 +280,8 @@ func (l *loader) finish(j job, pic *picture) {
 	}
 }
 
-// close stops the workers without waiting for a decode under way, and drops every image.
-func (l *loader) close() {
+// Close stops the workers without waiting for a decode under way, and drops every image.
+func (l *Loader[T]) Close() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.closed {
@@ -287,7 +289,7 @@ func (l *loader) close() {
 	}
 	l.closed = true
 	for _, c := range l.cache {
-		c.pic.release()
+		l.release(c.pic)
 	}
 	l.cache, l.wants, l.owners, l.order = nil, nil, nil, nil
 	l.wake.Broadcast()

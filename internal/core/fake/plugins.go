@@ -3,6 +3,7 @@ package fake
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -208,9 +209,9 @@ func check(s *core.PluginSetting, value any) error {
 
 func checkPath(path string) error {
 	switch {
-	case !strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "~/"):
+	case !filepath.IsAbs(path) && !strings.HasPrefix(path, "/") && !strings.HasPrefix(filepath.ToSlash(path), "~/"):
 		return errors.New("write the whole path, such as ~/Pictures")
-	case strings.Contains(path+"/", "/.ssh/"):
+	case strings.Contains(filepath.ToSlash(path)+"/", "/.ssh/"):
 		return fmt.Errorf("%s keeps keys, so no plugin may use it", path)
 	}
 	return nil

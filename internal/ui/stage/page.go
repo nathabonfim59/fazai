@@ -9,12 +9,10 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
+	"github.com/nathabonfim59/fazai/internal/ui/stage/kit"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 	"github.com/nathabonfim59/fazai/internal/ui/webview"
 )
-
-// panelPageH is a page's height in a corner panel; its content can't say.
-const panelPageH = 270
 
 // page is the place of a plugin's own HTML in a view. The bar with the title and the cross stays
 // above it, outside the page's reach.
@@ -40,7 +38,7 @@ func newPage(s *surface) *page {
 	p.root.SetChild(p.hold)
 	p.root.AddOverlay(p.note)
 	if s.view.Mode == core.ViewPanel {
-		p.root.SetSizeRequest(-1, panelPageH)
+		p.root.SetSizeRequest(-1, kit.PanelPageH)
 	}
 	return p
 }

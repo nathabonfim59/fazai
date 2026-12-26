@@ -91,6 +91,7 @@ The notification area icon opens a menu with these entries.
 | **Talk** or **Stop listening** | Starts dictation, or stops and sends. |
 | **New conversation** | Starts fresh. |
 | **Open fazai** | Opens the [settings window](#the-settings-window). |
+| **Plugins…** | Opens the [plugins window](#the-plugins-window). |
 | **Yolo mode** | Turns approvals off or back on. A check mark shows that it is on. |
 | **Pause** or **Resume** | Pauses a running turn or continues it. |
 | **Quit** | Stops fazai. |
@@ -122,6 +123,22 @@ Use Tab, the arrow keys and the Alt shortcuts to move around. The list of models
 
 The agent can't use this window. It is left out of screenshots and of the window list, so the window and element tools can't reach it. While fazai clicks or types, the window is hidden, and it ignores input until that ends. When it comes back it doesn't take the keyboard focus, so it may be behind the window the agent was working in. It has no right-click menus.
 
+## The plugins window
+
+**Plugins…** in the tray menu and at the top of the settings window opens it. It is the Plugins page of the Linux window: a short row for each [plugin](./plugins.md), and a click on its name opens its settings, folders, permissions and commands. Changes apply at once, without a Save button. A field you typed in applies when you press Enter or leave it, and Esc drops what you typed.
+
+Turning on a plugin that didn't come with fazai shows what it may do and asks first. **Add folder…** and **Add file…** open the file dialog of Windows, and not while fazai is working.
+
+The agent can't use this window, for the same reasons as the settings window. fazai closes an open file dialog before it takes a screenshot, clicks or types, and nothing is added.
+
+## Plugin screens
+
+[Plugins](./plugins.md) show their screens here as on Linux: full screen on the monitor you are working on, in a window, or as a panel in the corner across from the capsule. The keys and the mouse do the same. The capsule and its questions always stay above them.
+
+A full screen takes the keyboard when it opens, and gives it back while fazai works or asks you something. If Windows doesn't let it have the keyboard, click it once. Plugin screens are left out of screenshots like the capsule, and fazai's own clicks pass through them.
+
+Plugin screens can't draw SVG pictures, animated WebP or [HTML screens](./plugins.md#html-screens) yet.
+
 ## Differences from Linux
 
 The GTK window is part of the Linux build only. Windows has a native [settings window](#the-settings-window) instead of its Settings page, and you do the other things another way.
@@ -130,6 +147,7 @@ The GTK window is part of the Linux build only. Windows has a native [settings w
 |---|---|
 | Text field in the capsule | `fazai ctl ask <text>` |
 | Settings page in the main window | The settings window, without the link to Setup. The model list scrolls instead of using pages |
+| Plugins page in the main window | The [plugins window](#the-plugins-window) |
 | Conversations page | History files on disk |
 | Setup page | `fazai doctor` |
 | **Type a request** in the tray | Left out of the menu |
@@ -150,6 +168,7 @@ The GTK window is part of the Linux build only. Windows has a native [settings w
 | Shell for `run_command` | `/bin/sh` | The system's `cmd.exe` |
 | Stopping everything a command started | Process group | Job Object |
 | Capsule and markers | GTK 4 and layer shell | Layered Win32 windows |
+| Plugin screens | GTK 4 and layer shell | Win32 windows that fazai draws itself |
 
 ## Settings and data
 
@@ -259,6 +278,8 @@ Windows code lives beside the Linux code. [Keeping Linux and Windows in step](./
 | UI Automation | `internal/desktop/uia` |
 | Takeover hooks | `internal/takeover/hook_windows.go` |
 | Capsule, overlay and tray | `internal/ui/winhud` |
+| Plugins window | `internal/ui/winhud/plugins_*.go`, with the page itself in `internal/ui/plugins/pane.go` |
+| Plugin screens | `internal/ui/winhud/stage_*.go`, with the rules shared with Linux in `internal/ui/stage/kit` |
 | Private files, jobs, clipboard | `internal/winsys` |
 | Wiring | `cmd/fazai/*_windows.go` |
 

@@ -5,22 +5,22 @@ package stage
 import (
 	"errors"
 	"log/slog"
-	"math"
 	"sync"
 
 	coreglib "github.com/diamondburned/gotk4/pkg/core/glib"
 	"github.com/diamondburned/gotk4/pkg/gdk/v4"
 	"github.com/diamondburned/gotk4/pkg/gdkpixbuf/v2"
+
+	"github.com/nathabonfim59/fazai/internal/ui/stage/kit"
 )
 
-const (
-	// maxEnlarge is how far a small bitmap grows to fill its box. Past it there is only blur.
-	maxEnlarge = 4
-	// The board under see-through images is mid gray, so black and white drawings both show.
-	checkSize  = 16
-	checkDark  = 0x767676
-	checkLight = 0x828282
+type (
+	picture = kit.Picture[*gdk.Texture]
+	loader  = kit.Loader[*gdk.Texture]
 )
+
+// free drops a texture's pixels. The collector does not see how large they are.
+func free(t *gdk.Texture) { coreglib.Destroy(t) }
 
 // bigDecode lets one large image at a time hold its full-size copy.
 var bigDecode sync.Mutex
@@ -35,38 +35,38 @@ var loaders = sync.OnceValue(func() map[string]bool {
 	return m
 })
 
-// decodeImage reads the image at k.path, scaled to fit k's box. It runs on a worker: gdk-pixbuf
+// decodeImage reads the image at k.Path, scaled to fit k's box. It runs on a worker: gdk-pixbuf
 // and memory textures are free of GTK's thread, and everything but the texture is released here.
-func decodeImage(k imageKey) *picture {
+func decodeImage(k kit.ImageKey) *picture {
 	pic, err := decode(k)
 	if err != nil {
 		slog.Debug("ui: a view's image isn't shown", "err", err)
-		pic.err = err
+		pic.Err = err
 	}
 	return pic
 }
 
-func decode(k imageKey) (*picture, error) {
-	h, err := readHeader(k.path)
-	pic := &picture{stamp: h.stamp}
+func decode(k kit.ImageKey) (*picture, error) {
+	h, err := kit.ReadHeader(k.Path)
+	pic := &picture{Stamp: h.Stamp}
 	if err != nil {
 		return pic, err
 	}
-	if !loaders()[h.format] {
-		return pic, noLoaderError{h.format}
+	if !loaders()[h.Format] {
+		return pic, kit.NoLoaderError{Format: h.Format}
 	}
-	if h.w*h.h > bigImage {
+	if h.W*h.H > kit.BigImage {
 		bigDecode.Lock()
 		defer bigDecode.Unlock()
 	}
 	var src *gdkpixbuf.Pixbuf
-	if h.format == formatSVG {
-		src, err = gdkpixbuf.NewPixbufFromFileAtScale(k.path, k.w, k.h, true)
+	if h.Format == kit.FormatSVG {
+		src, err = gdkpixbuf.NewPixbufFromFileAtScale(k.Path, k.W, k.H, true)
 	} else {
-		src, err = gdkpixbuf.NewPixbufFromFile(k.path)
+		src, err = gdkpixbuf.NewPixbufFromFile(k.Path)
 	}
 	if err != nil || src == nil {
-		return pic, errors.Join(errBroken, err)
+		return pic, errors.Join(kit.ErrBroken, err)
 	}
 	defer coreglib.Destroy(src)
 	if up := src.ApplyEmbeddedOrientation(); up != nil && up.Native() != src.Native() {
@@ -75,34 +75,27 @@ func decode(k imageKey) (*picture, error) {
 	}
 
 	w, ht := src.Width(), src.Height()
-	pic.ratio = float64(w) / float64(ht)
-	outW, outH := fitImage(w, ht, k.w, k.h)
-	pic.small = outW == w*maxEnlarge && w < outW
-	if !pic.small {
+	pic.Ratio = float64(w) / float64(ht)
+	outW, outH := kit.FitImage(w, ht, k.W, k.H)
+	pic.Small = outW == w*kit.MaxEnlarge && w < outW
+	if !pic.Small {
 		// Never more pixels than the file has: GTK stretches them as well.
 		outW, outH = min(outW, w), min(outH, ht)
 	}
 	out := src
 	switch {
 	case src.HasAlpha():
-		out = src.CompositeColorSimple(outW, outH, gdkpixbuf.InterpBilinear, 255, checkSize, checkDark, checkLight)
+		out = src.CompositeColorSimple(outW, outH, gdkpixbuf.InterpBilinear, 255, kit.CheckSize, kit.CheckDark, kit.CheckLight)
 	case outW != w || outH != ht:
 		out = src.ScaleSimple(outW, outH, gdkpixbuf.InterpBilinear)
 	}
 	if out == nil {
-		return pic, errTooLarge // gdk-pixbuf had no memory for it
+		return pic, kit.ErrTooLarge // gdk-pixbuf had no memory for it
 	}
 	if out != src {
 		defer coreglib.Destroy(out)
 	}
-	pic.tex = gdk.NewTextureForPixbuf(out)
-	pic.w, pic.h = outW, outH
+	pic.Tex = gdk.NewTextureForPixbuf(out)
+	pic.W, pic.H = outW, outH
 	return pic, nil
-}
-
-// fitImage is the largest size with w:h's proportions inside the box, at most maxEnlarge times
-// the image.
-func fitImage(w, h, boxW, boxH int) (int, int) {
-	s := min(float64(boxW)/float64(w), float64(boxH)/float64(h), maxEnlarge)
-	return max(1, int(math.Round(float64(w)*s))), max(1, int(math.Round(float64(h)*s)))
 }

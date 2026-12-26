@@ -94,6 +94,22 @@ The capsule shows the same states as on Linux. It stays clear of the menu bar an
 
 Move the mouse or press a key while fazai is working and it pauses at once. Press Esc to cancel. fazai refuses to act while it can't watch for this, which includes the lock screen and any time an app hides the keyboard from others (Secure Input, as in password fields).
 
+## The plugins window
+
+**Plugins…** in the menu bar icon's menu and at the top of the settings window opens it. It is the Plugins page of the Linux window: a short row for each [plugin](./plugins.md), and a click on its name opens its settings, folders, permissions and commands. Changes apply at once. A field you typed in applies when you press Return or leave it, and Esc drops what you typed.
+
+Turning on a plugin that didn't come with fazai shows what it may do and asks first. **Add folder…** and **Add file…** open the file chooser of macOS, and not while fazai is working. fazai hides the window, and closes an open chooser, before it takes a screenshot, clicks or types.
+
+To reach the buttons with Tab, turn on **Keyboard navigation** in System Settings, under **Keyboard**.
+
+## Plugin screens
+
+[Plugins](./plugins.md) show their screens here as on Linux: full screen on the display you are working on, in a window, or as a panel in the corner across from the capsule. The keys and the mouse do the same. The capsule and its questions always stay above them.
+
+A full screen takes the keyboard without making fazai the active app, and gives it back while fazai works, asks you something, or has its text field open. fazai hides plugin screens before each screenshot.
+
+Plugin screens can't draw SVG pictures, animated WebP or [HTML screens](./plugins.md#html-screens) yet.
+
 ## Agents
 
 fazai uses the login you already have.
@@ -158,6 +174,7 @@ To uninstall, quit fazai and delete the app and the folders above that belong to
 | Clipboard | `wl-clipboard` | The system clipboard |
 | Shell for `run_command` | `/bin/sh` | `/bin/sh` |
 | Capsule and markers | GTK 4 and layer shell | AppKit panels |
+| Plugin screens | GTK 4 and layer shell | AppKit windows that fazai draws itself |
 
 `launch_app` takes an app name such as `Safari`, or its identifier such as `com.apple.Safari`. Paths and arguments are refused. Shortcuts follow your current keyboard layout.
 
@@ -165,6 +182,8 @@ To uninstall, quit fazai and delete the app and the folders above that belong to
 
 The macOS build was written on one Intel Mac with macOS 26 and a single screen. Its automatic tests use stand-ins for the parts that see or control the screen. The beta was built and tested on that Mac, and its demo was tried by hand there. The real sessions below ran on a slightly older build. These still need a check on a real desktop.
 
+- The plugins window and its file chooser. Their code was written without a Mac: it has not been compiled or run on one yet.
+- Plugin screens. Their code was written without a Mac: it has not been compiled or run on one yet.
 - Everything on Apple silicon. The app is built for it, and no one has run it there.
 - macOS 14, 15 and 27, and Macs with a camera housing.
 - Several screens, screens with different scaling, and apps in full screen.
