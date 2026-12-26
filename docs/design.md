@@ -133,6 +133,12 @@ Open it with `fazai ctl show window`.
   or ":dark" means dark, and anything else means light. Each setting is read and watched only
   where this GTK provides it. Both stylesheets are parsed when the window is built, so a change
   while it is open swaps them without an unstyled frame.
+- **Appearance on Windows and macOS.** The same setting colours every native window. On Windows
+  the colours are by role in `winhud/looks.go`, and each window asks its `skin` for them. In the
+  dark look fazai draws the buttons, checks, sliders, edges and scroll bars, because Windows has
+  no documented dark mode for them. High contrast always wins, in the system's own colours; a plugin's window only turns light or dark with it. On
+  macOS the window's `NSAppearance` does it, and `cocoa/theme.go` has the few text colours that
+  the system's own don't make readable. Text has at least 4.5:1 in both looks; tests check it.
 - **Showing.** The window is built on the first show and reused. A page is built the first time
   it is shown. Conversations comes first, and later shows return to the page last shown. Opening
   from hidden puts keyboard focus on the current page's sidebar button.

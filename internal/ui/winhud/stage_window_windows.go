@@ -325,13 +325,7 @@ func (w *winView) setLight(on bool) {
 	if !w.framed() || w.hwnd == 0 {
 		return
 	}
-	dark := int32(1)
-	if on {
-		dark = 0
-	}
-	// ABI: DwmSetWindowAttribute(HWND, DWORD, const void*, DWORD size) returns an HRESULT.
-	call(procDwmSetWindowAttribute, w.hwnd, dwmDarkFrame, uintptr(unsafe.Pointer(&dark)), 4)
-	runtime.KeepAlive(&dark)
+	frameLook(w.hwnd, !on && !contrast())
 }
 
 func (w *winView) setVisible(on bool) error {
@@ -678,7 +672,7 @@ func (w *winView) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 			mm.minTrack = point{int32(viewMinW * dpi / baseDPI), int32(viewMinH * dpi / baseDPI)}
 			return 0, true
 		}
-	case wmSettingChange:
+	case wmSettingChange, wmSysColorChange:
 		w.tell(viewInput{kind: viewLooks})
 	case wmNCDestroy:
 		windowsMu.Lock()

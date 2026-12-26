@@ -51,12 +51,28 @@
 }
 @end
 
-static NSColor *fz_ui_color(uint32_t rgb) {
-	return [NSColor colorWithSRGBRed:((rgb >> 16) & 0xff) / 255.0
-				   green:((rgb >> 8) & 0xff) / 255.0
-				    blue:(rgb & 0xff) / 255.0
-				   alpha:1];
+// The plate draws its layer again whenever the look changes, which a layer's own colours don't.
+@interface FZUIPlate : NSView
+@property(nonatomic, strong) NSColor *fill, *edge;
+@property(nonatomic) double radius;
+@end
+@implementation FZUIPlate
+- (BOOL)wantsUpdateLayer {
+	return YES;
 }
+- (void)viewDidChangeEffectiveAppearance {
+	[super viewDidChangeEffectiveAppearance];
+	self.needsDisplay = YES;
+}
+- (void)updateLayer {
+	self.layer.backgroundColor = self.fill.CGColor;
+	self.layer.borderColor = self.edge.CGColor;
+	self.layer.borderWidth = 1;
+	self.layer.cornerRadius = self.radius;
+}
+@end
+
+static NSColor *fz_ui_of(fz_ui_prompt_ink i) { return fz_ui_ink(i.light, i.dark); }
 
 char *fz_ui_prompt_new(uint64_t id, const char *placeholder, const char *name, fz_ui_prompt_look look, void **prompt) {
 	FZ_UI_TRY
@@ -77,23 +93,21 @@ char *fz_ui_prompt_new(uint64_t id, const char *placeholder, const char *name, f
 		p.becomesKeyOnlyIfNeeded = NO;
 		p.animationBehavior = NSWindowAnimationBehaviorNone;
 		p.title = [NSString stringWithUTF8String:name] ?: @"fazai";
-		p.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
 		p.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary |
 				       NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle;
 		p.level = NSStatusWindowLevel + 3;
 		p.delegate = p;
 
-		NSView *plate = [NSView new];
+		FZUIPlate *plate = [FZUIPlate new];
+		plate.fill = fz_ui_of(look.plate);
+		plate.edge = fz_ui_of(look.border);
+		plate.radius = look.radius;
 		plate.wantsLayer = YES;
-		plate.layer.backgroundColor = fz_ui_color(look.plate).CGColor;
-		plate.layer.borderColor = fz_ui_color(look.border).CGColor;
-		plate.layer.borderWidth = 1;
-		plate.layer.cornerRadius = look.radius;
 		p.contentView = plate;
 
 		NSTextField *f = [NSTextField textFieldWithString:@""];
 		f.font = [NSFont systemFontOfSize:look.size];
-		f.textColor = fz_ui_color(look.text);
+		f.textColor = fz_ui_of(look.text);
 		f.drawsBackground = NO;
 		f.bordered = NO;
 		f.focusRingType = NSFocusRingTypeNone;
@@ -103,7 +117,7 @@ char *fz_ui_prompt_new(uint64_t id, const char *placeholder, const char *name, f
 		f.automaticTextCompletionEnabled = NO;
 		f.placeholderAttributedString = [[NSAttributedString alloc]
 			initWithString:[NSString stringWithUTF8String:placeholder] ?: @""
-			    attributes:@{NSForegroundColorAttributeName : fz_ui_color(look.muted), NSFontAttributeName : f.font}];
+			    attributes:@{NSForegroundColorAttributeName : fz_ui_of(look.muted), NSFontAttributeName : f.font}];
 		f.accessibilityLabel = p.title;
 		f.delegate = p;
 		p.field = f;
@@ -139,6 +153,13 @@ char *fz_ui_prompt_hide(void *prompt, int *visible, int *key) {
 		[CATransaction flush];
 		*visible = p.visible;
 		*key = p.keyWindow;
+	FZ_UI_CATCH
+}
+
+char *fz_ui_prompt_theme(void *prompt, int theme) {
+	FZ_UI_TRY
+		FZ_UI_MAIN
+		fz_ui_dress((__bridge FZUIPrompt *)prompt, theme);
 	FZ_UI_CATCH
 }
 

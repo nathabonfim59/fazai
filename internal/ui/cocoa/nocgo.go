@@ -70,6 +70,7 @@ type Prompt struct{}
 func NewPrompt(PromptLook, PromptEvents) (*Prompt, error) { return nil, ErrUnavailable }
 func (*Prompt) Show(Rect, bool) (bool, int, error)        { return false, 0, ErrUnavailable }
 func (*Prompt) Hide() (bool, bool, error)                 { return false, false, ErrUnavailable }
+func (*Prompt) SetTheme(Theme) error                      { return ErrUnavailable }
 func (*Prompt) Clear() error                              { return ErrUnavailable }
 func (*Prompt) Close()                                    {}
 
@@ -93,6 +94,7 @@ func (*Form) Remove(int) error                   { return ErrUnavailable }
 func (*Form) Slide(int, int, int, string) error  { return ErrUnavailable }
 func (*Form) Describe(int, string, string) error { return ErrUnavailable }
 func (*Form) Order([]int) error                  { return ErrUnavailable }
+func (*Form) SetTheme(Theme) error               { return ErrUnavailable }
 func (*Form) Focused() int                       { return 0 }
 func (*Form) Scroll(float64) (float64, float64)  { return 0, 0 }
 func (*Form) Show(bool, bool) (bool, int, error) { return false, 0, ErrUnavailable }
@@ -112,6 +114,7 @@ func NewOpenPanel(bool, string, string, func([]string)) (*OpenPanel, error) {
 }
 func (*OpenPanel) Show() (bool, int, error)  { return false, 0, ErrUnavailable }
 func (*OpenPanel) Hide() (bool, bool, error) { return false, false, ErrUnavailable }
+func (*OpenPanel) SetTheme(Theme) error      { return ErrUnavailable }
 func (*OpenPanel) Close()                    {}
 
 // View is never made in this build.

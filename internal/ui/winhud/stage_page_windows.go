@@ -22,7 +22,6 @@ var (
 	procCreateRoundRectRgn = gdi32.NewProc("CreateRoundRectRgn")
 	procSetWindowRgn       = user32.NewProc("SetWindowRgn")
 	procWindowFromPoint    = user32.NewProc("WindowFromPoint")
-	procGetWindowRect      = user32.NewProc("GetWindowRect")
 	procGetAncestor        = user32.NewProc("GetAncestor")
 )
 

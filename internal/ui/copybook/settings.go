@@ -133,7 +133,7 @@ const (
 	SettingsEdgeTop     Key = "Top"
 	SettingsEdgeBottom  Key = "Bottom"
 	SettingsTheme       Key = "Theme"
-	SettingsThemeHint   Key = "How this window looks. The HUD is always dark."
+	SettingsThemeHint   Key = "How fazai's windows look. The HUD is always dark."
 	SettingsThemeSystem Key = "System"
 	SettingsThemeLight  Key = "Light"
 	SettingsThemeDark   Key = "Dark"

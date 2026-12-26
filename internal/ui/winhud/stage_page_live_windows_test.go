@@ -53,8 +53,8 @@ func (l *liveStage) soon(ok func() bool) (yes bool) {
 	return yes
 }
 
-// look leaves time for a picture taken from outside, which waits for the file.
-func look(name string) {
+// lookAt leaves time for a picture taken from outside, which waits for the file.
+func lookAt(name string) {
 	if d := os.Getenv("FAZAI_LIVE_SHOTS"); d != "" {
 		_ = os.WriteFile(d+`\`+name, nil, 0o600)
 		time.Sleep(2500 * time.Millisecond)
@@ -73,7 +73,7 @@ func TestLiveStagePage(t *testing.T) {
 
 	w, p := l.showPage(core.ViewFullscreen, "Board")
 	l.until("the keyboard", w.foreground)
-	look("full")
+	lookAt("full")
 	l.clickMiddle(w)
 	l.said("click", 5*time.Second)
 	l.press("n")
@@ -92,7 +92,7 @@ func TestLiveStagePage(t *testing.T) {
 			t.Error("a click gave the page the keyboard during a question")
 		}
 	})
-	look("question")
+	lookAt("question")
 	for len(l.events) > 0 {
 		<-l.events
 	}
@@ -100,7 +100,7 @@ func TestLiveStagePage(t *testing.T) {
 		if windows.IsWindowVisible(windows.HWND(w.hwnd)) {
 			t.Error("the page's view is in the capture")
 		}
-		look("capture")
+		lookAt("capture")
 		return nil
 	}); err != nil {
 		t.Errorf("capture: %v", err)
@@ -159,7 +159,7 @@ func TestLiveStagePage(t *testing.T) {
 			t.Errorf("%d lists, not between the HUD and the view", len(all))
 		}
 	})
-	look("list")
+	lookAt("list")
 	// One that comes up over the HUD is put back under it.
 	l.ui(func() {
 		h := uintptr(p.Popups()[0])
@@ -183,7 +183,7 @@ func TestLiveStagePage(t *testing.T) {
 	}
 
 	w, _ = l.showPage(core.ViewPanel, "Copying")
-	look("panel")
+	lookAt("panel")
 	l.clickMiddle(w)
 	l.said("click", 5*time.Second)
 	time.Sleep(300 * time.Millisecond)
@@ -197,7 +197,7 @@ func TestLiveStagePage(t *testing.T) {
 
 	w, _ = l.showPage(core.ViewWindow, "Window")
 	l.until("the keyboard", w.foreground)
-	look("window")
+	lookAt("window")
 	l.press("k")
 	l.said("key k", 5*time.Second)
 	s := l.ctl.Settings()

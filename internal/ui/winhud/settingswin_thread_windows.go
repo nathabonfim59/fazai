@@ -76,6 +76,9 @@ type settingsWindow struct {
 	speech *settings.Speech // works through voices
 
 	plugs *pluginsWindow // on the same thread; nil without plugins. Set before start.
+	// More windows of this thread, set before start; nil only in tests.
+	setup  *setupWindow
+	prompt *promptWindow
 }
 
 func newSettingsWindow(host settingsHost) *settingsWindow {
@@ -104,13 +107,32 @@ func (w *settingsWindow) open() { w.post("open", w.present) }
 
 // event hands the model the events the page shows; the rest never wake the thread.
 func (w *settingsWindow) event(ev core.Event) {
+	if w.prompt != nil {
+		w.prompt.follow(ev)
+	}
+	if w.setup != nil {
+		w.setup.follow(ev)
+	}
 	switch ev.Kind {
 	case core.EvNotice, core.EvHealth, core.EvModels, core.EvSettings:
 		w.post(string(ev.Kind), func() {
+			if ev.Kind == core.EvSettings {
+				w.retheme(w.ctl.Settings().Theme)
+			}
 			if w.model.Apply(ev) {
 				w.refresh()
 			}
 		})
+	}
+}
+
+// retheme gives the thread's windows a saved theme. Settings thread.
+func (w *settingsWindow) retheme(t core.Theme) {
+	if w.view.skin != nil {
+		w.view.skin.choose(t)
+	}
+	if w.plugs != nil && w.plugs.skin != nil {
+		w.plugs.skin.choose(t)
 	}
 }
 
@@ -141,6 +163,12 @@ func (w *settingsWindow) loop() (err error) {
 		if w.plugs != nil {
 			err = errors.Join(err, w.plugs.destroy())
 		}
+		if w.setup != nil {
+			err = errors.Join(err, w.setup.destroy())
+		}
+		if w.prompt != nil {
+			err = errors.Join(err, w.prompt.destroy())
+		}
 		err = errors.Join(err, w.destroy())
 		release()
 		err = errors.Join(err, t.close())
@@ -150,7 +178,10 @@ func (w *settingsWindow) loop() (err error) {
 		w.speech = settings.NewSpeech(w.model, w.voices, func(fn func()) bool { return w.q.post(fn) == nil }, w.refresh)
 		defer w.speech.Close()
 	}
-	t.filter = func(m *msg) bool { return (w.plugs != nil && w.plugs.filter(m)) || w.filter(m) }
+	t.filter = func(m *msg) bool {
+		return (w.prompt != nil && w.prompt.filter(m)) || (w.plugs != nil && w.plugs.filter(m)) ||
+			(w.setup != nil && w.setup.filter(m)) || w.filter(m)
+	}
 	w.mu.Lock()
 	w.t = t
 	halt := w.halt
@@ -160,6 +191,9 @@ func (w *settingsWindow) loop() (err error) {
 	}
 	if err := w.q.attach(t.signalWake); err != nil {
 		return err
+	}
+	if w.prompt != nil {
+		w.prompt.start()
 	}
 	return t.run(w.q.drain, func() {}, func() {})
 }

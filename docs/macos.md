@@ -101,6 +101,10 @@ Move the mouse or press a key while fazai is working and it pauses at once. Pres
 
 Under **Voice** you choose what reads aloud, and what you see depends on it. The system voice lists the English and Portuguese voices fazai knows to work offline, each language with a button to test its voice, and counts the ones it leaves out. For the local model the window shows its size and source, then **Download**, its progress and **Cancel the download**. The model runs in the program `fazai-voice`, which is inside the app. Without it the window says so and offers no download. Only your own click or key starts a download. Testing, downloading and removing happen at once; the choices wait for **Save**. Closing the window silences a test, and a download goes on.
 
+## The theme
+
+**Theme** in the settings window sets how fazai's windows look, with the text prompt and the file chooser: like your Mac, always light or always dark. On **System** they follow the appearance in System Settings as it changes. The capsule is always dark.
+
 ## The plugins window
 
 **Plugins…** in the menu bar icon's menu and at the top of the settings window opens it. It is the Plugins page of the Linux window: a short row for each [plugin](./plugins.md), and a click on its name opens its settings, folders, permissions and commands. Changes apply at once. A field you typed in applies when you press Return or leave it, and Esc drops what you typed.
@@ -193,6 +197,7 @@ The macOS build was written on one Intel Mac with macOS 26 and a single screen. 
 
 - The voices in the settings window. That code was written without a Mac and has not been compiled or run on one yet.
 - The local voice, `fazai-voice`. Its code was only checked and linked on Linux, against stand-ins for Apple's libraries.
+- The theme in the windows, the text prompt and the file chooser. That code was written without a Mac and has not been compiled or run on one yet.
 - The plugins window and its file chooser. Their code was written without a Mac: it has not been compiled or run on one yet.
 - Plugin screens. Their code was written without a Mac: it has not been compiled or run on one yet.
 - HTML screens, and that nothing gets out of one. Their code was written without a Mac too. The test for it, below, has never run.

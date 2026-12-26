@@ -117,11 +117,17 @@ const (
 	ctlEdgeHint
 	ctlEdge0
 	ctlEdge1
+	ctlThemeLabel
+	ctlThemeHint
+	ctlTheme0
+	ctlTheme1
+	ctlTheme2
 	ctlHTML
 	ctlHTMLHint
 	ctlHTMLMissing // why pages can't be shown here
 	ctlHexStatus
 	ctlPlugins // opens the plugins window; first in the body
+	ctlSetup   // opens the Setup window
 )
 
 // ctlKind is the native control a spec becomes.
@@ -188,6 +194,9 @@ func choiceGroups() []choiceGroup {
 		{ctlEdge0, settings.EdgeOptions(),
 			func(v settings.View) string { return string(v.Form.HUDEdge) },
 			func(m *settings.Model, s string) { m.Edit(func(f *settings.Form) { f.HUDEdge = core.HUDEdge(s) }) }},
+		{ctlTheme0, settings.ThemeOptions(),
+			func(v settings.View) string { return string(v.Form.Theme) },
+			func(m *settings.Model, s string) { m.Edit(func(f *settings.Form) { f.Theme = core.Theme(s) }) }},
 	}
 }
 
@@ -226,6 +235,7 @@ func settingsControls() []ctlSpec {
 	}
 
 	add(ctlPlugins, kindButton, mnemonic(text(copybook.PluginsOpen), 'g'))
+	add(ctlSetup, kindButton, text(copybook.SetupOpen))
 	add(ctlAgentHeading, kindHeading, text(copybook.SettingsGroupAgent))
 	add(ctlAgentLabel, kindText, mnemonic(text(copybook.SettingsAgent), 'C'))
 	add(ctlAgentHint, kindText, text(copybook.SettingsAgentHint))
@@ -280,6 +290,9 @@ func settingsControls() []ctlSpec {
 	add(ctlEdgeLabel, kindText, mnemonic(text(copybook.SettingsHUDEdge), 'p'))
 	add(ctlEdgeHint, kindText, text(copybook.SettingsHUDEdgeHint))
 	radios(ctlEdge0)
+	add(ctlThemeLabel, kindText, text(copybook.SettingsTheme))
+	add(ctlThemeHint, kindText, text(copybook.SettingsThemeHint))
+	radios(ctlTheme0)
 	add(ctlHTML, kindCheck, text(copybook.SettingsHTML))
 	add(ctlHTMLHint, kindText, text(copybook.SettingsHTMLHint))
 	add(ctlHTMLMissing, kindText, "")
@@ -353,6 +366,7 @@ func settingsStates(v settings.View) map[ctlID]ctlState {
 	m[ctlDiscard] = ctlState{disabled: !v.Dirty}
 	m[ctlRetry] = ctlState{hidden: !v.RetryShown}
 	m[ctlPlugins] = ctlState{hidden: true} // the window knows whether there are any
+	m[ctlSetup] = ctlState{hidden: true}   // and whether Setup is a window of its own
 	m[ctlNoMatches] = ctlState{hidden: !v.NoMatches}
 	m[ctlYoloWarning] = ctlState{hidden: !v.YoloWarning}
 

@@ -118,9 +118,9 @@ type PromptEvents struct {
 	Leave func()           // Esc, or the keyboard going to another window
 }
 
-// PromptLook is how the prompt is drawn: colours as 0xRRGGBB, lengths in points.
+// PromptLook is how the prompt is drawn, lengths in points.
 type PromptLook struct {
-	Plate, Border, Text, Muted uint32
+	Plate, Border, Text, Muted Ink
 	Radius, Inset, Size        float64
 	Placeholder                string
 	Name                       string // for assistive technology

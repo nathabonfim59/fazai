@@ -7,7 +7,6 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/registry"
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
@@ -88,13 +87,8 @@ func (winStage) newFaces(sc scale) (faces, error) {
 }
 
 func (winStage) look() viewLook {
-	var l viewLook
-	if k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, registry.QUERY_VALUE); err == nil {
-		if v, _, err := k.GetIntegerValue("AppsUseLightTheme"); err == nil {
-			l.light = v != 0
-		}
-		k.Close()
-	}
+	sys := systemLookNow()
+	l := viewLook{light: sys.light, contrast: sys.contrast}
 	on := int32(1)
 	// ABI: SystemParametersInfoW(UINT action, UINT, PVOID, UINT) returns BOOL and stores a BOOL
 	// at the pointer, Go memory kept alive for the call.
