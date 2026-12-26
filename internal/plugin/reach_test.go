@@ -71,13 +71,9 @@ func TestFiles(t *testing.T) {
 	}
 	// Folders that hold fazai's own files are refused however they are reached.
 	link(t, filepath.Dir(r.state), r.home+"/sneaky")
-	if _, err := r.eval(`{"write":["~/sneaky"]}`, `return fazai.read("~/sneaky/state/plugins/plugins.json")`); err == nil {
-		t.Error("read fazai's own state")
-	}
+	r.refusesFolder(`{"write":["~/sneaky"]}`)
 	link(t, r.state, r.home+"/state-link")
-	if _, err := r.eval(`{"write":["~/state-link"]}`, `return fazai.read("~/state-link/plugins/plugins.json")`); err == nil {
-		t.Error("read fazai's own state through a link to it")
-	}
+	r.refusesFolder(`{"write":["~/state-link"]}`)
 }
 
 // TestSwappedFolder exchanges a folder and a link to outside while the plugin writes.

@@ -59,6 +59,9 @@ type diskState struct {
 	// FoldersOff are those the user switched off, as full paths. They stay when a new version
 	// doesn't ask for them any more: what is in one stays out of reach as well.
 	FoldersOff map[string][]string `json:"folders_off,omitempty"`
+	// Places is where the folders of plugin.json, and the defaults of settings, led when the user
+	// agreed to them. Without one there is no access.
+	Places map[string][]agreedPlace `json:"places,omitempty"`
 	// Settings are the values the user chose, by plugin and key. A list of paths is a []pathEntry.
 	Settings map[string]map[string]json.RawMessage `json:"settings,omitempty"`
 }
@@ -83,15 +86,20 @@ func (d disk) load() (*diskState, error) {
 	if err != nil {
 		return nil, err
 	}
-	if found == nil {
-		return &diskState{Version: stateVersion, Plugins: map[string]*diskEntry{}}, nil
-	}
 	agreed, err := d.read(agreedFile)
 	if err != nil {
 		return nil, err
 	}
+	// Without one of the two the other isn't believed more: nothing is on that isn't in both.
+	none := func() *diskState { return &diskState{Version: stateVersion, Plugins: map[string]*diskEntry{}} }
+	if found == nil && agreed == nil {
+		return none(), nil
+	}
+	if found == nil {
+		found = none()
+	}
 	if agreed == nil {
-		return found, nil // written before there was a copy; Start makes one
+		agreed = none()
 	}
 	st, more := guard(found, agreed)
 	if len(more) > 0 && d.outside != nil {

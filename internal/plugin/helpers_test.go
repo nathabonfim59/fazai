@@ -284,7 +284,14 @@ var (
 // accessFor is the file access of a plugin with these permissions and no choices of the user.
 func accessFor(p *Permissions, home, dataDir, pluginDir string, protected []string) *fileAccess {
 	a := newFileAccess(home, dataDir, pluginDir, protected)
-	a.now.Store(accessOf(&Manifest{Permissions: *p}, home, choices{}, false))
+	mf := &Manifest{Permissions: *p}
+	var you choices
+	for _, g := range accessOf(mf, home, you, false).grants {
+		if at, err := findPlace(home, nil, protected, g.path, g.file); err == nil {
+			you.places = append(you.places, at)
+		}
+	}
+	a.now.Store(accessOf(mf, home, you, false))
 	return a
 }
 

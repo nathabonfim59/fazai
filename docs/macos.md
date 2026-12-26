@@ -137,7 +137,7 @@ The arrow keys move through the list. In the text they scroll, like Page Up, Pag
 
 Turning on a plugin that didn't come with fazai shows what it may do and asks first. **Add folder…** and **Add file…** open the file chooser of macOS, and not while fazai is working. fazai hides the window, and closes an open chooser, before it takes a screenshot, clicks or types.
 
-No plugin gets `~/Library`, apart from iCloud Drive and other cloud folders in it, nor hidden folders, `/System`, `/Library` or `/Applications`. Upper case, the two ways to write an accent, `/private` and `/System/Volumes/Data` make no difference: fazai compares the folders themselves.
+No plugin gets `~/Library`, apart from iCloud Drive and other cloud folders in it, nor hidden folders, `/System`, `/Library` or `/Applications`. Upper case, the two ways to write an accent, `/private` and `/System/Volumes/Data` make no difference: fazai compares the folders themselves. That is about folders you give. A plugin can list a folder of one other program itself, such as `~/Library/Application Support/App`, and the question before you turn it on then says that passwords may be in there. It can't list the keychains, the profile of a browser, fazai's folders or all of `~/Library`: that plugin can't be installed. No plugin writes to `LaunchAgents`, to `~/Library/Services` and the like, or into Fazai.app, wherever that is.
 
 To reach the buttons with Tab, turn on **Keyboard navigation** in System Settings, under **Keyboard**.
 

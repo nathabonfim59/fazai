@@ -9,9 +9,11 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
+	"github.com/nathabonfim59/fazai/internal/browser"
 	"github.com/nathabonfim59/fazai/internal/ownproc"
 	"github.com/nathabonfim59/fazai/internal/tools"
 	"github.com/nathabonfim59/fazai/internal/winsys"
@@ -194,7 +196,35 @@ func (r *runner) checkProgram(name, p string) error {
 	return nil
 }
 
-// programFolders are those of PATH, trusted or not, and the ones environment adds.
+// ownFolders are where fazai runs from, with the programs that watch over commands and speak, and the
+// browser extension, wherever that is.
+var ownFolders = sync.OnceValue(func() []string {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil
+	}
+	return ownFoldersOf(exe, realPath(exe))
+})
+
+func ownFoldersOf(exes ...string) []string {
+	var out []string
+	for _, exe := range exes {
+		dir := filepath.Dir(exe)
+		out = append(out, dir, filepath.Join(dir, "..", "lib", "fazai"))
+		if ext := browser.ExtensionDir(exe); ext != "" {
+			out = append(out, ext)
+		}
+		for up := dir; up != filepath.Dir(up); up = filepath.Dir(up) {
+			if strings.HasSuffix(strings.ToLower(up), ".app") {
+				out = append(out, up)
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// programFolders are those of PATH, trusted or not, the ones environment adds, and fazai's own.
 func programFolders(environ []string, home string) []string {
 	list := filepath.SplitList(systemPath())
 	for _, kv := range environ {
@@ -205,6 +235,7 @@ func programFolders(environ []string, home string) []string {
 	if runtime.GOOS != "windows" {
 		list = append(list, filepath.Join(home, ".local/bin"), "/usr/local/bin", "/opt/homebrew/bin")
 	}
+	list = append(list, ownFolders()...)
 	return slices.DeleteFunc(list, func(d string) bool { return !filepath.IsAbs(d) })
 }
 

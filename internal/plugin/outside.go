@@ -46,6 +46,7 @@ func guard(found, agreed *diskState) (*diskState, []string) {
 	st := *found
 	st.Plugins, st.Folders = maps.Clone(found.Plugins), maps.Clone(found.Folders)
 	st.FoldersOff, st.Settings = maps.Clone(found.FoldersOff), maps.Clone(found.Settings)
+	st.Places = agreed.Places // always: only a yes knows them
 	more := map[string]bool{}
 
 	for _, id := range agreed.BuiltInOff {
@@ -82,6 +83,11 @@ func guard(found, agreed *diskState) (*diskState, []string) {
 				more[id] = true
 				st.switchFolder(id, o, true)
 			}
+		}
+	}
+	for id, list := range found.Places {
+		if slices.ContainsFunc(list, func(p agreedPlace) bool { return !slices.Contains(agreed.Places[id], p) }) {
+			more[id] = true
 		}
 	}
 	keep := func(id, key string, raw json.RawMessage) {
@@ -183,9 +189,10 @@ func (m *Manager) noteOutside(found *diskState, ids []string) {
 	if m.opt.Outside == nil {
 		return
 	}
+	text, asked := m.outsideText(found, ids)
 	go m.opt.Outside(Outside{
-		Change: tools.Change{Title: "Taking over a change to your plugins", Detail: m.outsideText(found, ids),
-			Run: func(context.Context) error { return m.adopt(found, ids) }},
+		Change: tools.Change{Title: "Taking over a change to your plugins", Detail: text,
+			Run: func(context.Context) error { return m.adopt(found, ids, asked) }},
 		Drop: func() error {
 			return m.disk.locked(m.ctx, func() error {
 				st, err := m.disk.load()
@@ -206,20 +213,27 @@ func (m *Manager) forgetOutside() {
 	m.mu.Unlock()
 }
 
-func (m *Manager) outsideText(found *diskState, ids []string) string {
+// manifestIn is the plugin.json of id as st has it, nil when it can't be read, and whether it is on.
+func (m *Manager) manifestIn(st *diskState, id string) (mf *Manifest, on bool) {
+	on = !slices.Contains(st.BuiltInOff, id)
+	if e := st.Plugins[id]; e != nil {
+		on = e.Enabled
+		if src, err := m.disk.source(id, e); err == nil {
+			mf = src.manifest
+		}
+	} else if r := m.readBuiltIn(id, st); r.b != nil {
+		mf = r.b.manifest
+	}
+	return mf, on
+}
+
+// outsideText is the question, and where the folders in it lead.
+func (m *Manager) outsideText(found *diskState, ids []string) (string, map[string][]agreedPlace) {
+	places := map[string][]agreedPlace{}
 	var b strings.Builder
 	b.WriteString("The file plugins.json was changed, and not by fazai. If that wasn't you, say no. It would give this:")
 	for _, id := range ids {
-		var mf *Manifest
-		on := !slices.Contains(found.BuiltInOff, id)
-		if e := found.Plugins[id]; e != nil {
-			on = e.Enabled
-			if src, err := m.disk.source(id, e); err == nil {
-				mf = src.manifest
-			}
-		} else if r := m.readBuiltIn(id, found); r.b != nil {
-			mf = r.b.manifest
-		}
+		mf, on := m.manifestIn(found, id)
 		state := "off"
 		if on {
 			state = "on"
@@ -228,13 +242,19 @@ func (m *Manager) outsideText(found *diskState, ids []string) string {
 			fmt.Fprintf(&b, "\nThe plugin with the id %s, %s. Its files can't be read.", clip(id, 40), state)
 			continue
 		}
-		fmt.Fprintf(&b, "\n“%s”, id %s, %s.\n%s", mf.Name, id, state, mayText(mf, m.opt.Home, found.choices(id)))
+		you, err := m.asking(mf, found.choices(id))
+		places[id] = you.places
+		fmt.Fprintf(&b, "\n“%s”, id %s, %s.\n%s", mf.Name, id, state, mayText(mf, m.opt.Home, you))
+		if err != nil {
+			fmt.Fprintf(&b, "\nNever this: %s", strings.ReplaceAll(err.Error(), "\n", "; "))
+		}
 	}
-	return b.String()
+	return b.String(), places
 }
 
-// adopt takes over what found says about these plugins, after a yes.
-func (m *Manager) adopt(found *diskState, ids []string) error {
+// adopt takes over what found says about these plugins, after a yes. asked is where their folders led
+// then.
+func (m *Manager) adopt(found *diskState, ids []string, asked map[string][]agreedPlace) error {
 	m.opMu.Lock()
 	defer m.opMu.Unlock()
 	err := m.disk.locked(m.ctx, func() error {
@@ -252,6 +272,13 @@ func (m *Manager) adopt(found *diskState, ids []string) error {
 			}
 			st.forget(id)
 			you := found.choices(id)
+			if mf, _ := m.manifestIn(found, id); mf != nil {
+				now, _ := m.placesNow(mf, you) // what is refused gets no place, and so no access
+				if !samePlaces(now, asked[id]) {
+					return errPlacesChanged
+				}
+				st.setPlaces(id, now)
+			}
 			for _, f := range you.folders {
 				if err := st.addFolder(id, f); err != nil {
 					return err

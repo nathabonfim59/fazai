@@ -117,7 +117,8 @@ type record struct {
 	enabled bool
 	err     string // why it isn't running
 	in      *instance
-	listed  string // hash of the files whose permissions List last showed
+	listed  string        // hash of the files whose permissions List last showed
+	places  []agreedPlace // and where their folders led
 	you     choices
 	loading *instance // being loaded; apply reaches it too
 	missed  []string  // settings changed meanwhile
@@ -229,7 +230,7 @@ func (m *Manager) Start(ctx context.Context) error {
 		m.log.Warn("plugins", "err", err)
 	}
 	m.disk.daemon.Store(true)
-	err = m.disk.locked(ctx, func() error { m.disk.recover(); return m.disk.settle() })
+	err = m.disk.locked(ctx, func() error { m.disk.recover(); return errors.Join(m.disk.settle(), m.agreeBuiltIns()) })
 	if serr := m.scan(); err == nil {
 		err = serr
 	}
@@ -318,7 +319,7 @@ func (m *Manager) scan() error {
 	m.mu.Lock()
 	for id, r := range records {
 		if old := m.records[id]; old != nil {
-			r.in, r.listed = old.in, old.listed
+			r.in, r.listed, r.places = old.in, old.listed, old.places
 		}
 	}
 	m.records = records
@@ -514,6 +515,7 @@ func (m *Manager) newInstance(b *bundle, dry bool) (*instance, error) {
 		in.files.private = m.private
 		in.files.programs = programFolders(m.opt.Environ(), m.opt.Home)
 		in.files.links, in.files.only = m.linkFolders, m.opt.only
+		in.files.made = func(g *grant, folder string) error { return m.made(id, g, folder) }
 		if in.kv, err = openStore(m.disk.dir.Sub("store"), id); err != nil {
 			return nil, err
 		}
@@ -673,7 +675,7 @@ func (m *Manager) refresh(id, changed string) error {
 	if o := m.records[id]; o != nil {
 		old, o.in = o.in, nil
 		if r != nil {
-			r.listed = o.listed
+			r.listed, r.places = o.listed, o.places
 		}
 	}
 	if r == nil {

@@ -199,7 +199,7 @@ The agent can't use this window, for the same reasons as the settings window. fa
 
 ### Folders for plugins
 
-No plugin gets `AppData`, hidden folders such as `.ssh`, `C:\Windows`, `Program Files`, `ProgramData`, the root of a drive or share, or your whole user folder. This holds whatever the way there: another letter case, a short name such as `PROGRA~1`, a link, a junction, or a drive made with `subst`.
+You can't give a plugin `AppData`, hidden folders such as `.ssh`, `C:\Windows`, `Program Files`, `ProgramData`, the root of a drive or share, or your whole user folder. A plugin can list a folder of one other program itself, such as `AppData\Roaming\app`, and the question before you turn it on then says that passwords may be in there. It can't list `.ssh`, the profile of a browser, the places where Windows keeps passwords, fazai's folders, all of `AppData`, your whole user folder or the root of a drive: that plugin can't be installed. All of this holds whatever the way there: another letter case, a short name such as `PROGRA~1`, a link, a junction, or a drive made with `subst`.
 
 Windows has names for files that say nothing to a person, or that mean another file than they seem to. fazai refuses them for plugins and says why:
 
@@ -210,6 +210,8 @@ Windows has names for files that say nothing to a person, or that mean another f
 - shares of this computer, such as `\\localhost\C$`, and `\\wsl.localhost`
 
 Shares of other computers work: `\\nas\photos\2024`. A share is refused when it is on this computer, by whatever name, or when fazai can't tell.
+
+No plugin writes to the `PowerShell` and `WindowsPowerShell` folders in your Documents, to the Start menu with its Startup folder, or to the folder fazai runs from, wherever that is. If you keep `fazai.exe` in Downloads, plugins can't write to Downloads.
 
 ## Plugin screens
 

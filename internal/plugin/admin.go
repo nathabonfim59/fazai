@@ -50,15 +50,43 @@ func (m *Manager) List() []core.PluginInfo {
 	for i, info := range snap.infos {
 		out[i] = cloneInfo(info)
 		markMissing(m.opt.Home, out[i].Settings) // the disk may be slow: not with m.mu
+		m.showPlaces(&out[i])
+	}
+	return out
+}
+
+// showPlaces brings what the user sees of a plugin's folders up to date with the disk, and notes that
+// they saw it: turning the plugin on then agrees to exactly that.
+func (m *Manager) showPlaces(info *core.PluginInfo) {
+	m.mu.Lock()
+	r := m.records[info.ID]
+	if r == nil || r.b == nil {
+		m.mu.Unlock()
+		return
+	}
+	mf, you, hash := r.b.manifest, r.you, r.b.hash
+	ask := !r.enabled || r.agreed() != nil
+	m.mu.Unlock()
+	now, err := m.asking(mf, you)
+	if ask {
+		info.Permissions = sentences(mf, m.opt.Home, now, true)
+		if err != nil && info.Error == "" {
+			info.Error = err.Error()
+		}
+	}
+	for i := range info.Folders {
+		f := &info.Folders[i]
+		full, _ := expandHome(m.opt.Home, f.Path)
+		a := accessOf(mf, m.opt.Home, you, false)
+		if g := a.at(fromPermissions, full); f.On && !ask && !f.Added && g != nil && a.at(fromUser, full) == nil {
+			f.On = g.moved() == nil // it gives nothing until it is switched on again
+		}
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for _, info := range out {
-		if r := m.records[info.ID]; r != nil && r.b != nil {
-			r.listed = r.b.hash
-		}
+	if m.records[info.ID] == r {
+		r.listed, r.places = hash, now.places
 	}
-	return out
 }
 
 // Info describes one plugin.
@@ -117,6 +145,7 @@ func (m *Manager) SetEnabled(id string, on bool) error {
 	return m.change(id, func(st *diskState) error {
 		if m.isBuiltIn(id) {
 			st.BuiltInOff = append(without(st.BuiltInOff, id), id)
+			st.setPlaces(id, nil)
 			return nil
 		}
 		e, err := m.entry(st, id)
@@ -124,18 +153,30 @@ func (m *Manager) SetEnabled(id string, on bool) error {
 			return err
 		}
 		e.Enabled, e.Granted, e.Hash = false, nil, ""
+		st.setPlaces(id, nil)
 		return nil
 	})
 }
 
 // Enable turns a plugin on, agreeing to what the files with this hash ask for. "" takes the files
-// as they are.
+// as they are. Where its folders lead must also be what was last shown.
 func (m *Manager) Enable(id, hash string) error {
+	var seen *[]agreedPlace
+	m.mu.Lock()
+	if r := m.records[id]; r != nil && hash != "" && r.listed == hash {
+		list := r.places
+		seen = &list
+	}
+	m.mu.Unlock()
+	return m.enable(id, hash, seen)
+}
+
+func (m *Manager) enable(id, hash string, seen *[]agreedPlace) error {
 	return m.change(id, func(st *diskState) error {
 		if m.isBuiltIn(id) {
 			st.BuiltInOff = without(st.BuiltInOff, id)
 			if r := m.current(id); r != nil && r.b != nil {
-				return m.agree(st, id, r.b.manifest)
+				return m.agree(st, id, r.b.manifest, seen)
 			}
 			return nil
 		}
@@ -151,7 +192,7 @@ func (m *Manager) Enable(id, hash string) error {
 			return errors.New("the plugin's files changed meanwhile; look at its permissions again")
 		}
 		e.Enabled, e.Granted, e.Hash = true, b.manifest.keys(), b.hash
-		return m.agree(st, id, b.manifest)
+		return m.agree(st, id, b.manifest, seen)
 	})
 }
 
@@ -320,7 +361,8 @@ func readInstall(path string, link bool) (b *bundle, folder string, err error) {
 
 // agreement is a yes the user already gave, to these exact files.
 type agreement struct {
-	replaces string // hash of the installed version that was named, "" for none
+	replaces string        // hash of the installed version that was named, "" for none
+	places   []agreedPlace // where the folders in the question led
 }
 
 const unreadable = "unreadable"
@@ -356,9 +398,11 @@ func (m *Manager) install(b *bundle, link string, agree *agreement) (Installed, 
 			res.Kept = agree == nil
 		}
 		if agree != nil {
-			if err := m.agree(st, id, b.manifest); err != nil {
+			if err := m.agree(st, id, b.manifest, &agree.places); err != nil {
 				return err
 			}
+		} else if _, err := m.placesNow(b.manifest, st.choices(id)); err != nil {
+			return err // it could never be turned on
 		}
 		st.Plugins[id] = e
 		if link == "" {
@@ -377,7 +421,9 @@ func (m *Manager) install(b *bundle, link string, agree *agreement) (Installed, 
 	}
 	for _, i := range m.snap.Load().infos {
 		if i.ID == id {
-			res.Info, err = m.details(cloneInfo(i))
+			info := cloneInfo(i)
+			m.showPlaces(&info)
+			res.Info, err = m.details(info)
 		}
 	}
 	return res, err
@@ -419,7 +465,11 @@ func (m *Manager) Check(ctx context.Context, path string) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	rep := Report{Files: b.names(), PluginInfo: (&record{id: b.manifest.ID, b: b, home: m.opt.Home}).info(), Warnings: b.warnings()}
+	you, err := m.asking(b.manifest, choices{})
+	if err != nil {
+		return Report{}, err
+	}
+	rep := Report{Files: b.names(), PluginInfo: (&record{id: b.manifest.ID, b: b, home: m.opt.Home, you: you}).info(), Warnings: b.warnings()}
 	in, note, err := m.dryLoad(ctx, b)
 	if err != nil {
 		return rep, err

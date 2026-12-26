@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -130,6 +131,11 @@ func (r probed) set(key string, value any) {
 
 func (r probed) may() string { return strings.Join(r.get("p-p").Permissions, "\n") }
 
+// mayUse is may without where the folders lead.
+func (r probed) mayUse() string {
+	return regexp.MustCompile(` \(which leads to .*?\)`).ReplaceAllString(r.may(), "")
+}
+
 var probePermissions = `"commands":["` + anyProgram + `"],"ui":true,"tools":["open_file"]`
 
 func TestSwitchedOffFolder(t *testing.T) {
@@ -139,6 +145,7 @@ func TestSwitchedOffFolder(t *testing.T) {
 		writeFile(t, h+"/"+d+"/a.png", png1)
 	}
 	link(t, h+"/Pictures", h+"/Alias")
+	r.folder("~/Alias", true, false) // it leads somewhere else than when there was nothing
 	link(t, "a", h+"/Work/link")
 	link(t, "a/a.png", h+"/Work/one.png")
 	in := r.current("p-p").in
@@ -171,7 +178,7 @@ func TestSwitchedOffFolder(t *testing.T) {
 	if !reflect.DeepEqual(i.Folders, want) || !i.TakesFolders {
 		t.Errorf("%+v", i.Folders)
 	}
-	if s := r.may(); strings.Contains(s, "Pictures") || strings.Contains(s, "Out") || !strings.Contains(s, own("Read files in ~/Work, ~/Alias")) {
+	if s := r.mayUse(); strings.Contains(s, "Pictures") || strings.Contains(s, "Out") || !strings.Contains(s, own("Read files in ~/Work, ~/Alias")) {
 		t.Errorf("%s", s)
 	}
 
@@ -199,7 +206,7 @@ func TestSwitchedOffFolder(t *testing.T) {
 	if err := r.SetEnabled("p-p", false); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(r.may(), "Pictures") {
+	if strings.Contains(r.mayUse(), "Pictures") {
 		t.Errorf("%s", r.may())
 	}
 	r.on("p-p")
@@ -548,7 +555,7 @@ func TestPathsAcrossUpdates(t *testing.T) {
 	r.set("albums", []string{"~/Art", "~/Swap"})
 	r.ways("~/Swap", readWays)
 	update(strings.Replace(empty, "%", "write", 1), false)
-	if s := r.may(); !strings.Contains(s, own("Read, change and delete files in ~/Art, ~/Swap, which you allowed")) {
+	if s := r.may(); !strings.Contains(s, own("Read, change and delete files in ~/Art, ~/Swap (which leads to ~/Art), which you allowed")) {
 		t.Errorf("%s", s)
 	}
 	os.Remove(r.home + "/Swap")

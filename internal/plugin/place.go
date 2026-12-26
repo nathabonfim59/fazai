@@ -85,7 +85,8 @@ func checkName(p string) error {
 
 // checkFolder accepts ~/… and full paths, of any system: a plugin is the same everywhere, and a
 // path of another system gives nothing. The home folder itself and the root of a disk or share are
-// too much to agree to in one line, and would hold fazai's own files too.
+// too much to agree to in one line, and would hold fazai's own files too. A place of keys and passwords
+// is refused too, whatever the user would say.
 func checkFolder(s string) error {
 	rest, home := strings.CutPrefix(s, "~/")
 	switch {
@@ -110,6 +111,16 @@ func checkFolder(s string) error {
 			return errors.New("can't have . or .. in it")
 		}
 	}
+	inHome := parts
+	if !home {
+		inHome = nil
+		if len(parts) > 2 && slices.Contains([]string{"home", "users"}, strings.ToLower(parts[0])) {
+			inHome = parts[2:]
+		}
+	}
+	if why := keyName(parts, inHome); why != "" {
+		return errors.New(why)
+	}
 	return nil
 }
 
@@ -132,7 +143,7 @@ var sharedPlaces = []string{"/tmp", "/private/tmp", "/mnt", "/media", "/run/medi
 // secretNames keep keys, passwords and sessions, wherever they are.
 var secretNames = []string{
 	".ssh", ".gnupg", ".gpg", ".aws", ".azure", ".kube", ".docker", ".gcloud", ".oci", ".password-store", ".mozilla",
-	".thunderbird", ".pki", ".vault-token", ".1password", ".bitwarden", "keyrings", "keychains", "kwalletd",
+	".thunderbird", ".pki", ".netrc", "_netrc", ".git-credentials", ".pgpass", ".vault-token", ".1password", ".bitwarden", "keyrings", "keychains", "kwalletd",
 }
 
 const (
@@ -179,7 +190,7 @@ func offLimitsName(goos string, homes, private []string, dir string) string {
 	}
 	for _, p := range low {
 		if slices.Contains(secretNames, p) {
-			return "is where keys or passwords are kept"
+			return whyKeys
 		}
 	}
 	if len(parts) == 0 {

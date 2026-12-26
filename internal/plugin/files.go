@@ -34,8 +34,9 @@ type fileAccess struct {
 	protected []string // fazai's own folders: no permission reaches them
 	programs  []string // folders programs are started from: never written to
 	links     func() []string
-	only      string // in a test: nothing outside this folder is reached
-	denied    bool   // something was refused by permission (see dryLoad)
+	made      func(g *grant, id string) error // a folder that wasn't there was made
+	only      string                          // in a test: nothing outside this folder is reached
+	denied    bool                            // something was refused by permission (see dryLoad)
 }
 
 // newFileAccess reaches the plugin's own folders only, until now is set.
@@ -192,17 +193,15 @@ func (a *fileAccess) try(now *access, g *grant, path, full string, write bool) (
 			return s, off(o)
 		}
 		s.dir = realPath(g.path)
+		if err := g.moved(); err != nil { // it has to be the same place still
+			return s, fmt.Errorf("%w: %s %w", errDenied, g.path, err)
+		}
 		if g.user {
-			// It has to be the same place still.
-			if !samePath(g.real, s.dir) {
-				return s, fmt.Errorf("%w: %s leads somewhere else since you allowed it", errDenied, g.path)
-			}
-			if id, err := winsys.PlaceID(s.dir); g.id != "" && (err != nil || id != g.id) {
-				return s, fmt.Errorf("%w: %s is another folder than the one you allowed", errDenied, g.path)
-			}
 			if _, err := checkUserPath(a.home, a.private, g.path, g.file); err != nil {
 				return s, err
 			}
+		} else if why := keyLimits(a.home, a.private, g.path, s.dir, false); why != "" {
+			return s, fmt.Errorf("%w: %s %s", errDenied, g.path, why)
 		}
 		if err := a.checkGrant(g.path, s.dir); err != nil {
 			return s, err
@@ -294,13 +293,19 @@ func (a *fileAccess) checkTarget(target string) error {
 	if a.dataDir != "" && inside(a.dataDir, target) {
 		return nil
 	}
-	real := strings.ToLower(realPath(target)) // some disks ignore upper case
+	at := realPath(target)
+	real, chain := strings.ToLower(at), chainOf(at) // some disks ignore upper case
 	within := func(dirs []string) bool {
-		return slices.ContainsFunc(dirs, func(d string) bool { return inside(strings.ToLower(realPath(d)), real) })
+		return slices.ContainsFunc(dirs, func(d string) bool {
+			_, in := chain.from(d)
+			return in || inside(strings.ToLower(realPath(d)), real)
+		})
 	}
 	switch {
 	case within(a.programs):
 		return fmt.Errorf("%w: programs are started from the folder of %s", errDenied, target)
+	case startsItself(a.home, a.private, at):
+		return fmt.Errorf("%w: %s would run or be read by itself, without you starting it", errDenied, target)
 	case a.links != nil && within(a.links()):
 		return fmt.Errorf("%w: %s belongs to the code of a plugin", errDenied, target)
 	}
@@ -318,7 +323,7 @@ func (a *fileAccess) open(path string, write bool) (root *os.Root, s spot, err e
 		if s.dir == a.dataDir {
 			perm = 0o700
 		}
-		if err := os.MkdirAll(s.dir, perm); err != nil {
+		if err := a.makeFolder(&s, perm); err != nil {
 			return nil, s, plainPathError(path, err)
 		}
 	}
@@ -333,6 +338,35 @@ func (a *fileAccess) open(path string, write bool) (root *os.Root, s spot, err e
 		}
 	}
 	return root, s, nil
+}
+
+// makeFolder makes the folder of s when it isn't there. One the user agreed to before there was any
+// is from then on the one that was made.
+func (a *fileAccess) makeFolder(s *spot, perm fs.FileMode) error {
+	if s.g.own || s.g.user || s.g.file {
+		return os.MkdirAll(s.dir, perm)
+	}
+	if err := os.MkdirAll(filepath.Dir(s.dir), perm); err != nil {
+		return err
+	}
+	if err := os.Mkdir(s.dir, perm); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return nil // checkRoot looks whether it is the right one
+		}
+		return err
+	}
+	g := *s.g
+	if g.id = placeID(s.dir, false); g.id == s.g.id {
+		return nil
+	}
+	if a.made != nil {
+		if err := a.made(s.g, g.id); err != nil {
+			return err
+		}
+		s.from = a.now.Load()
+	}
+	s.g = &g
+	return nil
 }
 
 // checkRoot makes sure that the folder that was opened is the one that was checked: a link can take
@@ -374,6 +408,16 @@ var errElsewhere = errors.New("leads somewhere else now")
 func (a *fileAccess) checkOpen(root *os.Root, s spot, f *os.File, path string) error {
 	if s.g.own {
 		return nil
+	}
+	if s.g.file {
+		// The name must be that very file, and not a link to another one.
+		is, err := f.Stat()
+		if err != nil {
+			return err
+		}
+		if at, err := root.Lstat(s.rel); err != nil || !at.Mode().IsRegular() || !os.SameFile(at, is) {
+			return fmt.Errorf("%w: %s isn't the file you allowed any more", errDenied, path)
+		}
 	}
 	d, err := root.Open(".")
 	if err != nil {
@@ -514,7 +558,7 @@ func (a *fileAccess) writeFile(path string, fill func(io.Writer) error) (string,
 			perm = info.Mode().Perm()
 			break
 		}
-		if info.Mode()&fs.ModeSymlink == 0 || hops == 8 {
+		if info.Mode()&fs.ModeSymlink == 0 || hops == 8 || s.g.file {
 			return "", fmt.Errorf("%s isn't a file", path)
 		}
 		target, err := root.Readlink(rel)
@@ -539,17 +583,18 @@ func (a *fileAccess) writeFile(path string, fill func(io.Writer) error) (string,
 	if err := root.MkdirAll(dir, 0o755); err != nil {
 		return "", plainPathError(path, err)
 	}
-	tmp := filepath.Join(dir, ".fazai-"+rand.Text()+".tmp")
-	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	// From here on only this folder is used, by its handle: no name on the way to it counts any more.
+	in, err := a.openParent(root, s, rel, path)
+	if err != nil {
+		return "", err
+	}
+	defer in.Close()
+	name, tmp := filepath.Base(rel), ".fazai-"+rand.Text()+".tmp"
+	f, err := in.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return "", plainPathError(path, err)
 	}
 	allowed := func() error { return a.still(s, path) }
-	if err = a.checkOpen(root, s, f, path); err != nil {
-		f.Close()
-		_ = root.Remove(tmp)
-		return "", err
-	}
 	if err = fill(whileAllowed{f, allowed}); err == nil {
 		err = f.Chmod(perm)
 	}
@@ -560,10 +605,10 @@ func (a *fileAccess) writeFile(path string, fill func(io.Writer) error) (string,
 		err = allowed()
 	}
 	if err == nil {
-		err = root.Rename(tmp, rel)
+		err = in.Rename(tmp, name)
 	}
 	if err != nil {
-		_ = root.Remove(tmp)
+		_ = in.Remove(tmp)
 		return "", plainPathError(path, err)
 	}
 	return filepath.Join(root.Name(), rel), nil
@@ -575,7 +620,11 @@ func (a *fileAccess) stat(path string) (listedFile, error) {
 		return listedFile{}, err
 	}
 	defer root.Close()
-	info, err := root.Stat(s.rel)
+	look := root.Stat
+	if s.g.file {
+		look = root.Lstat // a link would tell of another file
+	}
+	info, err := look(s.rel)
 	if err != nil {
 		return listedFile{}, plainPathError(path, err)
 	}
@@ -661,8 +710,62 @@ func (a *fileAccess) remove(path string) error {
 	if s.rel == "." {
 		return fmt.Errorf("%w: %s is the folder the permission is for", errDenied, path)
 	}
-	if err := root.Remove(s.rel); err != nil {
+	in, err := a.openParent(root, s, s.rel, path)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	if err := in.Remove(filepath.Base(s.rel)); err != nil {
 		return plainPathError(path, err)
+	}
+	return nil
+}
+
+// openParent opens the folder rel is in, to change what has that name there. Every rule is checked
+// again on what was opened, so exchanging a folder on the way changes nothing any more.
+func (a *fileAccess) openParent(root *os.Root, s spot, rel, path string) (*os.Root, error) {
+	in, err := root.OpenRoot(filepath.Dir(rel))
+	if err != nil {
+		return nil, plainPathError(path, err)
+	}
+	if err = a.checkParent(root, in, s, filepath.Base(rel), path); err != nil {
+		in.Close()
+		return nil, err
+	}
+	return in, nil
+}
+
+func (a *fileAccess) checkParent(root, in *os.Root, s spot, name, path string) error {
+	if s.g.own {
+		return nil
+	}
+	d, err := in.Open(".")
+	if err != nil {
+		return plainPathError(path, err)
+	}
+	defer d.Close()
+	if !s.g.file { // for a file the folder is the root itself
+		if err := a.checkOpen(root, s, d, path); err != nil {
+			return err
+		}
+	}
+	at, err := winsys.OpenedPath(d)
+	if err != nil {
+		return nil // as in checkOpen
+	}
+	if err := a.checkTarget(filepath.Join(at, name)); err != nil {
+		a.denied = true
+		return err
+	}
+	dir, err := root.Open(".")
+	if err != nil {
+		return plainPathError(path, err)
+	}
+	defer dir.Close()
+	top, err := winsys.OpenedPath(dir)
+	if err == nil && s.from.offAt(s.g, filepath.Join(at, name), top) != "" {
+		a.denied = true
+		return fmt.Errorf("%w: %s is a folder the user switched off", errDenied, path)
 	}
 	return nil
 }

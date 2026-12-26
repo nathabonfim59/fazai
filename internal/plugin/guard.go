@@ -43,6 +43,10 @@ func (g guarded) Install(ctx context.Context, path string, link bool) (out Insta
 		return out, err
 	}
 	mf := b.manifest
+	you, err := m.asking(mf, m.choices(mf.ID))
+	if err != nil {
+		return out, err
+	}
 	detail := fmt.Sprintf("“%s”, id %s, version %s, from %s.\n", mf.Name, mf.ID, mf.Version, tilde(m.opt.Home, path))
 	title := "Installing the plugin " + mf.Name
 	if r := m.current(mf.ID); r != nil {
@@ -53,7 +57,7 @@ func (g guarded) Install(ctx context.Context, path string, link bool) (out Insta
 		detail += "Its folder is used where it is, so what changes there later counts too. "
 	}
 	if g.keeps(mf) {
-		detail += "It is on, and the new files run at once.\n" + mayText(mf, m.opt.Home, m.choices(mf.ID))
+		detail += "It is on, and the new files run at once.\n" + mayText(mf, m.opt.Home, you)
 	} else {
 		detail += "It stays off until you turn it on."
 	}
@@ -89,10 +93,14 @@ func (g guarded) Enable(ctx context.Context, id, hash string) error {
 		return errors.New("the plugin's files changed meanwhile; look at its permissions again")
 	}
 	mf := r.b.manifest
+	you, err := m.asking(mf, m.choices(id))
+	if err != nil {
+		return err
+	}
 	return g.ask(ctx, id, tools.Change{
 		Title:  cleanLine("Turning on the plugin "+mf.Name, maxTitle),
-		Detail: fmt.Sprintf("“%s”, id %s, version %s.\n%s\n%s", mf.Name, mf.ID, mf.Version, mayText(mf, m.opt.Home, m.choices(id)), SeesRequests),
-		Run:    func(context.Context) error { return m.Enable(id, hash) },
+		Detail: fmt.Sprintf("“%s”, id %s, version %s.\n%s\n%s", mf.Name, mf.ID, mf.Version, mayText(mf, m.opt.Home, you), SeesRequests),
+		Run:    func(context.Context) error { return m.enable(id, hash, &you.places) },
 	})
 }
 
@@ -110,7 +118,7 @@ func (g guarded) SetFolder(ctx context.Context, id, path string, on, write bool)
 	if !ok || !plainText(path) {
 		return errors.New("the folder must be a full path, or start with ~/")
 	}
-	f, err := m.checkUserPath(full, false, write)
+	f, err := m.folderPlace(r.b.manifest, m.choices(id), full, write)
 	if err != nil {
 		return err
 	}
@@ -120,20 +128,15 @@ func (g guarded) SetFolder(ctx context.Context, id, path string, on, write bool)
 		title, what = "Letting "+name+" change a folder", "read AND CHANGE the files in"
 	}
 	return g.ask(ctx, id, tools.Change{Title: title,
-		Detail: fmt.Sprintf("Let %s %s %s, from now on.%s", name, what, tilde(m.opt.Home, f.Path), leadsTo(f)),
-		Run: func(ctx context.Context) error {
-			if now, err := m.checkUserPath(full, false, write); err != nil || now != f {
-				return errors.Join(errors.New("the folder changed while you were asked"), err)
-			}
-			return run(ctx)
-		}})
+		Detail: fmt.Sprintf("Let %s %s %s, from now on.%s", name, what, tilde(m.opt.Home, f.Path), leadsTo(m.opt.Home, f.Path, f.Real)),
+		Run:    func(context.Context) error { return m.setFolder(id, path, true, write, &f) }})
 }
 
-func leadsTo(f userFolder) string {
-	if f.Real == f.Path {
-		return ""
+func leadsTo(home, path, real string) string {
+	if to := leads(home, path, real); to != "" {
+		return "\nIt leads to " + to
 	}
-	return "\nIt leads to " + f.Real
+	return ""
 }
 
 // SetSetting asks for a list of paths that would hold more than it does now: being on it is what
@@ -151,7 +154,7 @@ func (g guarded) SetSetting(ctx context.Context, id, key string, value any) erro
 		return run(ctx)
 	}
 	s := &mf.Settings[i]
-	added, err := m.addedPaths(s, id, value)
+	added, at, err := m.addedPaths(s, id, value)
 	if err != nil {
 		return err
 	}
@@ -164,44 +167,53 @@ func (g guarded) SetSetting(ctx context.Context, id, key string, value any) erro
 	}
 	return g.ask(ctx, id, tools.Change{Title: "Letting " + name + " use more files",
 		Detail: fmt.Sprintf("Let %s %s these, from now on:\n• %s", name, what, strings.Join(added, "\n• ")),
-		Run: func(ctx context.Context) error {
-			if now, err := m.addedPaths(s, id, value); err != nil || !slices.Equal(now, added) {
-				return errors.Join(errors.New("the paths changed while you were asked"), err)
-			}
-			return run(ctx)
-		}})
+		Run:    func(context.Context) error { return m.setSetting(id, key, value, at) }})
 }
 
-// addedPaths are the ones a new value of a list adds, with where each leads.
-func (m *Manager) addedPaths(s *Setting, id string, value any) ([]string, error) {
+// addedPaths are the ones a new value of a list adds, as the question shows them, and where each
+// leads.
+func (m *Manager) addedPaths(s *Setting, id string, value any) (out []string, at []agreedPlace, err error) {
 	home := m.opt.Home
 	want, ok := PathValue(value)
 	if value == nil {
 		want = shownPaths(home, s.entries(home, nil))
 	} else if !ok {
-		return nil, errors.New("it must be a list of paths")
+		return nil, nil, errors.New("it must be a list of paths")
 	}
 	var have []string
 	for _, e := range s.entries(home, m.choices(id).settings[s.Key]) {
 		full, _ := expandHome(home, e.Path)
 		have = append(have, full)
 	}
-	var out []string
+	at = []agreedPlace{}
+	defaults := s.entries(home, nil)
 	for _, p := range want {
 		full, ok := expandHome(home, p)
 		if !ok || !plainText(p) {
-			return nil, fmt.Errorf("%q must be a full path, or start with ~/", clip(cleanLine(p, 200), 80))
+			return nil, nil, fmt.Errorf("%q must be a full path, or start with ~/", clip(cleanLine(p, 200), 80))
 		}
 		if slices.ContainsFunc(have, func(h string) bool { return samePath(h, full) }) {
 			continue
 		}
 		line := tilde(home, full)
-		if f, err := m.checkUserPath(full, s.Files, s.Access == core.PathWrite); err == nil && f.Real != f.Path {
-			line += ", which leads to " + f.Real
-		} else if err != nil && value != nil {
-			return nil, err
+		var to agreedPlace
+		if slices.ContainsFunc(defaults, func(e pathEntry) bool { f, _ := expandHome(home, e.Path); return samePath(f, full) }) {
+			to, err = m.placeNow(full, s.Files)
+		} else {
+			var f userFolder
+			f, err = m.checkUserPath(full, s.Files, s.Access == core.PathWrite)
+			to = agreedPlace{Path: f.Path, Real: f.Real, ID: f.ID}
 		}
-		out = append(out, line)
+		if err != nil {
+			return nil, nil, err
+		}
+		if leads := leads(home, full, to.Real); leads != "" {
+			line += ", which leads to " + leads
+		}
+		if to.Settings {
+			line += ", where other programs keep their settings, which may hold passwords"
+		}
+		out, at = append(out, line), append(at, to)
 	}
-	return out, nil
+	return out, at, nil
 }

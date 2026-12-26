@@ -37,7 +37,8 @@ type userFolder struct {
 	Path string `json:"path"` // as named
 	Real string `json:"real"` // where that led when the user agreed; if it changes, it no longer counts
 	// ID is the folder itself, so another one put in its place doesn't count either. It is "" on disks
-	// that number their files anew each time, and for a single file: programs save by replacing it.
+	// that number their files anew each time. For a single file it is the folder the file is in, since
+	// programs save by replacing it.
 	ID string `json:"id,omitempty"`
 	// Write is missing in what older versions saved: those stay read-only.
 	Write bool `json:"write,omitempty"`
@@ -99,11 +100,7 @@ func checkUserPath(home string, private []string, path string, file bool) (userF
 	case file && (err != nil || !info.Mode().IsRegular()):
 		return userFolder{}, fmt.Errorf("%s isn't a file", path)
 	}
-	f := userFolder{Path: path, Real: real}
-	if !file {
-		f.ID, _ = winsys.PlaceID(real) // without one the path has to do
-	}
-	return f, nil
+	return userFolder{Path: path, Real: real, ID: placeID(real, file)}, nil
 }
 
 // ownShare says why a real path on the network is refused, or "". The names of this computer's
@@ -142,7 +139,7 @@ func offLimits(home string, private []string, path, real string) string {
 	if slices.ContainsFunc(private, chain.touches) {
 		return whyOthers
 	}
-	return ""
+	return keyLimits(home, private, path, real, false)
 }
 
 func (in *instance) apiAllow(c *lua.Call) ([]lua.Value, error) {
@@ -261,9 +258,7 @@ func (m *Manager) prepareAllow(raw json.RawMessage) (tools.Prepared, bool, error
 		title, what = "Letting "+name+" change a folder", "read AND CHANGE the files in"
 	}
 	detail := fmt.Sprintf("Let %s %s %s, from now on", name, what, tilde(m.opt.Home, t.folder.Path))
-	if t.folder.Real != t.folder.Path {
-		detail += fmt.Sprintf("\nIt leads to %s", t.folder.Real)
-	}
+	detail += leadsTo(m.opt.Home, t.folder.Path, t.folder.Real)
 	if t.folder.Write {
 		detail += "\nIt can add, overwrite and delete any file in it and in the folders inside it."
 	} else {
@@ -306,7 +301,7 @@ func (m *Manager) grant(t *ticket) error {
 		if t.in.ctx.Err() != nil {
 			return errStopped
 		}
-		if err := m.turnOnFolder(st, id, t.in.b.manifest, t.folder.Path, t.folder.Write, func() (userFolder, error) { return t.folder, nil }); err != nil {
+		if err := m.turnOnFolder(st, id, t.in.b.manifest, t.folder.Path, t.folder.Write, &agreedPlace{Real: t.folder.Real, ID: t.folder.ID}, func() (userFolder, error) { return t.folder, nil }); err != nil {
 			return err
 		}
 		if err := m.disk.save(st); err != nil {
