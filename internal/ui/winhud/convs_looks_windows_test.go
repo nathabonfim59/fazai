@@ -15,8 +15,9 @@ import (
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
-// inkAt is the colour of the transcript's text at a place; own is false for the system's.
-func (g *convsRig) inkAt(char int) (c style.RGB, own bool) {
+// inkAt is the colour of the transcript's text at a place; own is false for the system's. A marked
+// link is drawn in the control's blue whatever its colour.
+func (g *convsRig) inkAt(char int) (c style.RGB, own, marked bool) {
 	const emGetCharFormat, cfeAutoColor = 0x043A, 0x40000000
 	s := g.c.winStory
 	s.still(func() (int, int, int) {
@@ -26,9 +27,10 @@ func (g *convsRig) inkAt(char int) (c style.RGB, own bool) {
 		sendMsg(s.hwnd, emGetCharFormat, scfSelection, uintptr(unsafe.Pointer(&f)))
 		runtime.KeepAlive(&f)
 		c, own = style.RGB{R: f[20], G: f[21], B: f[22]}, binary.LittleEndian.Uint32(f[8:])&cfeAutoColor == 0
+		marked = binary.LittleEndian.Uint32(f[8:])&cfmLink != 0
 		return 0, 0, 0
 	})
-	return c, own
+	return c, own, marked
 }
 
 func (g *convsRig) place(what string) int {
@@ -77,7 +79,10 @@ func TestConvsWindowFollowsTheTheme(t *testing.T) {
 				}
 			}
 			for what, w := range map[string]style.RGB{"Line 7": c.fieldText, "fazai": c.muted, "×": c.bad, "Ran a command": c.fieldText, "Show more": c.link} {
-				ink, own := g.inkAt(g.place(what))
+				ink, own, marked := g.inkAt(g.place(what))
+				if marked != (what == "Show more" && want == lookLight) {
+					t.Errorf("look %d: %q is marked as a link: %t", want, what, marked)
+				}
 				if own != (want != lookContrast) || (own && ink != w) {
 					t.Errorf("look %d: %q is %v, own %t, want %v", want, what, ink, own, w)
 				}

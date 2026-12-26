@@ -248,9 +248,9 @@ func (s *winStory) format(char int) paraFormat {
 
 // links marks the runs that do something when pressed, for assistive technology and the pointer. The
 // control draws these in a blue of its own, whatever colour they have, which can't be read on black:
-// the dark look goes without the mark. Presses are found by place, so they work the same.
+// only the light look has the mark. Presses are found by place, so they work the same.
 func (s *winStory) links(at int, paras []conversations.Para) {
-	if s.skin.look == lookDark {
+	if s.skin.look != lookLight {
 		return
 	}
 	for _, p := range paras {
