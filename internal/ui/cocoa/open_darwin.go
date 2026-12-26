@@ -45,12 +45,12 @@ func NewOpenPanel(files bool, message, button string, done func(paths []string))
 	return p, nil
 }
 
-var errPanelClosed = errors.New("cocoa: the file chooser is closed")
+var errOpenClosed = errors.New("cocoa: the file chooser is closed")
 
 // Show opens it, the first time, and reports what AppKit then has.
 func (p *OpenPanel) Show() (visible bool, number int, err error) {
 	if p.ref == nil {
-		return false, 0, errPanelClosed
+		return false, 0, errOpenClosed
 	}
 	var v, n C.int
 	err = failure("show a file chooser", C.fz_ui_open_show(p.ref, &v, &n))
