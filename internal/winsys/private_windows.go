@@ -729,7 +729,7 @@ func readSecurity(h windows.Handle) (securityView, *windows.ACL, error) {
 			return securityView{}, nil, fmt.Errorf("read ACE %d: %w", i, err)
 		}
 		e := ace{Type: a.Header.AceType, Flags: a.Header.AceFlags, Mask: uint32(a.Mask)}
-		if e.Type == aceTypeAllowed || e.Type == aceTypeDenied {
+		if e.Type == aceTypeAllowed || e.Type == aceTypeDenied || e.Type == aceTypeAllowedCallback {
 			sid, err := aceSID(a, i)
 			if err != nil {
 				return securityView{}, nil, err
