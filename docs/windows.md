@@ -177,7 +177,7 @@ The agent can't use this window, for the same reasons as the settings window. fa
 
 [Plugins](./plugins.md) show their screens here as on Linux: full screen on the monitor you are working on, in a window, or as a panel in the corner across from the capsule. The keys and the mouse do the same. The capsule and its questions always stay above them.
 
-A full screen takes the keyboard when it opens, and gives it back while fazai works or asks you something. If Windows doesn't let it have the keyboard, click it once. Plugin screens are left out of screenshots like the capsule, and fazai's own clicks pass through them.
+A full screen takes the keyboard when it opens, and gives it back while fazai works or asks you something. If Windows doesn't let it have the keyboard, Esc still closes it, and a click gives it the other keys. Plugin screens are left out of screenshots like the capsule, and fazai's own clicks pass through them.
 
 An animated WebP shows its first frame.
 

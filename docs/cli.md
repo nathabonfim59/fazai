@@ -32,7 +32,7 @@ Only one daemon runs per user. `fazai ctl` talks to it over `$XDG_RUNTIME_DIR/fa
 
 ## Hold to talk
 
-niri can't bind a key release, so the suggested binding is a toggle. Compositors that can bind releases (sway's `bindsym --release`, Hyprland's `bindr`) can do hold-to-talk:
+niri can't bind a key release, so the suggested binding is a toggle. Compositors that can bind releases (sway's `bindsym --release`, Hyprland's release flag) can do hold-to-talk:
 
 ```
 bindsym Mod4+Mod1+space exec fazai ctl talk start

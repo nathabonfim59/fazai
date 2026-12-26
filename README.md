@@ -7,7 +7,7 @@ Say what you want; fazai does it on your Linux desktop. Hold a key, speak (trans
 subscription, looks at the screen and clicks, types and scrolls for you, showing each step
 in a small capsule at the top of the screen. Touch your mouse or keyboard and it stops.
 
-Wayland first, [niri](https://github.com/YaLTeR/niri) first (also sway, Hyprland, river; the window list needs niri or sway).
+Wayland first, [niri](https://github.com/YaLTeR/niri) first (sway is tested too; Hyprland, river and others are untested, and the window list needs niri or sway).
 
 **Docs:** https://nathabonfim59.github.io/fazai/
 
@@ -16,8 +16,9 @@ Wayland first, [niri](https://github.com/YaLTeR/niri) first (also sway, Hyprland
 
 ## Requirements
 
-- A Wayland compositor — niri first; sway, Hyprland and other wlroots compositors that
-  implement wlr-screencopy and the virtual pointer/keyboard protocols should work too.
+- A Wayland compositor: niri first, and sway. Hyprland, river and others that
+  implement wlr-screencopy and the virtual pointer/keyboard protocols should work, but
+  fazai has not been tested on them.
   GNOME and KDE are not supported yet (screen capture needs a portal implementation and
   there is no virtual input).
 - [Hex](https://github.com/anomalyco/hex) installed (local dictation). fazai runs `hex start`

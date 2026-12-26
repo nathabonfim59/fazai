@@ -59,6 +59,18 @@ FAZAI_LIVE_SPEECH=1 FAZAI_VOICE_HELPER=$PWD/bin/fazai-voice FAZAI_VOICE_DIR=$HOM
   go test -trimpath -count=1 -v -run Live ./internal/speech/local
 ```
 
+## SVG on Windows and macOS
+
+fazai draws a plugin's SVG pictures there with [resvg](https://github.com/linebender/resvg), built as a WebAssembly program from `internal/ui/svg/resvg` and run by wazero. The program is in the repository as `internal/ui/svg/resvg.wasm.gz`, so nobody needs Rust to build fazai. To rebuild it after a change, with rustup:
+
+```bash
+internal/ui/svg/resvg/build.sh           # build it and write its hash down
+internal/ui/svg/resvg/build.sh --check   # build it and compare it with the one in the repository
+python3 scripts/notices.py               # update the licence lists
+```
+
+It is built with Rust 1.99.1, set in `rust-toolchain.toml`, and the same source gives the same bytes in any folder. The unpacked program's SHA-256 is in `resvg.wasm.sha256`, now `0c03198ab0f6097ddc698011eb0416b3243b73a9638d97ed06134422214bf7d6`. A test fails when the program, that file or this line differ.
+
 ## How a turn works
 
 1. `fazai ctl talk` reaches the daemon over its socket. The daemon asks Hex's local API to record, and streams the words into the capsule.

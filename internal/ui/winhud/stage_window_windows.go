@@ -159,6 +159,8 @@ type winView struct {
 	visible           bool
 	hold              bool // it should have the keyboard while it is on screen
 	prior             uintptr
+	keys              fullKeys
+	escAsked          bool // Windows sends Esc here without the keyboard
 	pressed           bool // the user holds a button of the frame
 	keyAt             uint32
 	high              uint16 // the first half of a character typed in two
@@ -425,18 +427,34 @@ func (w *winView) holdKeys(on bool) error {
 	return nil
 }
 
-// take makes the window the foreground one. Windows refuses that to a process the user is not
-// working in, which fazai is when it was asked by voice; sharing the input of the thread that has
-// the foreground for the moment of the call is what allows it.
+// take makes the window the foreground one. A full screen goes on trying for a moment, and has Esc
+// without the keyboard until it has it.
 func (w *winView) take() error {
 	if w.framed() {
 		w.hold = false // once: after that it is a window like any other
 	}
+	if fg := uintptr(windows.GetForegroundWindow()); fg != 0 && fg != w.hwnd {
+		w.prior = fg
+	}
+	w.reach()
+	if !w.framed() {
+		w.keys.begin(time.Now())
+		w.watchKeys()
+	}
+	if !w.foreground() {
+		return errors.New("winhud: Windows kept the keyboard with another window")
+	}
+	return nil
+}
+
+// reach asks for the foreground and reports having it. Windows refuses that to a process the user
+// is not working in, which fazai is when it was asked by voice; sharing the input of the thread
+// that has the foreground for the moment of the call is what allows it.
+func (w *winView) reach() bool {
 	fg := uintptr(windows.GetForegroundWindow())
 	if fg == w.hwnd {
-		return nil
+		return true
 	}
-	w.prior = fg
 	call(procSetForegroundWindow, w.hwnd)
 	if !w.foreground() && fg != 0 {
 		// A hung window would hang this thread with it.
@@ -451,19 +469,24 @@ func (w *winView) take() error {
 		}
 	}
 	if !w.foreground() {
-		return errors.New("winhud: Windows kept the keyboard with another window")
+		return false
 	}
 	setFocus(w.hwnd)
-	return nil
+	return true
 }
 
 // yield gives the foreground back to the window that had it, or to the next one below.
 func (w *winView) yield() {
+	w.dropKeys()
 	if w.web != nil {
 		w.web.Blur()
 	}
 	if !w.foreground() {
 		return
+	}
+	if !w.framed() {
+		w.keys.begin(time.Now())
+		w.lookIn(lookSoon)
 	}
 	next := w.prior
 	if !w.usable(next) {
@@ -629,6 +652,20 @@ func (w *winView) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 				w.letGo()
 			}
 			return 0, true
+		}
+		if wp == keysTimer {
+			w.watchKeys()
+			return 0, true
+		}
+	case wmHotkey:
+		// The look may be a moment old: the user can be in another window since.
+		if w.escAsked && w.keyboard() != keysElsewhere {
+			w.tell(viewInput{kind: viewKey, key: keyEscape, at: messageTime()})
+		}
+		return 0, true
+	case wmActivate:
+		if !w.framed() {
+			w.lookIn(10 * time.Millisecond) // Windows is still in the middle of the change
 		}
 	case wmClose:
 		w.tell(viewInput{kind: viewCloseAsked, at: messageTime()})
