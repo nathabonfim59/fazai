@@ -83,3 +83,37 @@ func TestALayerFillsAnEightKScreen(t *testing.T) {
 		t.Errorf("a small drawing afterwards: %v", err)
 	}
 }
+
+// Screen readers take a window's name from its text.
+func TestAHUDWindowIsNamed(t *testing.T) {
+	lockThread(t)
+	names := newAccNames()
+	defer names.close()
+	for _, role := range []surfaceRole{rolePassive, roleInteractive} {
+		w, err := newHUDWindow(role, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.names = names
+		for _, d := range []spoken{{true, "Allow"}, {false, "fazai status\nApproval needed\nção \U0001f44d"}, {}} {
+			w.describe(d)
+			want := d.text
+			if want == "" {
+				want = hudWindowTitle
+			}
+			if got := windowTextOf(uintptr(w.hwnd)); got != want {
+				t.Errorf("the window reads as %q, want %q", got, want)
+			}
+			w.announce()
+		}
+		if n := len(names.numbers); names.o != 0 && n == 0 {
+			t.Error("the window has no role")
+		}
+		if err := w.destroy(); err != nil {
+			t.Error(err)
+		}
+		if len(names.numbers) != 0 {
+			t.Errorf("%d annotations outlive the window", len(names.numbers))
+		}
+	}
+}

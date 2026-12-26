@@ -162,6 +162,7 @@ type hudWindow struct {
 	in       pointerSink
 	changed  func() // monitors, DPI or the work area changed
 	surf     layered
+	names    *accNames // the HUD's, nil without
 	through  bool
 	tracking bool
 }
@@ -309,6 +310,10 @@ func (w *hudWindow) destroy() error {
 	if w.hwnd != 0 {
 		h := w.hwnd
 		w.hwnd, w.in, w.changed = 0, nil, nil
+		if w.names != nil {
+			w.names.forget(uintptr(h))
+			w.names = nil
+		}
 		// ABI: DestroyWindow(HWND) returns BOOL; it sends WM_NCDESTROY, which forgets h.
 		if r, lastErr := call(procDestroyWindow, uintptr(h)); r == 0 {
 			errs = append(errs, failed("destroy a HUD window", lastErr))

@@ -64,6 +64,8 @@ The capsule opens at the top of the monitor you're working on, or at the bottom 
 
 It never takes keyboard focus. While it is open it takes the mouse, as on Linux, and a finished answer stays as long as the pointer is on it. Clicks go through the idle Yolo marker to the window underneath, and fazai's own clicks go through all of it.
 
+Screen readers can read the capsule, the reply and its buttons by name, and a question is spoken as soon as it appears. The focus stays in your app, and answering still takes a click.
+
 - **Stop** ends a running turn.
 - **Allow** and **Deny** answer an approval. **Previous** and **Next** turn its pages when it has more than one.
 - **Resume** and **Stop** appear while fazai is paused.

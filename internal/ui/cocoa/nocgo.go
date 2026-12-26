@@ -43,7 +43,10 @@ func (*Panel) Present([]byte, int, int, Rect) error { return ErrUnavailable }
 func (*Panel) Show(bool) (bool, int, error)         { return false, 0, ErrUnavailable }
 func (*Panel) IgnoreMouse(bool) (bool, error)       { return false, ErrUnavailable }
 func (*Panel) Hit() (bool, error)                   { return false, ErrUnavailable }
+func (*Panel) Describe(bool, string) error          { return ErrUnavailable }
 func (*Panel) Close()                               {}
+
+func Announce(string) error { return ErrUnavailable }
 
 // StatusItem is never made in this build.
 type StatusItem struct{}

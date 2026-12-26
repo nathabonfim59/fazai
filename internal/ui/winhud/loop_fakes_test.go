@@ -29,7 +29,13 @@ type loopSurface struct {
 	unkeyErr   error           // refuses every release
 	keyTries   int
 	log        *[]string
+	said       spoken
+	names      int // times it was described
+	announced  []string
 }
+
+func (s *loopSurface) describe(d spoken) { s.said = d; s.names++ }
+func (s *loopSurface) announce()         { s.announced = append(s.announced, s.said.text) }
 
 func (s *loopSurface) handle() uintptr { return 1 }
 

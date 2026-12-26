@@ -3,6 +3,7 @@ package winhud
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
@@ -19,11 +20,13 @@ type macPanel struct {
 	per    float64 // pixels a point where it was last presented
 	in     pointerSink
 
-	through bool // the mouse is ignored for a guard
+	said    string // the text VoiceOver has for it
+	through bool   // the mouse is ignored for a guard
 	keys    [pageKeys]hotKeyOps
 }
 
 var _ surfaceOps = (*macPanel)(nil)
+var _ spokenSurface = (*macPanel)(nil)
 
 func newMacPanel(plat *macPlatform, role surfaceRole, in pointerSink) (*macPanel, error) {
 	if role == roleWindow {
@@ -110,6 +113,21 @@ func (m *macPanel) present(c *canvas, x, y int) error {
 	}
 	m.per = float64(c.w) / at.W
 	return nil
+}
+
+// describe names the panel to VoiceOver.
+func (m *macPanel) describe(d spoken) {
+	m.said = d.text
+	if err := m.p.Describe(d.button, d.text); err != nil {
+		slog.Debug("winhud: describe a panel", "err", err)
+	}
+}
+
+// announce has VoiceOver speak the panel's text.
+func (m *macPanel) announce() {
+	if err := m.plat.host.announce(m.said); err != nil {
+		slog.Debug("winhud: announce", "err", err)
+	}
 }
 
 func (m *macPanel) destroy() error {

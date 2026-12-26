@@ -91,6 +91,7 @@ type hudSurface struct {
 	ops      surfaceOps
 	ref      intent
 	intended bool
+	spoken   spoken // what screen readers have of it
 }
 
 // target is an interactive window over one button of the capsule: the window at index i of
@@ -164,6 +165,8 @@ type hudLoop struct {
 	reply      replyInput
 
 	motion motion
+	said   *Frame // the frame screen readers were given
+	asked  string // the question they were told of
 
 	dirty, placeDirty, displaysDirty bool
 
@@ -326,6 +329,7 @@ func (l *hudLoop) step() error {
 	if err := l.syncMotion(); err != nil {
 		return err
 	}
+	l.syncSpoken()
 	l.syncPages()
 	if l.views != nil {
 		l.viewsNext = l.views.step(l.now())

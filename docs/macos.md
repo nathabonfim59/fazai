@@ -95,6 +95,8 @@ The [command line](./cli.md) page has the rest.
 
 The capsule shows the same states as on Linux, with dots that move with your voice while fazai listens. With **Reduce motion** on in the accessibility settings, they stay still and the capsule fades in and out without growing, and the ring at a click only fades. It opens on the display with the keyboard focus and stays there until it closes. It stays clear of the menu bar and the camera housing, appears on every Space and never takes the keyboard from your app. A finished answer stays as long as the pointer is on the capsule. fazai hides the capsule and its markers before each screenshot. If it can't confirm that they are gone, it takes no screenshot.
 
+Screen readers can read the capsule, the reply and its buttons by name with VoiceOver, and a question is spoken as soon as it appears. The focus stays in your app, and answering still takes a click.
+
 The capsule shows three lines of fazai's reply. **Expand** shows up to twelve, or as many as the screen has room for. Scroll the rest, or drag the bar at its right. Drag over the text to select it, and press **Copy** to take the selection, or the whole reply when nothing is selected. Command-C doesn't work here, because the capsule never has the keyboard. An approval and its buttons always stay in sight, however long the reply is.
 
 Move the mouse or press a key while fazai is working and it pauses at once. Press Esc to cancel. fazai refuses to act while it can't watch for this, which includes the lock screen and any time an app hides the keyboard from others (Secure Input, as in password fields).
@@ -195,6 +197,7 @@ The macOS build was written on one Intel Mac with macOS 26 and a single screen. 
 - The local voice, `fazai-voice`. Its code was only checked and linked on Linux, against stand-ins for Apple's libraries.
 - The plugins window and its file chooser. Their code was written without a Mac: it has not been compiled or run on one yet.
 - Scrolling, selecting and copying fazai's reply in the capsule. That code was written without a Mac too, and has not been compiled or run on one yet.
+- The capsule with VoiceOver, for the same reason.
 - The capsule's moving dots, and how it opens, grows and fades. Their code was written without a Mac and has not been compiled or run on one yet.
 - Plugin screens. Their code was written without a Mac: it has not been compiled or run on one yet.
 - Everything on Apple silicon. The app is built for it, and no one has run it there.

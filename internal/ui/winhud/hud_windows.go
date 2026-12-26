@@ -166,7 +166,7 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 			record(qerr)
 		}
 	}
-	plat := &winPlatform{t: t, post: h.q.post}
+	plat := &winPlatform{t: t, post: h.q.post, names: newAccNames()}
 	l := newHUDLoop(plat, overlayLink{h.ov}, ctl, time.Now, fail)
 	plat.changed = l.displaysChanged
 	h.plat, h.loop = plat, l
@@ -188,6 +188,7 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 		}
 		helpers.Wait()
 		errs := []error{err, l.close(), h.ov.close()}
+		plat.names.close()
 		h.q.stop()
 		errs = append(errs, t.close())
 		mu.Lock()
@@ -312,6 +313,7 @@ type winPlatform struct {
 	changed func()
 	post    func(func()) error
 	copying atomic.Bool
+	names   *accNames // for screen readers
 }
 
 func (p *winPlatform) screens() ([]screen, error) {
@@ -339,6 +341,7 @@ func (p *winPlatform) newSurface(role surfaceRole, in pointerSink) (surfaceOps, 
 	if err != nil {
 		return nil, err
 	}
+	w.names = p.names
 	return w, nil
 }
 

@@ -109,6 +109,9 @@ in place (timers, counts).
   "i". The idle Yolo marker is a bolt and its words, with nothing else. All systems draw the same
   field and icons. Windows and macOS show about 32 pictures a second (`winhud/loop_motion.go`),
   and no timer runs once the mark holds still, or while fazai captures the screen or clicks.
+- **Screen readers.** `layout.Spoken` is the capsule's whole text. On Windows and macOS each of its
+  windows has a name and a role (`winhud/speak.go`), and a question is announced once, when it is on
+  screen and can be answered. A reply is named only once it is complete. No press action is offered.
 - **Words.** The state's name, the step and the settled words use the label color. Words that may
   still change are muted, in the same upright type.
 - **Corner button.** One cross at the right end. At rest it is Close, which dismisses and never
