@@ -113,7 +113,9 @@ in place (timers, counts).
   and no timer runs once the mark holds still, or while fazai captures the screen or clicks.
 - **Screen readers.** `layout.Spoken` is the capsule's whole text. On Windows and macOS each of its
   windows has a name and a role (`winhud/speak.go`), and a question is announced once, when it is on
-  screen and can be answered. A reply is named only once it is complete. No press action is offered.
+  screen and can be answered. The announcement ends with the shortcuts that answer it, and only the
+  ones that work. A question of several pages says so first, with the shortcut for the next page.
+  Each page then says its number, how to go on and how to answer, not its text again. A reply is named only once it is complete. No press action is offered.
 - **Words.** The state's name, the step and the settled words use the label color. Words that may
   still change are muted, in the same upright type.
 - **Corner button.** One cross at the right end. At rest it is Close, which dismisses and never

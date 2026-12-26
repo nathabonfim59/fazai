@@ -164,10 +164,11 @@ type hudLoop struct {
 	pages      pagingInput
 	reply      replyInput
 
-	motion  motion
-	said    *Frame // the frame screen readers were given
-	asked   string // the question they were told of
-	answers answerInput
+	motion      motion
+	said        *Frame         // the frame screen readers were given
+	saidRefused [pageKeys]bool // and the paging shortcuts it said don't work
+	told        told           // what they were told of a question
+	answers     answerInput
 
 	dirty, placeDirty, displaysDirty bool
 
@@ -334,7 +335,6 @@ func (l *hudLoop) step() error {
 	if err := l.syncMotion(); err != nil {
 		return err
 	}
-	l.syncSpoken()
 	l.syncPages()
 	l.syncAnswers()
 	if l.syncHints() { // a shortcut was refused: its button must not name it
@@ -344,6 +344,7 @@ func (l *hudLoop) step() error {
 		l.syncPages()
 		l.syncAnswers()
 	}
+	l.syncSpoken() // it names the shortcuts, so after them
 	if l.views != nil {
 		l.viewsNext = l.views.step(l.now())
 	}

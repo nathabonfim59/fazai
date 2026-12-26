@@ -151,6 +151,7 @@ type loopOverlayFake struct {
 	guardAfter  int // looks at inputAllowed until a guard starts by itself
 	gen         uint64
 	hidden      bool
+	late        bool // the buttons' windows aren't shown yet, the capsule is
 	displays    []display
 	show        []bool
 	endTurns    int

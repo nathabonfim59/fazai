@@ -16,6 +16,9 @@ import (
 
 func (o *loopOverlayFake) onGuard(release func() error) { o.release = release }
 func (o *loopOverlayFake) onScreen(ref intent) bool {
+	if o.late && ref.(*loopRef).role == roleInteractive {
+		return false
+	}
 	r := ref.(*loopRef)
 	return o.allowed && !r.unregistered && r.ops.visible
 }

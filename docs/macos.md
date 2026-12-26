@@ -103,7 +103,7 @@ The [command line](./cli.md) page has the rest.
 
 The capsule shows the same states as on Linux, with dots that move with your voice while fazai listens. With **Reduce motion** on in the accessibility settings, they stay still and the capsule fades in and out without growing, and the ring at a click only fades. It opens on the display with the keyboard focus and stays there until it closes. It stays clear of the menu bar and the camera housing, appears on every Space and never takes the keyboard from your app. A finished answer stays as long as the pointer is on the capsule. fazai hides the capsule and its markers before each screenshot. If it can't confirm that they are gone, it takes no screenshot.
 
-Screen readers can read the capsule, the reply and its buttons by name with VoiceOver, and a question is spoken as soon as it appears. The focus stays in your app, and answering still takes a click.
+Screen readers can read the capsule, the reply and its buttons by name with VoiceOver, and a question is spoken as soon as it appears, with the shortcuts that answer it. A question of several pages says so first, with the shortcut for the next page, and each page tells how to go on. The focus stays in your app, and only your own click or key press answers.
 
 The capsule shows three lines of fazai's reply. **Expand** shows up to twelve, or as many as the screen has room for. Scroll the rest, or drag the bar at its right. Drag over the text to select it, and press **Copy** to take the selection, or the whole reply when nothing is selected. Command-C doesn't work here, because the capsule never has the keyboard. An approval and its buttons always stay in sight, however long the reply is.
 

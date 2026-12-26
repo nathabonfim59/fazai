@@ -57,6 +57,57 @@ const (
 	HUDA11yCollapseReply Key = "Collapse reply"
 )
 
+// What a screen reader says about answering a question from the keyboard, for people who can't see or
+// can't use the mouse. The keys are spelled as the system does, "" for one that isn't working.
+const (
+	a11yPages     = "This question has more than one page."
+	a11yNextPage  = "Press %s for the next page."
+	a11yPagesOnly = "Other apps have the keys for turning pages. Use the mouse on Next."
+	a11yAllowLast = "Allow comes after the last page."
+	a11yLastPage  = "Page %d, the last one."
+	a11yAllow     = "Press %s to allow it."
+	a11yDeny      = "Press %s to deny it."
+	a11yMouse     = "Use the mouse to answer."
+)
+
+// QuestionPages is what a reader hears first of a question of several pages. allowable is false for
+// one that Allow never comes to.
+func QuestionPages(nextKeys string, allowable bool) string {
+	s := a11yPages + " " + nextPage(nextKeys)
+	if allowable {
+		s += " " + a11yAllowLast
+	}
+	return s
+}
+
+// QuestionPage is what a reader hears when page n shows.
+func QuestionPage(n int, last bool, nextKeys string) string {
+	if last {
+		return fmt.Sprintf(a11yLastPage, n)
+	}
+	return PageN(n) + ". " + nextPage(nextKeys)
+}
+
+func nextPage(keys string) string {
+	if keys == "" {
+		return a11yPagesOnly
+	}
+	return fmt.Sprintf(a11yNextPage, keys)
+}
+
+// QuestionAnswer names the keys that answer now.
+func QuestionAnswer(allowKeys, denyKeys string) string {
+	switch {
+	case allowKeys != "" && denyKeys != "":
+		return fmt.Sprintf(a11yAllow, allowKeys) + " " + fmt.Sprintf(a11yDeny, denyKeys)
+	case allowKeys != "":
+		return fmt.Sprintf(a11yAllow, allowKeys)
+	case denyKeys != "":
+		return fmt.Sprintf(a11yDeny, denyKeys)
+	}
+	return a11yMouse
+}
+
 // pageOrdinal is private to this file: PageN is the boundary a locale reimplements.
 const pageOrdinal = "Page %d"
 
