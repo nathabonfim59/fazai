@@ -20,7 +20,8 @@ static NSUInteger fz_ui_story_top(NSTextView *t) {
 	NSPoint p = t.enclosingScrollView.contentView.bounds.origin;
 	p.x = 0;
 	p.y = MAX(0, p.y - t.textContainerOrigin.y);
-	NSUInteger glyph = [t.layoutManager glyphIndexForPoint:p inTextContainer:t.textContainer];
+	CGFloat part = 0;
+	NSUInteger glyph = [t.layoutManager glyphIndexForPoint:p inTextContainer:t.textContainer fractionOfDistanceThroughGlyph:&part];
 	return t.layoutManager.numberOfGlyphs ? [t.layoutManager characterIndexForGlyphAtIndex:glyph] : 0;
 }
 
@@ -39,7 +40,8 @@ static void fz_ui_story_go(NSTextView *t, CGFloat y) {
 }
 
 @implementation FZUIStory
-- (void)clickedOnLink:(id)link atIndex:(NSUInteger)at {
+- (void)clickedOnLink:(id)link atIndex:(NSUInteger)at { [self pressedAt:at]; }
+- (void)pressedAt:(NSUInteger)at {
 	fz_ui_go_form_pick(fz_ui_form_id(self.window), self.ctl, (int)at, fz_ui_form_cause(self.window));
 }
 - (void)keyDown:(NSEvent *)e {
@@ -79,7 +81,7 @@ static void fz_ui_story_go(NSTextView *t, CGFloat y) {
 		break;
 	case NSCarriageReturnCharacter:
 	case NSEnterCharacter:
-		[self clickedOnLink:nil atIndex:self.selectedRange.location];
+		[self pressedAt:self.selectedRange.location];
 		return;
 	case NSHomeFunctionKey:
 		y = 0;
@@ -131,8 +133,6 @@ NSView *fz_ui_story_new(int kind, int ctl, const fz_ui_pair *ink, NSString *text
 	t.autoresizingMask = NSViewWidthSizable;
 	t.font = fz_ui_form_font(NO);
 	t.textColor = ink ? fz_ui_ink(ink->light, ink->dark) : NSColor.labelColor;
-	// The rest of a link's look is in its run: the system's link colour is too pale on white.
-	t.linkTextAttributes = @{NSUnderlineStyleAttributeName : @(NSUnderlineStyleSingle), NSCursorAttributeName : NSCursor.pointingHandCursor};
 	BOOL story = kind == fz_ui_ctl_story;
 	t.drawsBackground = story;
 	t.backgroundColor = NSColor.textBackgroundColor;
@@ -192,6 +192,12 @@ char *fz_ui_story_write(void *form, int ctl, int at, int n, const char *text, co
 		for (int i = 0; i < count; i++) {
 			if (runs[i].at < 0 || runs[i].len < 0 || (NSUInteger)runs[i].at + (NSUInteger)runs[i].len > s.length)
 				return fz_ui_error(@"a run outside the text");
+			if (runs[i].ink == 6 && runs[i].own)
+				t.linkTextAttributes = @{
+					NSForegroundColorAttributeName : fz_ui_ink(runs[i].colour.light, runs[i].colour.dark),
+					NSUnderlineStyleAttributeName : @(NSUnderlineStyleSingle),
+					NSCursorAttributeName : NSCursor.pointingHandCursor,
+				};
 			[put setAttributes:fz_ui_story_look(&runs[i]) range:NSMakeRange((NSUInteger)runs[i].at, (NSUInteger)runs[i].len)];
 		}
 

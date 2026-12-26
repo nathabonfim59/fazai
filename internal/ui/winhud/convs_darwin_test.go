@@ -149,3 +149,23 @@ func TestMacConvsOnlyForTheUser(t *testing.T) {
 	r.press(yes, r.real)
 	r.until("the deletion", func() bool { return r.past.asked() == "delete c0" })
 }
+
+func TestMacConvsFollowTheTheme(t *testing.T) {
+	r := newMacConvsRig(t)
+	for _, c := range []struct {
+		theme core.Theme
+		want  cocoa.Theme
+	}{{core.ThemeDark, cocoa.ThemeDark}, {core.ThemeLight, cocoa.ThemeLight}, {core.ThemeSystem, cocoa.ThemeSystem}} {
+		r.main(func() { r.h.retheme(c.theme) })
+		if r.f.theme != c.want {
+			t.Errorf("%s: the window has theme %d", c.theme, r.f.theme)
+		}
+	}
+	r.main(func() {
+		n := len(r.h.themed)
+		r.h.convs.free()
+		if len(r.h.themed) != n-1 {
+			t.Error("a closed window still wears the theme")
+		}
+	})
+}

@@ -144,6 +144,7 @@ func (m *macConvs) make() error {
 		return err
 	}
 	m.f, m.win, m.ref = story, win, ref
+	m.h.wear(f)
 	m.pane = conversations.NewPane(m.ctl, func(fn func()) bool { return m.h.q.post(fn) == nil }, func() {
 		if m.form != nil {
 			m.form.sync()
@@ -229,6 +230,7 @@ func (m *macConvs) free() {
 	if err := m.ref.unregister(); err != nil {
 		slog.Debug("winhud: unregister the conversations window", "err", err)
 	}
+	m.h.unwear(m.f)
 	m.f.Close()
 	m.f, m.form, m.pane = nil, nil, nil
 }
