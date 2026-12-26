@@ -197,10 +197,12 @@ func TestLookingAtTheLockIsNotRunning(t *testing.T) {
 	if ok, err := tryLock(f); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	time.AfterFunc(60*time.Millisecond, func() { unlock(f) })
+	done := make(chan struct{})
+	time.AfterFunc(60*time.Millisecond, func() { unlock(f); close(done) })
 	if err := r.disk.free(); err != nil {
 		t.Errorf("another command was looking: %v", err)
 	}
+	<-done
 	if ok, err := tryLock(f); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
