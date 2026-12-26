@@ -322,7 +322,7 @@ The tools of fazai, by the name to put in `permissions.tools`. Arguments in `[ ]
 | `browser_screenshot` |  |
 | `browser_wait` | tab_id [selector, timeout_ms, url] |
 
-`run_command` always asks the user. `shell` exists on Windows only: `"cmd"`, the default, or `"powershell"`, which is [turned off for now](./windows.md#screens-input-and-apps) and then gives an error.
+`run_command` always asks the user. `shell` exists on Windows only: `"cmd"`, the default, or `"powershell"`, which is [Windows PowerShell 5.1](./windows.md#screens-input-and-apps).
 
 ## HTML pages
 

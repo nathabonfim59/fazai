@@ -16,9 +16,9 @@ func TestSystemPromptNamesWindows(t *testing.T) {
 		// run_command's shell is the system cmd.exe, one line, never sh.
 		"run_command executes exactly the command string you give it. On Windows it runs as a single line through cmd.exe /d /s /c",
 		"write cmd.exe syntax, not POSIX shell syntax",
-		"powershell -NoProfile -Command",
+		`set shell to "powershell" and give only the script`,
 		// The shell note sits before the approval rule and leaves it intact.
-		"-Command invocation explicitly. The user must approve every run_command call unless yolo mode is on",
+		"from cmd.exe. The user must approve every run_command call unless yolo mode is on",
 	} {
 		if !strings.Contains(systemPrompt, want) {
 			t.Errorf("the Windows prompt lacks %q", want)
