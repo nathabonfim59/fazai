@@ -35,9 +35,10 @@ type entry struct {
 	options map[string]*option
 
 	// How much of the question was on screen; what a part is, is up to the window. See look.
-	read    hudmodel.Reading
-	parts   int       // of the question as last laid out, 0 before that
-	refused time.Time // when yes last came before all of it was read
+	read     hudmodel.Reading
+	parts    int       // of the question as last laid out, 0 before that
+	at, size int       // where the last look found the page, and how large the question was then
+	refused  time.Time // when yes last came before all of it was read
 }
 
 // model is the page's state, apart from GTK. The page calls it on the GTK main thread only.
@@ -129,23 +130,29 @@ func (m *model) question(e *entry, q question) {
 // unread starts the reading of a question over.
 func (e *entry) unread() {
 	e.read.Restart()
-	e.parts, e.refused = 0, time.Time{}
+	e.parts, e.size, e.refused = 0, 0, time.Time{}
 }
 
 // look notes that the parts from up to, but without, to of a question of total are on screen. It
 // reports whether that changes what the card shows. Another total is another layout: what was read
-// of the old one says nothing about this one.
+// of the old one says nothing about this one. It counts once two looks in a row found the page in
+// the same place: what flies by while the page scrolls to its end was not read.
 func (m *model) look(id string, from, to, total int) bool {
 	e := m.find(id)
 	if e == nil || e.ask != askTurnOn || total <= 0 {
 		return false
 	}
 	was := e.more()
-	if total != e.parts {
+	still := from == e.at && total == e.size
+	e.at, e.size = from, total
+	if e.parts != 0 && total != e.parts {
 		e.read.Restart()
 		e.parts = total
 	}
-	e.read.Show(from, to)
+	if still {
+		e.parts = total
+		e.read.Show(from, to)
+	}
 	return e.more() != was
 }
 
@@ -158,11 +165,14 @@ func (m *model) waits(e *entry) bool {
 	if e.ask != askTurnOn {
 		return false
 	}
+	if e.parts == 0 {
+		return true // it is not even laid out
+	}
 	now := time.Now
 	if m.now != nil {
 		now = m.now
 	}
-	if e.parts > 0 && e.read.All(e.parts) && now().Sub(e.refused) >= hudmodel.AllowDelay {
+	if e.read.All(e.parts) && now().Sub(e.refused) >= hudmodel.AllowDelay {
 		return false
 	}
 	e.refused = now()

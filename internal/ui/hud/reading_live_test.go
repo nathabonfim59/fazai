@@ -169,7 +169,7 @@ func TestLiveReading(t *testing.T) {
 	// How it runs and what the agent says start below the edge: reading the box to its end isn't enough.
 	l.how = "Runs with /bin/sh, stops after 30s, in /home/me" + strings.Repeat("/a-long-folder", 30)
 	l.note = strings.Repeat("This only lists files. ", 40)
-	id = l.ask(strings.Repeat("Is this long question fine with you? ", 6), long, "It runs a command on your computer")
+	id = l.ask(strings.Repeat("Is this long question fine with you? ", 11), long, "It runs a command on your computer")
 	panel, inner := l.h.w.clip.VAdjustment(), l.h.w.detailScroll.VAdjustment()
 	below := func(w gtk.Widgetter) bool {
 		b, ok := gtk.BaseWidget(w).ComputeBounds(l.h.w.clip)

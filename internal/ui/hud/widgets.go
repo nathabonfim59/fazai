@@ -528,8 +528,7 @@ func (w *widgets) setLead(l layout.Lead) {
 
 // fitDetail lets the command's box show its vertical scrollbar only when the command is taller
 // than the box: like the reply's, the scrollbar would hold a short one open (setReplyScrolls).
-// width is the box's, its border included, and limit how
-// tall it may be; it returns how tall it is.
+// width is the box's, its border included, and limit how tall it may be; it returns how tall it is.
 func (w *widgets) fitDetail(width, limit int) (height int) {
 	width -= 2 * layout.Border
 	if w.wrapMarks.Visible() {

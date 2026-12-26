@@ -40,6 +40,7 @@ func TestTurningOnAsksFirst(t *testing.T) {
 		t.Error("a plugin with no question can be confirmed")
 	}
 	m.look("a", 0, 1, 1)
+	m.look("a", 0, 1, 1)
 	q, shown := m.confirm("a")
 	if q != askTurnOn || !slices.Equal(shown, []string{"Use the network"}) {
 		t.Errorf("confirmed %v %v", q, shown)
@@ -81,6 +82,7 @@ func TestPermissionsThatChangedAreAskedAgain(t *testing.T) {
 	m.setInfos([]core.PluginInfo{info("a", false, "Read files")})
 	m.flip("a", true)
 	m.look("a", 0, 1, 1)
+	m.look("a", 0, 1, 1)
 	q, shown := m.confirm("a")
 	p := &moody{list: []core.PluginInfo{info("a", false, "Read files", "Run commands")}}
 	r := change(p, "a", q, true, shown)
@@ -95,6 +97,7 @@ func TestPermissionsThatChangedAreAskedAgain(t *testing.T) {
 	if q, _ = m.confirm("a"); q != askNothing {
 		t.Error("the new question was answered before it was read")
 	}
+	m.look("a", 0, 1, 1)
 	m.look("a", 0, 1, 1)
 	m.now = func() time.Time { return time.Now().Add(hudmodel.AllowDelay) }
 	q, shown = m.confirm("a")
@@ -166,24 +169,31 @@ func TestYesWaitsForTheWholeQuestion(t *testing.T) {
 	m.setInfos([]core.PluginInfo{info("a", false, "x")})
 	yes := func() bool { q, _ := m.confirm("a"); return q == askTurnOn }
 	later := func() { now = now.Add(hudmodel.AllowDelay) }
+	look := func(from, to, total int) { // the page stands there
+		m.look("a", from, to, total)
+		m.look("a", from, to, total)
+	}
 	m.flip("a", true)
 	if yes() {
 		t.Fatal("answered before it was on screen")
 	}
 	later()
-	if m.look("a", 0, 100, 300); !m.find("a").view().more || yes() {
+	if look(0, 100, 300); !m.find("a").view().more || yes() {
 		t.Fatal("answered after a third of it")
 	}
 	later()
-	if m.look("a", 200, 300, 300); yes() {
+	for at := range 201 { // Tab has the page scroll to its end
+		m.look("a", at, at+100, 300)
+	}
+	if look(200, 300, 300); yes() {
 		t.Fatal("answered after a jump to its end")
 	}
 	later()
-	m.look("a", 90, 190, 300)
-	if m.look("a", 0, 100, 400); yes() { // the window was made narrower
+	look(90, 190, 300)
+	if look(0, 100, 400); yes() { // the window was made narrower
 		t.Fatal("what was read of another layout counts")
 	}
-	m.look("a", 100, 400, 400)
+	look(100, 400, 400)
 	if m.find("a").view().more {
 		t.Error("it still says that there is more")
 	}
@@ -201,13 +211,13 @@ func TestYesWaitsForTheWholeQuestion(t *testing.T) {
 	m = &model{now: m.now}
 	m.setInfos([]core.PluginInfo{info("a", false, "x")})
 	m.flip("a", true)
-	m.look("a", 0, 9, 9)
+	look(0, 9, 9)
 	m.cancel("a")
 	if m.flip("a", true); yes() {
 		t.Error("asked again, it counts as read")
 	}
 	later()
-	m.look("a", 0, 9, 9)
+	look(0, 9, 9)
 	if m.setInfos([]core.PluginInfo{info("a", false, "x", "y")}); yes() {
 		t.Error("what it asks for changed, and it counts as read")
 	}

@@ -519,7 +519,7 @@ func TestPluginFormSeesScrolling(t *testing.T) {
 	for g.r.offset+g.r.h < g.r.content {
 		g.r.offset += 150
 		at := g.r.offset
-		end := time.Now().Add(150 * time.Millisecond)
+		end := time.Now().Add(350 * time.Millisecond)
 		for time.Now().Before(end) {
 			g.quiet()
 		}

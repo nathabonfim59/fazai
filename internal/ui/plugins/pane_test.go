@@ -183,6 +183,7 @@ func TestPaneTurningOnAsks(t *testing.T) {
 	}
 	r.click("steps/on", true)
 	r.p.Look(0, 10, 10)
+	r.p.Look(0, 10, 10)
 	r.click("steps/yes", false)
 	if !r.info("steps").Enabled {
 		t.Error("the answer didn't turn it on")
@@ -194,6 +195,7 @@ func TestPaneAsksAgainWhenThePermissionsChanged(t *testing.T) {
 	r := newPaneRig(t, host)
 	r.click("a/on", true)
 	r.p.TakeFocus()
+	r.p.Look(0, 10, 10)
 	r.p.Look(0, 10, 10)
 	host.list = []core.PluginInfo{info("a", false, "Read files", "Run commands")}
 	r.click("a/yes", false)
@@ -227,6 +229,7 @@ func TestPaneLongQuestion(t *testing.T) {
 		}
 	}
 	r.p.Look(0, 10, 30)
+	r.p.Look(0, 10, 30)
 	if c := r.get("a/yes"); c.Text != "Show the rest" {
 		t.Errorf("the button says %q", c.Text)
 	}
@@ -234,6 +237,7 @@ func TestPaneLongQuestion(t *testing.T) {
 	if r.click("a/yes", false); looks != 1 || !r.p.TakeRest() || r.p.TakeRest() || !r.has("a/yes") {
 		t.Errorf("%d looks, or the button doesn't show the rest", looks)
 	}
+	r.p.Look(10, 30, 30)
 	r.p.Look(10, 30, 30)
 	if _, _, _, ok := r.p.Asking(); ok || r.get("a/yes").Text != "Turn on" {
 		t.Error("it was read, and still waits")

@@ -5,6 +5,7 @@ package plugins
 import (
 	"math"
 	"strings"
+	"time"
 
 	coreglib "github.com/diamondburned/gotk4/pkg/core/glib"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
@@ -119,14 +120,20 @@ func (p *Page) watch() {
 	if p.closed || p.looking != 0 {
 		return
 	}
-	p.looking = coreglib.TimeoutAdd(uint(lookEvery.Milliseconds())/2, func() bool {
+	every := lookEvery / 2
+	for _, e := range p.model.entries {
+		if e.ask == askTurnOn && e.parts == 0 {
+			every = time.Second / 60 // a short question can be answered as soon as it is drawn
+		}
+	}
+	p.looking = coreglib.TimeoutAdd(uint(every.Milliseconds()), func() bool {
+		p.looking = 0
 		for _, e := range p.model.entries {
 			if c := p.byID[e.info.ID]; c != nil && e.ask == askTurnOn && (e.parts == 0 || e.more()) {
 				p.look(c)
-				return true
+				p.watch()
 			}
 		}
-		p.looking = 0
 		return false
 	})
 }
@@ -681,8 +688,9 @@ func (t *listText) show(text string) {
 		}
 		mark := icon.New(icon.Warn, style.IconSize, style.ClassWarn)
 		mark.SetVAlign(gtk.AlignStart)
-		mark.SetMarginTop(style.Space2)
-		words := wrapped(strings.TrimSpace(b.text), style.ClassWarn)
+		mark.SetMarginTop(style.Space4)
+		words := wrapped(strings.TrimSpace(b.text), style.ClassRowTitle)
+		words.AddCSSClass(style.ClassWarn)
 		words.SetHExpand(true)
 		row := gtk.NewBox(gtk.OrientationHorizontal, style.Space8)
 		row.SetMarginStart(style.Space24)

@@ -84,7 +84,7 @@ func (l *liveStage) longQuestion(click func(string, func(*gtk.Widget) bool, int)
 	}
 	// Tab goes to that button and the end of the page, past what wasn't on screen.
 	l.key("tab")
-	l.settled("the end")
+	l.scene("plugins-long-tab", l.settled("the end"))
 	presses := 0
 	for ; len(l.mainLabels(rest)) == 1; presses++ {
 		if presses == 20 {
@@ -253,7 +253,8 @@ func (l *liveStage) pluginOptions(at func(string, *gtk.Widget) desktop.Point) {
 	eventually("the question", func() bool {
 		return len(l.mainLabels(copybook.PluginsAskTurnOn("Gallery"))) > 0
 	})
-	l.key("tab") // from Cancel to Turn on
+	time.Sleep(200 * time.Millisecond) // it counts once it was on screen
+	l.key("tab")                       // from Cancel to Turn on
 	l.key("enter")
 	eventually("Gallery on", enabled(0, true))
 	keeps("the switch turned on", gallery)
