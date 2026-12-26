@@ -55,13 +55,15 @@ func (c *Client) CheckCapture(ctx context.Context, got desktop.Capture, err erro
 }
 
 // looksRefused recognizes the picture of a refused capture: black but for one line of small white
-// text in the middle. On a rotated monitor the line may stand upright.
+// text in the middle. On a rotated monitor the line may stand upright, and where the font is smoothed
+// for the screen's subpixels its edges have colors.
 func looksRefused(img *image.RGBA) bool {
 	if img == nil || img.Bounds().Empty() {
 		return false
 	}
 	b := img.Bounds()
 	var text image.Rectangle
+	white := false
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		row := img.Pix[img.PixOffset(b.Min.X, y):]
 		for x := range b.Dx() {
@@ -69,17 +71,15 @@ func looksRefused(img *image.RGBA) bool {
 			if r|g|bl == 0 {
 				continue
 			}
-			if max(r, g, bl)-min(r, g, bl) > 4 {
-				return false // a color
-			}
+			white = white || min(r, g, bl) > 250
 			text = text.Union(image.Rect(b.Min.X+x, y, b.Min.X+x+1, y+1))
 			if text.Dx() > maxLine || text.Dy() > maxLine || min(text.Dx(), text.Dy()) > maxLineHeight {
 				return false
 			}
 		}
 	}
-	if text.Empty() {
-		return false // a screen that is simply black
+	if !white {
+		return false // a screen that is simply black, or something else on it
 	}
 	off := text.Min.Add(text.Max).Sub(b.Min.Add(b.Max)).Div(2)
 	return max(off.X, -off.X) <= maxLineHeight && max(off.Y, -off.Y) <= maxLineHeight

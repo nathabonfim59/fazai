@@ -98,18 +98,33 @@ func (c *Client) get(ctx context.Context, what string, out any) error {
 // checkVersion refuses a Hyprland from before minMinor, whose answers nobody has compared with what
 // this package expects. A version that can't be read, as of a build from git, passes.
 func (c *Client) checkVersion(ctx context.Context) error {
+	major, minor, known, err := c.version(ctx)
+	if err != nil {
+		return err
+	}
+	if known && (major < minMajor || major == minMajor && minor < minMinor) {
+		return fmt.Errorf("%w (this is %d.%d)", ErrTooOld, major, minor)
+	}
+	return nil
+}
+
+func (c *Client) version(ctx context.Context) (major, minor int, known bool, err error) {
 	var v struct {
 		Version string `json:"version"`
 	}
 	if err := c.get(ctx, "version", &v); err != nil {
-		return err
+		return 0, 0, false, err
 	}
-	var major, minor int
-	if n, _ := fmt.Sscanf(strings.TrimPrefix(v.Version, "v"), "%d.%d", &major, &minor); n == 2 &&
-		(major < minMajor || major == minMajor && minor < minMinor) {
-		return fmt.Errorf("%w (this is %d.%d)", ErrTooOld, major, minor)
-	}
-	return nil
+	n, _ := fmt.Sscanf(strings.TrimPrefix(v.Version, "v"), "%d.%d", &major, &minor)
+	return major, minor, n == 2, nil
+}
+
+// CapturesUpright reports whether this Hyprland gives the picture of a rotated monitor the way it
+// is seen, as since 0.57, or the way it lies in the monitor's memory. At 180 degrees the picture's
+// size wouldn't tell. A version that can't be read is taken for a new one.
+func (c *Client) CapturesUpright(ctx context.Context) bool {
+	major, minor, known, err := c.version(ctx)
+	return err != nil || !known || major > 0 || minor >= 57
 }
 
 type workspace struct {
@@ -288,12 +303,20 @@ func (c *Client) Focus(ctx context.Context, id string) error {
 	if !there {
 		return fmt.Errorf("hyprland: focus %s: no such window", id)
 	}
-	if err := c.dispatchFocus(ctx, address); err != nil {
-		return fmt.Errorf("hyprland: focus %s: %w", id, err)
-	}
-	for i := 0; i < 15; i++ {
+	took := false
+	for i := 0; i < 30; i++ {
+		// Hyprland says ok and does nothing while a layer has the keyboard to itself, and one of
+		// fazai's own may just be letting go of it. So ask again.
+		if i%10 == 0 && !took {
+			if err := c.dispatchFocus(ctx, address); err != nil {
+				return fmt.Errorf("hyprland: focus %s: %w", id, err)
+			}
+		}
 		if ws, err := c.list(ctx); err == nil {
-			if w, ok := focused(ws); ok && w.ID == id {
+			w, ok := focused(ws)
+			took = ok && w.ID == id
+			// A tab that was behind counts as covered for a moment more, and would have no bounds.
+			if took && !w.Bounds.Empty() {
 				return nil
 			}
 		}
@@ -303,7 +326,10 @@ func (c *Client) Focus(ctx context.Context, id string) error {
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
-	return fmt.Errorf("hyprland: window %s did not take focus", id)
+	if took {
+		return nil
+	}
+	return fmt.Errorf("hyprland: window %s did not take focus. A launcher, a lock screen or another program on top may be holding the keyboard", id)
 }
 
 // dispatchFocus asks in Lua, as every Hyprland since 0.57 wants it and 0.55 and 0.56 with a Lua

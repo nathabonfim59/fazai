@@ -228,6 +228,19 @@ func TestFocus(t *testing.T) {
 		t.Errorf("with words: %q", got)
 	}
 
+	// A layer that had the keyboard to itself lets go of it only after the first request.
+	h.set("j/activewindow", `{"address":"0xa1"}`)
+	asked := 0
+	h.dispatch = func(command string) string {
+		if asked++; asked == 1 {
+			return "ok"
+		}
+		return focuses(command)
+	}
+	if err := c.Focus(ctx, "hyprland:0xa2.262"); err != nil || asked != 2 {
+		t.Errorf("asked %d times: %v", asked, err)
+	}
+
 	for reply, want := range map[string]string{
 		"ok": "did not take focus", "warning: hl.focus: window not found": "window not found", "": "no answer",
 	} {
@@ -312,7 +325,8 @@ func refused(w, h int, line image.Rectangle) *image.RGBA {
 	line = line.Add(image.Pt((w-line.Dx())/2, (h-line.Dy())/2))
 	for y := line.Min.Y; y < line.Max.Y; y++ {
 		for x := line.Min.X; x < line.Max.X; x += 3 {
-			img.SetRGBA(x, y, color.RGBA{200, 200, 200, 255})
+			img.SetRGBA(x, y, color.RGBA{255, 255, 255, 255})
+			img.SetRGBA(x+1, y, color.RGBA{198, 116, 36, 255}) // smoothed for subpixels, as on 0.53
 		}
 	}
 	return img
@@ -326,6 +340,12 @@ func TestLooksRefused(t *testing.T) {
 		return img
 	}
 	white := color.RGBA{255, 255, 255, 255}
+	colored := refused(1600, 1000, line)
+	for i := range colored.Pix {
+		if i%4 == 0 {
+			colored.Pix[i] /= 2
+		}
+	}
 	for name, tt := range map[string]struct {
 		img  *image.RGBA
 		want bool
@@ -336,7 +356,7 @@ func TestLooksRefused(t *testing.T) {
 		"nothing":             {nil, false},
 		"a black screen":      {refused(1600, 1000, image.Rectangle{}), false},
 		"a clock in a corner": {dot(white, 1500, 20), false},
-		"a pixel of color":    {dot(color.RGBA{255, 0, 0, 255}, 800, 500), false},
+		"a line in color":     {colored, false},
 		"a window":            {refused(1600, 1000, image.Rect(0, 0, 400, 300)), false},
 		"a long line":         {refused(1600, 1000, image.Rect(0, 0, 1200, 24)), false},
 	} {
@@ -386,5 +406,15 @@ func TestCheckCapture(t *testing.T) {
 	h.set(option, "unknown request")
 	if err := c.CheckCapture(over, black, nil); !errors.Is(err, ErrCaptureRefused) {
 		t.Errorf("unknown setting: %v", err)
+	}
+}
+
+func TestCapturesUpright(t *testing.T) {
+	h, c := serve(t)
+	for version, want := range map[string]bool{"0.53.3": false, "0.56.2": false, "0.57.0": true, "0.58.1": true, "1.0.0": true, "unknown": true} {
+		h.set("j/version", fmt.Sprintf(`{"version":%q}`, version))
+		if got := c.CapturesUpright(t.Context()); got != want {
+			t.Errorf("%s: %v", version, got)
+		}
 	}
 }
