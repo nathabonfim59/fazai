@@ -426,11 +426,8 @@ func (p *Page) newChoice(title, hint copybook.Key, opts []Option, set func(*Form
 		if i > 0 {
 			b.SetGroup(c.buttons[0])
 		}
-		// Ellipsized, so a narrow window shrinks the segments instead of widening the
-		// page; the accessible name stays whole.
-		text := newLabel(copybook.Text(o.Label))
-		text.SetEllipsize(pango.EllipsizeEnd)
-		b.SetChild(text)
+		// Never cut: beside them, the row's title and description wrap instead.
+		b.SetChild(newLabel(copybook.Text(o.Label)))
 		optionAbout := about
 		if o.Detail != "" {
 			optionAbout += " " + copybook.Text(o.Detail)
