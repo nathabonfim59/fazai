@@ -128,7 +128,7 @@ func (w *pluginsWindow) destroy() error {
 		return nil
 	}
 	if w.chooser != nil {
-		w.chooser.cancel()
+		w.chooser.closeWithOwner()
 	}
 	if w.pane != nil {
 		w.pane.Close()
@@ -398,7 +398,7 @@ func (w *pluginsWindow) choose(key string, what plugins.Pick) {
 		w.pane.Refuse(key, copybook.Text(copybook.PluginsWait))
 		return
 	}
-	c := &fileChooser{owner: w.hwnd, what: what, ended: make(chan struct{})}
+	c := newFileChooser(w.hwnd, what)
 	c.answer = func(paths []string, err error) {
 		w.on.post("take the chosen paths", func() {
 			w.chooser = nil

@@ -298,16 +298,29 @@ func (o *overlay) acquire(k guardKind, s *barrier) {
 	o.flushAndRecheck(k, s, 1)
 }
 
-// flushAndRecheck waits off the UI thread for the tray menu to close and then for the
-// compositor, and queues a recheck pass that finishes s once nothing changed meanwhile. Waiters
+// flushAndRecheck waits off the UI thread for the tray menu and slow surfaces to close and then for
+// the compositor, and queues a recheck pass that finishes s once nothing changed meanwhile. Waiters
 // are bounded by their ctx, the loop and close; a stale completion only settles a barrier nobody
 // waits on.
 func (o *overlay) flushAndRecheck(k guardKind, s *barrier, round int) {
 	menu := o.menu
+	var closing []slowToClose
+	for _, r := range o.surfaces {
+		// Shown or not: an earlier guard may have told it to go, and it is still there.
+		if c, ok := r.ops.(slowToClose); ok {
+			closing = append(closing, c)
+		}
+	}
 	go func() {
 		if menu != nil {
 			if err := menu.awaitClosed(); err != nil {
 				o.finish(s, fmt.Errorf("winhud: close the tray menu before %s guard: %w", k, err))
+				return
+			}
+		}
+		for _, c := range closing {
+			if err := c.awaitClosed(); err != nil {
+				o.finish(s, fmt.Errorf("winhud: hide a surface before %s guard: %w", k, err))
 				return
 			}
 		}
