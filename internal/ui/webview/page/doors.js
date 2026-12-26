@@ -19,9 +19,19 @@
   }
   if (window.Element) off(Element.prototype, ["requestFullscreen", "webkitRequestFullscreen", "webkitRequestFullScreen", "requestPointerLock"]);
   if (window.HTMLVideoElement) off(HTMLVideoElement.prototype, ["requestPictureInPicture", "webkitSetPresentationMode"]);
+  // For editing only, never the clipboard. Nothing here may use what the page can replace, and the
+  // name is read once. A frame that never loaded has its own: there the engine's host has to refuse.
   const run = Document.prototype.execCommand;
-  Document.prototype.execCommand = function (name, ...rest) {
-    return /^(copy|cut|paste)/i.test(String(name)) ? false : run.call(this, name, ...rest);
+  const { apply } = Reflect;
+  const edits = Object.create(null);
+  for (const name of ["backColor", "bold", "createLink", "defaultParagraphSeparator", "delete", "fontName", "fontSize", "foreColor",
+    "formatBlock", "forwardDelete", "hiliteColor", "indent", "insertHTML", "insertHorizontalRule", "insertImage", "insertLineBreak",
+    "insertOrderedList", "insertParagraph", "insertText", "insertUnorderedList", "italic", "justifyCenter", "justifyFull", "justifyLeft",
+    "justifyRight", "outdent", "redo", "removeFormat", "selectAll", "strikeThrough", "styleWithCSS", "subscript", "superscript",
+    "underline", "undo", "unlink"]) edits[name] = true;
+  Document.prototype.execCommand = function (name, ui, value) {
+    const command = `${name}`;
+    return edits[command] === true ? apply(run, this, [command, !!ui, value]) : false;
   };
   addEventListener("contextmenu", (e) => e.preventDefault(), true);
   // First in line at the window, so no key reaches a page that may have none.

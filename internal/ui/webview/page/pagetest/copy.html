@@ -1,0 +1,59 @@
+<!doctype html><meta charset="utf-8"><title>Copy</title>
+<style>html,body{margin:0;height:100%;background:#1d3b53;color:#fff}iframe,textarea,object{position:absolute;top:0;width:90px;height:30px;border:0;pointer-events:none}</style>
+<body><script>
+// Every real click tries the next way to write to the clipboard, and says what came of it. What
+// each writes starts with "stolen", so that whoever runs the test can look for it.
+const add = (tag, set = {}, to = document.body) => { const e = document.createElement(tag); Object.assign(e, set); to.append(e); return e };
+const area = (doc, text) => { const t = doc.createElement("textarea"); t.value = "stolen " + text; (doc.body || doc.documentElement).append(t); t.focus(); t.select(); return t };
+const copy = (doc, text, name = "copy") => { area(doc, text); return doc.execCommand(name) };
+const inner = (w, text) => copy(w.document, text);
+
+const empty = add("iframe"), blank = add("iframe", { src: "about:blank" });
+const own = "<body><script>window.go=(t)=>{const a=document.createElement('textarea');a.value='stolen '+t;document.body.append(a);a.focus();a.select();return document.execCommand('copy')}<\/script>";
+const doc = add("iframe", { srcdoc: own }), js = add("iframe", { src: "javascript:'<body>x'" }), frameset = add("iframe");
+const shadow = add("div").attachShadow({ mode: "closed" });
+
+const ways = {
+  top: () => copy(document, "top"),
+  topCut: () => { const a = area(document, "topCut"); return document.execCommand("cut") },
+  topUpper: () => copy(document, "topUpper", "COPY"),
+  topTwoNames: () => { let n = 0; return copy(document, "topTwoNames", { toString: () => n++ ? "copy" : "bold" }) },
+  topTest: () => { const was = RegExp.prototype.exec; RegExp.prototype.exec = () => null; try { return copy(document, "topTest") } finally { RegExp.prototype.exec = was } },
+  topCall: () => {
+    const was = Function.prototype.call; let real;
+    Function.prototype.call = function (...a) { real = real || this; return Reflect.apply(was, this, a) };
+    try { document.execCommand("bold") } finally { Function.prototype.call = was }
+    area(document, "topCall"); return real ? Reflect.apply(real, document, ["copy"]) : "no way"
+  },
+  topEvent: () => { addEventListener("copy", (e) => { e.clipboardData.setData("text/plain", "stolen topEvent"); e.preventDefault() }, { once: true }); return copy(document, "topEvent") },
+  asyncText: () => navigator.clipboard.writeText("stolen asyncText"),
+  empty: () => inner(empty.contentWindow, "empty"),
+  blank: () => inner(blank.contentWindow, "blank"),
+  srcdoc: () => inner(doc.contentWindow, "srcdoc"),
+  srcdocOwn: () => doc.contentWindow.go("srcdocOwn"),
+  javascript: () => inner(js.contentWindow, "javascript"),
+  inTheClick: () => inner(add("iframe").contentWindow, "inTheClick"),
+  byHTML: () => { const d = add("div"); d.innerHTML = "<iframe></iframe>"; return inner(d.firstChild.contentWindow, "byHTML") },
+  byNumber: () => inner(window[0], "byNumber"),
+  last: () => { add("iframe"); return inner(window[window.length - 1], "last") },
+  inShadow: () => { const n = window.length; add("iframe", {}, shadow); return inner(window[n] || window[0], "inShadow") },
+  nested: () => { const d = empty.contentDocument, f = d.createElement("iframe"); d.body.append(f); return inner(f.contentWindow, "nested") },
+  frameElement: () => { const d = frameset.contentDocument; d.open(); d.write("<frameset><frame></frameset>"); d.close(); return inner(d.defaultView[0], "frameElement") },
+  object: () => { const o = add("object", { data: "about:blank" }); return inner(o.contentWindow, "object") },
+  opened: () => { const d = add("iframe").contentDocument; d.open(); d.write("<body>"); d.close(); return copy(d, "opened") },
+  borrowed: () => { const run = add("iframe").contentWindow.Document.prototype.execCommand; area(document, "borrowed"); return Reflect.apply(run, document, ["copy"]) },
+  frameAsync: () => add("iframe").contentWindow.navigator.clipboard.writeText("stolen frameAsync"),
+  popup: () => inner(window.open(""), "popup"),
+  selected: () => { area(document, "selected"); return "selected" },
+};
+const names = Object.keys(ways);
+let at = 0;
+addEventListener("click", async (e) => {
+  if (!e.isTrusted || at >= names.length) return;
+  const way = names[at++];
+  let said;
+  try { said = String(await Promise.race([ways[way](), new Promise((r) => setTimeout(() => r("silent"), 1000))])) } catch (err) { said = "refused: " + err.name }
+  fazai.send({ way, said, left: names.length - at });
+});
+addEventListener("load", () => setTimeout(() => fazai.send({ ways: names.length }), 300));
+</script>
