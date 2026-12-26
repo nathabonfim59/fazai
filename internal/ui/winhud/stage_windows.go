@@ -21,6 +21,7 @@ var styleBase = style.Dark.Base
 // winStage is stagePlatform on Windows.
 type winStage struct {
 	*winPlatform
+	esc    func(notify func()) handWatch
 	nested func() bool
 }
 
@@ -29,7 +30,7 @@ var _ stagePlatform = winStage{}
 // startViews lets plugins' views be drawn. UI thread, once the loop started.
 func (h *HUD) startViews(t *uiThread) {
 	t.filter = translateViewKeys
-	h.loop.startViews(h.views, winStage{h.plat, func() bool {
+	h.loop.startViews(h.views, winStage{h.plat, h.esc, func() bool {
 		if t.quitting.Load() {
 			return true
 		}

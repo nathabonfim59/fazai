@@ -63,6 +63,7 @@ type viewSurface struct {
 	light  bool
 	keys   bool
 	keyLog []bool
+	who    keyboardAt // who has the keyboard
 	draws  []pxRect
 	cv     canvas
 	failAt error
@@ -90,6 +91,8 @@ func (s *viewSurface) holdKeys(on bool) error {
 	return nil
 }
 
+func (s *viewSurface) keyboard() keyboardAt { return s.who }
+
 func (s *viewSurface) at2(x, y int) style.RGB {
 	p := s.cv.pix[(y*s.cv.w+x)*4:]
 	return style.RGB{R: p[2], G: p[1], B: p[0]}
@@ -103,12 +106,20 @@ type stagePlatFake struct {
 	appear  viewLook
 	prompt  bool
 	noView  error
+	esc     fakeEsc
 	noPage  error
 }
 
 func (p *stagePlatFake) inUse([]screen) int { return p.current }
 func (p *stagePlatFake) look() viewLook     { return p.appear }
 func (p *stagePlatFake) typing() bool       { return p.prompt }
+
+func (p *stagePlatFake) watchEsc(notify func()) handWatch {
+	p.esc.notify = notify
+	return &p.esc
+}
+
+func (p *stagePlatFake) keysAt(uintptr) (keyboardAt, bool) { return p.esc.keys, p.esc.known }
 
 func (p *stagePlatFake) newView(mode core.ViewMode, html bool, in viewSink) (viewWindow, error) {
 	if p.noView != nil {
@@ -864,6 +875,7 @@ type viewsFake struct {
 func (v *viewsFake) step(time.Time) time.Time { v.steps++; return v.next }
 func (v *viewsFake) settings(core.Settings)   {}
 func (v *viewsFake) displaysChanged()         {}
+func (v *viewsFake) turned(core.Event)        {}
 func (v *viewsFake) close()                   { v.closed = true }
 
 func TestLoopTimerServesViews(t *testing.T) {

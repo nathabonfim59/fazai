@@ -139,7 +139,7 @@ To reach the buttons with Tab, turn on **Keyboard navigation** in System Setting
 
 [Plugins](./plugins.md) show their screens here as on Linux: full screen on the display you are working on, in a window, or as a panel in the corner across from the capsule. The keys and the mouse do the same. The capsule and its questions always stay above them.
 
-A full screen takes the keyboard without making fazai the active app, and gives it back while fazai works, asks you something, or has its text field open. fazai hides plugin screens before each screenshot.
+A full screen takes the keyboard without making fazai the active app, and gives it back while fazai works, asks you something, or has its text field open. If another app keeps the keyboard, Esc still closes the screen, and that app gets the Esc as well. While you work in an app on another display, Esc is only that app's. fazai hides plugin screens before each screenshot.
 
 [HTML screens](./plugins.md#html-screens) use the WebKit that comes with macOS, so there is nothing to install. They are as closed off as on Linux. If fazai can't close WebKit off that way on your macOS version, it shows no HTML screens and says why.
 

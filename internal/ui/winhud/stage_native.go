@@ -69,6 +69,8 @@ type viewWindow interface {
 	// holdKeys has the window take the keyboard now, or as soon as it is on screen, or give it
 	// back to the window that had it.
 	holdKeys(on bool) error
+	// keyboard is who has the keyboard now, for a full screen.
+	keyboard() keyboardAt
 	// openPage starts a plugin's page in a window made for one, hidden and without a place yet.
 	openPage(page.Options) (viewPage, error)
 }
@@ -93,6 +95,11 @@ type stagePlatform interface {
 	look() viewLook
 	// typing reports another window of fazai's holding the keyboard, such as its prompt.
 	typing() bool
+	// watchEsc tells of the user's own Esc; notify runs on another thread. nil when nothing can tell.
+	watchEsc(notify func()) handWatch
+	// keysAt is viewWindow.keyboard from any thread, by the window's handle; known is false where the
+	// system answers that only on the UI thread, or while the window is off screen.
+	keysAt(handle uintptr) (at keyboardAt, known bool)
 }
 
 // nativeStage holds the open views, on the UI thread. The HUD's loop steps it after itself, so
@@ -113,7 +120,11 @@ type nativeStage struct {
 	theme core.Theme
 	edge  core.HUDEdge
 	look  viewLook
-	away  bool // the keyboard is for the HUD or for the windows fazai works in
+	away  bool      // the keyboard is for the HUD or for the windows fazai works in
+	busy  bool      // fazai is at work or asks something
+	typed bool      // another window of fazai's has the keyboard
+	idle  time.Time // when the last of both ended
+	esc   escWatch
 	post  func(func()) error
 
 	menusHeld bool
@@ -130,6 +141,9 @@ func newNativeStage(plat stagePlatform, ov loopOverlay, state func() core.State,
 	st.theme, st.edge = s.Theme, s.HUDEdge
 	st.gen, st.since = ov.inputGeneration(), plat.inputClock()
 	st.images.Start()
+	st.busy, st.idle = busyState(state()), now()
+	st.esc.seen, st.esc.wake = plat.keysAt, st.wake
+	st.esc.start(plat.watchEsc)
 	return st
 }
 
@@ -289,16 +303,20 @@ func (st *nativeStage) imageReady(k kit.ImageKey) {
 // syncKeys gives the keyboard to the full screen opened last, except while the HUD or the windows
 // underneath need it.
 func (st *nativeStage) syncKeys(changed bool) {
-	away := busyState(st.state()) || st.plat.typing()
+	typing := st.plat.typing()
+	if st.typed && !typing {
+		st.idle = st.now()
+	}
+	st.typed = typing
+	away := busyState(st.state()) || typing
 	if away == st.away && !changed {
 		return
 	}
 	st.away = away
-	var top *nativeView
-	for _, n := range st.open {
-		if n.view.Mode == core.ViewFullscreen {
-			top = n
-		}
+	top := st.topFull()
+	st.esc.top.Store(0)
+	if top != nil {
+		st.esc.top.Store(top.win.handle())
 	}
 	for _, n := range slices.Clone(st.open) {
 		if n.view.Mode != core.ViewFullscreen || n.closed {
@@ -345,6 +363,7 @@ func (st *nativeStage) step(now time.Time) time.Time {
 	}
 	st.guardEdge()
 	st.syncKeys(false)
+	st.runEsc(now)
 	st.syncMenus()
 	for _, n := range slices.Clone(st.open) {
 		in := n.queue
@@ -405,6 +424,7 @@ func (st *nativeStage) close() {
 		return
 	}
 	st.closed = true
+	st.esc.stop()
 	for _, n := range st.open {
 		st.free(n)
 	}

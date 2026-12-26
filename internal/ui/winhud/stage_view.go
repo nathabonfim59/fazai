@@ -100,6 +100,8 @@ type nativeView struct {
 	press  pressed
 	tabbed hit // the button the user went to with Tab; no path for none
 
+	born time.Time // when it was opened
+
 	keys                       bool // it was told to hold the keyboard
 	stale, lost, fresh, closed bool
 	images                     bool // pictures came or are no longer near
@@ -111,7 +113,7 @@ type nativeView struct {
 
 func (st *nativeStage) newView(v core.View) (*nativeView, error) {
 	n := &nativeView{
-		st: st, view: v, m: kit.Places[v.Mode], cols: 1, jump: true, stale: true, px: -1, py: -1,
+		st: st, view: v, born: st.now(), m: kit.Places[v.Mode], cols: 1, jump: true, stale: true, px: -1, py: -1,
 		pics: map[string]*shownPic{}, shapes: map[string]picShape{}, focus: max(1, v.Index),
 	}
 	ss, err := st.screens()
@@ -839,6 +841,12 @@ func (n *nativeView) input(ev viewInput, now time.Time) {
 	case viewCloseAsked:
 		n.st.closedByUser(n)
 	case viewKey:
+		if ev.key == keyEscape && !ev.repeat {
+			ago := n.st.plat.inputClock() - stampTime(n.st.plat.inputClock(), ev.at)
+			if !n.st.esc.byKey(now.Add(-time.Duration(ago) * time.Millisecond)) {
+				return
+			}
+		}
 		n.key1(ev.key, ev.repeat, now)
 	}
 }

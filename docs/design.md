@@ -311,7 +311,9 @@ API](plugins-api.md) says what authors can put in a view; this is how it looks a
   successors are ready, so nothing flickers. Reduced motion turns off the scrolling animation.
 - **Keyboard.** Esc always closes, before the content sees it. Full screen takes the keyboard,
   except while fazai thinks or acts, when keys belong to the windows underneath, and while the
-  HUD asks for something. A panel never takes it.
+  HUD asks for something. A panel never takes it. Where a system can leave the keyboard with a
+  window the full screen covers (Windows, macOS), the takeover watcher tells of the user's Esc. It
+  closes the full screen in front, once per press, and never one that also stopped a turn.
 - **Images.** PNG, JPEG and GIF always work; a GIF shows its first frame. WebP needs
   webp-pixbuf-loader or glycin, and SVG needs librsvg or glycin. A file is known by its content,
   not its name. Images are decoded on two workers at the size they are shown, up to 100

@@ -70,6 +70,7 @@ type intent interface {
 // its own business: nothing here can stop the HUD.
 type loopViews interface {
 	step(now time.Time) time.Time
+	turned(ev core.Event)
 	settings(s core.Settings)
 	displaysChanged()
 	close()
@@ -214,6 +215,9 @@ func (l *hudLoop) apply(ev core.Event) {
 		l.applySettings(l.ctl.Settings())
 	}
 	l.model.Apply(ev)
+	if l.views != nil {
+		l.views.turned(ev)
+	}
 	if turnEnds(ev) {
 		if err := l.ov.endTurn(); err != nil {
 			l.fail(fmt.Errorf("winhud: end the overlay's turn: %w", err))

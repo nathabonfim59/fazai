@@ -27,24 +27,39 @@ type Presses struct {
 	at []time.Time
 }
 
-// watchedPresses is what the running watcher fills in; nil for nothing. Like the hooks, there is one
-// in a process.
-var watchedPresses atomic.Pointer[Presses]
+// watchedPresses are what the running watcher fills in, each user of them with its own. The slice is
+// never changed, only replaced under pressesMu: the watcher's thread reads it without waiting.
+var (
+	watchedPresses atomic.Pointer[[]*Presses]
+	pressesMu      sync.Mutex
+)
 
-var errPressesWatched = errors.New("takeover: some chords are watched already")
-
-// WatchPresses notes the presses of chords until Stop. notify runs after each one, on the watcher's
+// WatchPresses notes the presses of chords until Stop, beside any others that are watched. notify runs after each one, on the watcher's
 // thread, which it must not hold up.
 func WatchPresses(notify func(), chords ...Chord) (*Presses, error) {
 	p := &Presses{chords: slices.Clone(chords), notify: notify, at: make([]time.Time, len(chords))}
-	if !watchedPresses.CompareAndSwap(nil, p) {
-		return nil, errPressesWatched
-	}
+	changePresses(func(all []*Presses) []*Presses { return append(all, p) })
 	return p, nil
 }
 
 // Stop ends it.
-func (p *Presses) Stop() { watchedPresses.CompareAndSwap(p, nil) }
+func (p *Presses) Stop() {
+	changePresses(func(all []*Presses) []*Presses {
+		return slices.DeleteFunc(all, func(o *Presses) bool { return o == p })
+	})
+}
+
+// changePresses replaces the watched presses with what change makes of a copy.
+func changePresses(change func([]*Presses) []*Presses) {
+	pressesMu.Lock()
+	defer pressesMu.Unlock()
+	var all []*Presses
+	if old := watchedPresses.Load(); old != nil {
+		all = slices.Clone(*old)
+	}
+	all = change(all)
+	watchedPresses.Store(&all)
+}
 
 // Last is when the i-th chord was last pressed, zero for never.
 func (p *Presses) Last(i int) time.Time {
@@ -71,18 +86,20 @@ func watcherReady() error {
 // notePress is a key going down by the user's hand, c.Key being any key at all. Only a watched
 // chord leaves a trace.
 func notePress(c Chord, now time.Time) {
-	p := watchedPresses.Load()
-	if p == nil {
+	all := watchedPresses.Load()
+	if all == nil {
 		return
 	}
-	i := slices.Index(p.chords, c)
-	if i < 0 {
-		return
+	for _, p := range *all {
+		i := slices.Index(p.chords, c)
+		if i < 0 {
+			continue
+		}
+		p.mu.Lock()
+		p.at[i] = now
+		p.mu.Unlock()
+		p.notify()
 	}
-	p.mu.Lock()
-	p.at[i] = now
-	p.mu.Unlock()
-	p.notify()
 }
 
 // The modifiers as low-level hooks number them (winuser.h).
