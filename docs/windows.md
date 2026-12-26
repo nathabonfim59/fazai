@@ -222,7 +222,7 @@ The GTK window is part of the Linux build only. Windows has a native [settings w
 | Settings | `%APPDATA%\fazai\settings.json` |
 | Conversation history | `%LOCALAPPDATA%\fazai\history\` |
 | Daemon socket | `%LOCALAPPDATA%\fazai\run\fazai.sock` |
-| Messages, when fazai has no terminal | `%LOCALAPPDATA%\fazai\logs\fazai.log`, and `fazai.old.log` from the run before |
+| Messages, when fazai has no terminal | `%LOCALAPPDATA%\fazai\logs\fazai.log`, and `fazai.old.log` before it. Only your account can read them, and each stops at 5 MiB. What you type and ask is not in them. |
 | Hex's connection file, which fazai only reads | `%APPDATA%\hex\local-api.json` |
 | Temporary agent folders | `%LOCALAPPDATA%\fazai\private\` |
 

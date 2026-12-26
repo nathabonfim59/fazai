@@ -14,7 +14,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// The log is macOS's, but nothing in it is: only the call to dup2 differs.
+// logfile_unix.go is macOS's, but nothing in it is: only the call to dup2 differs.
 
 func dupLinux(from, onto int) error { return unix.Dup3(from, onto, 0) }
 
@@ -117,7 +117,7 @@ func TestLogStaysInBounds(t *testing.T) {
 	if _, err := l.f.WriteString(strings.Repeat("y", 1500)); err != nil {
 		t.Fatal(err)
 	}
-	if err := l.trim(0); err != nil {
+	if err := l.look(); err != nil {
 		t.Fatal(err)
 	}
 	if st, err := l.f.Stat(); err != nil || st.Size() != 0 {

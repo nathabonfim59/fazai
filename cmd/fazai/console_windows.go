@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"os"
@@ -12,11 +13,6 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/nathabonfim59/fazai/internal/winsys"
-)
-
-const (
-	daemonLog    = "fazai.log"
-	daemonOldLog = "fazai.old.log"
 )
 
 var (
@@ -45,7 +41,12 @@ func releaseConsole(opts daemonOptions) error {
 	if err != nil {
 		return fmt.Errorf("log folder: %w", err)
 	}
-	return moveConsoleToLog(root, "fazai", "logs")
+	l, err := moveConsoleToLog(daemonLogMax, root, "fazai", "logs")
+	if err != nil {
+		return err
+	}
+	go l.watch(daemonLogLook)
+	return nil
 }
 
 // ownsConsole tells whether this process is alone in its console and writes to it.
@@ -62,12 +63,12 @@ func ownsConsole() bool {
 	return n == 1
 }
 
-// moveConsoleToLog points this process's output at a new log in root\elem… and lets go of the
-// console.
-func moveConsoleToLog(root string, elem ...string) error {
+// moveConsoleToLog points this process's output at a new log in root\elem…, of max bytes at
+// most, and lets go of the console.
+func moveConsoleToLog(max int64, root string, elem ...string) (*logFile, error) {
 	f, err := createDaemonLog(root, elem...)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// The process handles too: the Go runtime writes a crash to them, not to os.Stderr.
 	h := windows.Handle(f.Fd())
@@ -78,16 +79,17 @@ func moveConsoleToLog(root string, elem ...string) error {
 	}
 	if err := errors.Join(windows.SetStdHandle(windows.STD_OUTPUT_HANDLE, h), windows.SetStdHandle(windows.STD_ERROR_HANDLE, h)); err != nil {
 		restore()
-		return errors.Join(fmt.Errorf("redirect output: %w", err), f.Close())
+		return nil, errors.Join(fmt.Errorf("redirect output: %w", err), f.Close())
 	}
 	if ok, _, err := procFreeConsole.Call(); ok == 0 {
 		restore()
-		return errors.Join(fmt.Errorf("FreeConsole: %w", err), f.Close())
+		return nil, errors.Join(fmt.Errorf("FreeConsole: %w", err), f.Close())
 	}
 	consoleFiles = append(consoleFiles, os.Stdin, oldOut, oldErr)
 	os.Stdout, os.Stderr = f, f
-	log.SetOutput(f) // slog's default handler writes through it
-	return nil
+	l := &logFile{max: max, next: emptyLog, f: f}
+	log.SetOutput(l) // slog's default handler writes through it
+	return l, nil
 }
 
 // createDaemonLog makes a new log in the private folder root\elem…, keeping the previous run's.
@@ -111,6 +113,34 @@ func createDaemonLog(root string, elem ...string) (*os.File, error) {
 	}
 	if f, err = os.OpenFile(filepath.Join(dir, daemonLog), os.O_WRONLY|os.O_APPEND, 0); err != nil {
 		return nil, fmt.Errorf("log file: %w", err)
+	}
+	return f, nil
+}
+
+// emptyLog copies the log to the old one and empties it. It stays the same open file: nothing on
+// Windows points os.Stdout and the process handles at another one while someone may be writing, and
+// a program that shows the log would stop it from being renamed.
+func emptyLog(f *os.File) (*os.File, error) {
+	from, err := os.Open(f.Name())
+	if err != nil {
+		return nil, fmt.Errorf("keep the previous log: %w", err)
+	}
+	defer from.Close()
+	old := filepath.Join(filepath.Dir(f.Name()), daemonOldLog)
+	to, err := os.OpenFile(old, os.O_WRONLY|os.O_TRUNC, 0)
+	if errors.Is(err, fs.ErrNotExist) {
+		to, err = winsys.CreatePrivateFile(filepath.Dir(old), daemonOldLog)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("keep the previous log: %w", err)
+	}
+	_, err = io.Copy(to, from)
+	if err = errors.Join(err, to.Close()); err != nil {
+		return nil, fmt.Errorf("keep the previous log: %w", err)
+	}
+	// Through another handle: one that only appends may not cut the file.
+	if err := os.Truncate(f.Name(), 0); err != nil {
+		return nil, fmt.Errorf("empty the log: %w", err)
 	}
 	return f, nil
 }
