@@ -246,7 +246,7 @@ func TestQuestionStopsTheClock(t *testing.T) {
 	g.add("notes", `{}`, `fazai.phrase { match = "note", run = function() return "noted" end }`)
 	g.add("quick", `{"tools":["run_command"]}`, `
 fazai.phrase { match = "hurry {line}", run = function(c)
-  return fazai.call("run_command", { command = c.line, timeout_seconds = 1 }) and "done"
+  return fazai.call("run_command", { command = c.line, timeout_seconds = 3 }) and "done"
 end }`)
 	if err := g.SetEnabled("notes", false); err != nil {
 		t.Fatal(err)
@@ -255,7 +255,7 @@ end }`)
 	g.ctl.Submit("hurry " + line)
 	for ev := range g.evs {
 		if ev.Kind == core.EvApprovalRequested {
-			time.Sleep(1500 * time.Millisecond)
+			time.Sleep(3500 * time.Millisecond)
 			g.ctl.Answer(ev.Approval.ID, true)
 		}
 		if ev.Kind == core.EvTurnDone || ev.Kind == core.EvError {
