@@ -237,3 +237,42 @@ func listNotice(v View) (title, reason string) {
 	}
 	return copybook.Text(copybook.ConversationsPartial), v.ListNotice
 }
+
+// listStatus is what stands in place of the rows, if anything.
+func listStatus(v View) (title, reason string) {
+	switch v.List {
+	case ListLoading:
+		return copybook.Text(copybook.ConversationsLoading), ""
+	case ListEmpty:
+		return copybook.Text(copybook.ConversationsEmpty), copybook.Text(copybook.ConversationsEmptyHint)
+	case ListFailed:
+		return copybook.Text(copybook.ConversationsListFailed), v.ListNotice
+	}
+	return "", ""
+}
+
+// detailStatus is what stands in place of the transcript, if anything. shows says that messages of
+// the selected conversation are on the page already.
+func detailStatus(v View, shows bool) (title, reason string) {
+	det := v.Detail
+	switch det.State {
+	case DetailNone:
+		if v.List == ListReady {
+			title = copybook.Text(copybook.ConversationsPick)
+		}
+	case DetailLoading:
+		if !shows {
+			title = copybook.Text(copybook.ConversationsOpening)
+		}
+	case DetailFailed:
+		title, reason = copybook.Text(copybook.ConversationsOpenFailed), det.Err
+	case DetailReady:
+		if len(det.Messages) == 0 {
+			title = copybook.Text(copybook.ConversationsNothingSaid)
+		}
+	}
+	return title, reason
+}
+
+// retimeEvery is how often the rows' "5m ago" is brought up to date while the page shows.
+const retimeEvery = 30 * time.Second
