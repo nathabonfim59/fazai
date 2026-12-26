@@ -429,9 +429,7 @@ func (w *convsWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, 
 		return 0, true
 	case wmActivate:
 		if uint16(wp) == 0 {
-			if ownsFocus(hwnd) {
-				w.lastFocus = getFocus()
-			}
+			rememberFocus(hwnd, &w.lastFocus)
 		} else {
 			w.focusAgain()
 		}

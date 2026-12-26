@@ -212,6 +212,15 @@ func (w *settingsWindow) guardVisible(on bool) bool {
 	return guardShow(w.view.hwnd, on, &w.view.lastFocus)
 }
 
+// rememberFocus notes which control of hwnd has the focus. The window itself has it for a moment when
+// it is given the keyboard while hidden, as when a guard closes a dialog over it: that says nothing
+// about where the user was.
+func rememberFocus(hwnd uintptr, last *uintptr) {
+	if f := getFocus(); f != hwnd && ownsFocus(hwnd) {
+		*last = f
+	}
+}
+
 // guardShow shows or hides a window of the settings thread. A hidden one must hold neither the
 // keyboard focus nor the foreground; lastFocus is where the focus was.
 func guardShow(hwnd uintptr, on bool, lastFocus *uintptr) bool {
@@ -222,9 +231,7 @@ func guardShow(hwnd uintptr, on bool, lastFocus *uintptr) bool {
 	}
 	// End any mouse capture and modal move, size or scroll loop first.
 	sendMsg(hwnd, wmCancelMode, 0, 0)
-	if ownsFocus(hwnd) {
-		*lastFocus = getFocus()
-	}
+	rememberFocus(hwnd, lastFocus)
 	call(procShowWindow, hwnd, swHide)
 	if ownsFocus(hwnd) {
 		setFocus(0)

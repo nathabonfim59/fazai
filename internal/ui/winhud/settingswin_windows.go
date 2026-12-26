@@ -1013,9 +1013,7 @@ func (w *settingsWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintpt
 		return 0, true
 	case wmActivate:
 		if uint16(wp) == 0 {
-			if ownsFocus(hwnd) {
-				v.lastFocus = getFocus()
-			}
+			rememberFocus(hwnd, &v.lastFocus)
 			w.stopRecording()
 		} else {
 			w.focusAgain()
