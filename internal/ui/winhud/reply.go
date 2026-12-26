@@ -254,22 +254,7 @@ func (r *replyReader) place(f *Frame, s layout.Scene, y, room, free int, still b
 	if lines < 1 || r.text.need(lines+1, m) == 0 {
 		return y
 	}
-	var row []Button
-	if !still {
-		row = r.controls(s, m)
-		w := buttonsWidth(row)
-		if w > inner || free > 0 && padX+w+gap > free {
-			row = nil
-		}
-		if len(row) > 0 {
-			// The text is worth more than its buttons where there isn't room for both.
-			if n := min(limit, (room-gap-buttonH-gap)/lh); n >= 1 {
-				lines = n
-			} else {
-				row = nil
-			}
-		}
-	}
+	row, lines := replyRow(r.controls(s, m), lines, min(limit, (room-gap-buttonH-gap)/lh), inner, free, still)
 	if still {
 		r.top = 0
 	}
@@ -315,6 +300,18 @@ func (r *replyReader) place(f *Frame, s layout.Scene, y, room, free int, still b
 	}
 	f.Buttons = append(f.Buttons, row...)
 	return y + buttonH + gap
+}
+
+// replyRow is which of a reply's buttons are drawn under it, and with how many lines: lines without
+// any, beside with them. A question's page has none, however much room it leaves: they would be
+// beside Previous and Next, and come and go from page to page. Neither do they show where they
+// would reach into the answers' columns, which start at free, or leave no line of the text.
+func replyRow(row []Button, lines, beside, inner, free int, still bool) ([]Button, int) {
+	w := buttonsWidth(row)
+	if still || len(row) == 0 || w > inner || free > 0 && padX+w+gap > free || beside < 1 {
+		return nil, lines
+	}
+	return row, beside
 }
 
 // controls are Copy and Expand. A short reply has neither until some of it is selected.

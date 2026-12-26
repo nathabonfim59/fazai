@@ -230,6 +230,31 @@ func TestALongReplyLeavesTheQuestionAlone(t *testing.T) {
 	}
 }
 
+func TestWhereAReplysButtonsShow(t *testing.T) {
+	row := []Button{{Box: layout.Rect{W: 60, H: buttonH}}, {Box: layout.Rect{W: 80, H: buttonH}}}
+	w := buttonsWidth(row)
+	for _, c := range []struct {
+		name                string
+		row                 []Button
+		beside, inner, free int
+		still               bool
+		buttons, lines      int
+	}{
+		{"with room", row, 2, 300, 0, false, 2, 2},
+		{"a question's page, with the same room", row, 2, 300, 0, true, 0, 3},
+		{"clear of the answers", row, 2, 300, padX + w + gap, false, 2, 2},
+		{"into the answers' columns", row, 2, 300, padX + w + gap - 1, false, 0, 3},
+		{"as wide as the capsule", row, 2, w, 0, false, 2, 2},
+		{"wider than the capsule", row, 2, w - 1, 0, false, 0, 3},
+		{"the last line's room", row, 0, 300, 0, false, 0, 3},
+		{"nothing to press", nil, 2, 300, 0, false, 0, 3},
+	} {
+		if got, lines := replyRow(c.row, 3, c.beside, c.inner, c.free, c.still); len(got) != c.buttons || lines != c.lines {
+			t.Errorf("%s: %d buttons and %d lines, want %d and %d", c.name, len(got), lines, c.buttons, c.lines)
+		}
+	}
+}
+
 // replyRig is a finished turn whose reply is on screen.
 func replyRig(t *testing.T, reply string) *loopRig {
 	t.Helper()

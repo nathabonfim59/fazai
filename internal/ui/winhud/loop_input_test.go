@@ -221,6 +221,16 @@ func TestHoverRepaintsOnlyItsButtonWithThePaintedHoverPixels(t *testing.T) {
 	if r.l.hover != nil || r.l.model.View().Hovered || !bytes.Equal(s.pix, rest) {
 		t.Fatal("leaving did not restore the button at rest")
 	}
+	// The pointer can move onto a button while a guard holds, or in the moment before the loop
+	// hears of it. Two checks refuse that, one where the move is noted and one where it is shown.
+	r.ov.guard(true)
+	r.input(tg, pointerMove, 2, 2)
+	r.l.settle()
+	if r.l.hover != nil || r.l.model.View().Hovered || !bytes.Equal(s.pix, rest) {
+		t.Fatal("a move during a guard hovered the button")
+	}
+	r.ov.guard(false)
+	r.l.settle()
 	// A guard ends hover at once.
 	r.input(tg, pointerMove, 2, 2)
 	r.ov.guard(true)
