@@ -297,7 +297,15 @@ To unregister, delete the `com.fazai.browser` keys above and the manifest.
 
 **Typing.** Text is entered as Unicode, whatever your keyboard layout.
 
-**Commands.** `run_command` runs one line through the system's `cmd.exe`, in your user folder. AutoRun commands are skipped. The whole command line can be at most 8191 UTF-16 code units, which includes the full path of `cmd.exe`, its switches, the quotes and the command itself. Programs it leaves in the background end with it.
+**Commands.** `run_command` runs one line through the system's `cmd.exe`, in your user folder. AutoRun commands are skipped. The whole command line can be at most 8191 UTF-16 code units, which includes the full path of `cmd.exe`, its switches, the quotes and the command itself. Programs it leaves in the background end with it. Work it hands to another service doesn't: a scheduled task, a Windows service, or a process started through WMI (`schtasks`, `sc`, `wmic`) goes on after the command and its time limit.
+
+**PowerShell.** `run_command` has a second shell, `shell: "powershell"`, which is Windows PowerShell 5.1. **It is turned off in this version**: the argument is refused with this reason, until its tests have passed once on a real Windows. Until then the agent can still call `powershell` through `cmd.exe`, as one line. What it does when it's on:
+
+- The approval names the shell and shows the text exactly as it runs, on several pages when it's long. **Allow** comes after the last page.
+- PowerShell reads curly quotes (`‘ ’ ‚ ‛ “ ” „`) and long dashes (`– — ―`) as plain ones, so a text can end where it doesn't seem to. A command with one of these ten characters is refused before you are asked, and the agent is told which.
+- No profile is loaded, and modules come only from Windows' and Program Files' PowerShell folders, not from your Documents. Your execution policy stays as it is.
+- fazai adds a line before the text, for UTF-8 output and the module folders, and one after it, which passes the exit code on.
+- fazai doesn't judge what a command does. PowerShell can build code from pieces or fetch it, and then the approval shows only the command that does so.
 
 **Apps.** `launch_app` takes a program name such as `notepad`, or a Store app ID. Paths, arguments and scripts are refused. The approval names the file that will run, and nothing starts if that name points to another file by then.
 
