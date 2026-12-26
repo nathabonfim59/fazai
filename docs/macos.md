@@ -201,6 +201,7 @@ The macOS build was written on one Intel Mac with macOS 26 and a single screen. 
 - The plugins window and its file chooser. Their code was written without a Mac: it has not been compiled or run on one yet.
 - Plugin screens. Their code was written without a Mac: it has not been compiled or run on one yet.
 - HTML screens, and that nothing gets out of one. Their code was written without a Mac too. The test for it, below, has never run.
+- That no page writes to the clipboard. fazai steps in where WebKit asks for the clipboard, inside fazai's own process. That WebKit asks there is known only from reading its source, not from a run. The same test clicks through every way a page could write, then copies and pastes with the user's keys, and copies as fazai itself.
 - Everything on Apple silicon. The app is built for it, and no one has run it there.
 - macOS 14, 15 and 27, and Macs with a camera housing.
 - Several screens, screens with different scaling, and apps in full screen.
