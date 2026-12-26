@@ -82,6 +82,11 @@ const (
 	// ActionPrevious and ActionNext turn a long decision's pages (painter.turnPage).
 	ActionPrevious
 	ActionNext
+	// ActionReply is the reply's text, which is scrolled and selected and is no button.
+	ActionReply
+	// ActionExpand shows more lines of the reply, or fewer again. ActionCopy copies it.
+	ActionExpand
+	ActionCopy
 )
 
 // Target is a button's meaning. ApprovalID is the question an Allow or Deny answers or whose
@@ -143,6 +148,8 @@ type Frame struct {
 	Fills   []Fill
 	Texts   []Text
 	Buttons []Button
+	// Reply is where the reply takes the mouse; empty without one.
+	Reply layout.Rect
 	// Complete is false when a decision is on screen that cannot be shown exactly: a character
 	// is replaced or undrawable (as far as its pages were read), or there is no room for it at
 	// all. Such a frame offers no Allow.
@@ -172,6 +179,9 @@ func (f *Frame) Hit(x, y int) (Target, bool) {
 			return Target{}, false
 		}
 		return b.Target, true
+	}
+	if r := f.Reply; x >= r.X && y >= r.Y && x < r.X+r.W && y < r.Y+r.H {
+		return Target{Action: ActionReply}, true
 	}
 	return Target{}, false
 }
@@ -203,7 +213,8 @@ type Composer struct {
 	bounds Bounds
 	frame  *Frame
 	pages  pager
-	stale  bool // the pager moved on from frame
+	reply  replyReader
+	stale  bool // the pager or the reply's reader moved on from frame
 }
 
 // errNoMeasurer refuses a missing measurer: frames without one would silently hide the Yolo
@@ -227,7 +238,7 @@ func (c *Composer) Update(v hudmodel.View, b Bounds) (*Frame, bool) {
 	}
 	s := layout.Present(v)
 	c.pages.bind(v, s.HasApproval)
-	f := composeScene(s, v.State, c.m, b, &c.pages)
+	f := composeScene(s, v, c.m, b, &c.pages, &c.reply)
 	c.key, c.bounds, c.frame, c.stale = k, b, &f, false
 	return c.frame, true
 }
@@ -281,11 +292,11 @@ const (
 	minLead = style.Space48
 )
 
-// composeScene lays a scene out. st is the state it was presented from: Scene carries the
-// glow accent, while the native capsule uses the readable dot and text roles. pg is the
-// reading state of s's decision, bound to it.
-func composeScene(s layout.Scene, st core.State, m Measurer, b Bounds, pg *pager) Frame {
-	f := Frame{Scene: s, Complete: true}
+// composeScene lays out s, which v was presented as: Scene carries the glow accent, while the
+// native capsule uses the readable dot and text roles of the state. pg is the reading state of
+// s's decision, bound to it, and rd that of its reply.
+func composeScene(s layout.Scene, v hudmodel.View, m Measurer, b Bounds, pg *pager, rd *replyReader) Frame {
+	f, st := Frame{Scene: s, Complete: true}, v.State
 	if s.Shape == layout.Hidden {
 		return f
 	}
@@ -308,12 +319,13 @@ func composeScene(s layout.Scene, st core.State, m Measurer, b Bounds, pg *pager
 	}
 	w = max(w, h.yoloW) // only a monitor narrower than the marker itself is exceeded
 	f.W = w
+	rd.bind(v, s.Reply, w-2*padX)
 	hh := layout.HeaderHeight(s.Shape)
 	h.place(&f, w, hh, textColor, m)
 	if s.Shape != layout.Panel {
 		f.H = layout.Height(s.Shape, 0, b.H)
 		return f
 	}
-	composePanel(&f, s, acts, layout.Border+hh, b.H, m, pg)
+	composePanel(&f, s, acts, layout.Border+hh, b.H, m, pg, rd)
 	return f
 }

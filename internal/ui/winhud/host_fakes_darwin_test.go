@@ -22,6 +22,7 @@ type fakeMac struct {
 	sig    chan struct{}
 	inject chan func()
 	born   time.Time
+	copied []string // onto the clipboard
 
 	// Main-thread state.
 	h        cocoa.Handler
@@ -813,6 +814,7 @@ func (m *fakeMac) measure(_ cocoa.ControlKind, text string, width float64) (w, h
 
 func (m *fakeMac) looks() (dark, reduced bool) { return !m.light, false }
 func (m *fakeMac) mainScreen() int             { return m.inUse }
+func (m *fakeMac) copyText(s string) error     { m.copied = append(m.copied, s); return nil }
 
 func (m *fakeMac) newView(k cocoa.ViewKind, ev cocoa.ViewEvents) (viewOps, error) {
 	v := &fakeView{m: m, kind: k, ev: ev, number: m.number()}

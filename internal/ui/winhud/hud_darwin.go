@@ -385,4 +385,6 @@ func (p *macPlatform) setTimer(d time.Duration) error { return p.host.setTimer(d
 
 func (p *macPlatform) stopTimer() error { return p.host.stopTimer() }
 
+func (p *macPlatform) copyText(text string, done func(error)) { done(p.host.copyText(text)) }
+
 func (p *macPlatform) inputClock() uint64 { return p.host.uptime() }

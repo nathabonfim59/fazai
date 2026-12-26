@@ -38,6 +38,9 @@ type loopPlatform interface {
 	// setTimer arms the one timer to fire once after d, replacing an armed one.
 	setTimer(d time.Duration) error
 	stopTimer() error
+	// copyText puts text on the clipboard and then calls done, on the UI thread before a settle.
+	// It never makes the caller wait for another program.
+	copyText(text string, done func(error))
 	// inputClock is the 64-bit uptime in milliseconds; input stamps are its low 32 bits.
 	inputClock() uint64
 }
@@ -150,6 +153,7 @@ type hudLoop struct {
 	gen        uint64     // the overlay generation hover and press belong to
 	inputSince uint64     // input stamped before this predates the last guard edge
 	pages      pagingInput
+	reply      replyInput
 
 	dirty, placeDirty, displaysDirty bool
 
@@ -292,6 +296,7 @@ func (l *hudLoop) step() error {
 	l.syncTray()
 	l.checkGuard()
 	l.collectPage()
+	l.runReply()
 	l.runClick()
 	l.runPageTurn()
 	if l.displaysDirty {

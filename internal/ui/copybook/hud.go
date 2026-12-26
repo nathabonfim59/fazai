@@ -40,6 +40,10 @@ const (
 	HUDClose    Key = "Close"
 	HUDExpand   Key = "Expand"
 	HUDCollapse Key = "Collapse"
+	// HUDCopy copies the reply, or what is selected of it, and then says how it went.
+	HUDCopy       Key = "Copy"
+	HUDCopied     Key = "Copied"
+	HUDCopyFailed Key = "Couldn't copy"
 	// HUDPrevious and HUDNext turn the pages of a long decision.
 	HUDPrevious Key = "Previous"
 	HUDNext     Key = "Next"

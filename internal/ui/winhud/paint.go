@@ -216,7 +216,8 @@ func (p *painter) rasterize(f *Frame) error {
 	return nil
 }
 
-// allocate sizes the base for f and sets up one hover tile per visible button: its target,
+// allocate sizes the base for f and sets up one hover tile per visible button, and one for the
+// reply, which looks the same under the pointer: its target,
 // its device rectangle and a buffer of that size. Buffers are reused when they have room.
 func (p *painter) allocate(f *Frame) error {
 	p.tiles = p.tiles[:0]
@@ -228,10 +229,10 @@ func (p *painter) allocate(f *Frame) error {
 		return err
 	}
 	whole := p.base.bounds()
-	for _, b := range f.Buttons {
-		at := p.sc.rect(b.Box).intersect(whole)
+	add := func(t Target, box layout.Rect) error {
+		at := p.sc.rect(box).intersect(whole)
 		if at.empty() {
-			continue
+			return nil
 		}
 		// Grow by reslicing when there is room, so the tile keeps its pixel buffer.
 		if len(p.tiles) < cap(p.tiles) {
@@ -240,12 +241,15 @@ func (p *painter) allocate(f *Frame) error {
 			p.tiles = append(p.tiles, hoverTile{})
 		}
 		tile := &p.tiles[len(p.tiles)-1]
-		tile.target, tile.at = b.Target, at
-		if err := tile.pix.resize(at.w(), at.h()); err != nil {
+		tile.target, tile.at = t, at
+		return tile.pix.resize(at.w(), at.h())
+	}
+	for _, b := range f.Buttons {
+		if err := add(b.Target, b.Box); err != nil {
 			return err
 		}
 	}
-	return nil
+	return add(Target{Action: ActionReply}, f.Reply)
 }
 
 // render draws f at rest into base and each visible button's hovered look into its tile, from
@@ -298,6 +302,15 @@ func (p *painter) render(f *Frame, base *canvas, tiles []hoverTile) error {
 		}
 		p.drawButton(base, b, b.Fill, p.labels[i], 0, 0)
 		p.drawButton(tile, b, b.Hover, p.labels[i], at.x0, at.y0)
+	}
+	if at := sc.rect(f.Reply).intersect(whole); !at.empty() {
+		if j >= len(tiles) || tiles[j].target.Action != ActionReply || tiles[j].at != at {
+			return errTiles
+		}
+		if err := tiles[j].pix.copyRect(base, at); err != nil {
+			return err
+		}
+		j++
 	}
 	if j != len(tiles) {
 		return errTiles

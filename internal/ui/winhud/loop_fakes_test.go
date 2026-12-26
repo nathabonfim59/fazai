@@ -82,7 +82,13 @@ type loopPlatformFake struct {
 	timer      time.Duration
 	timerSets  int
 	clock      uint64
+	copies     []string
+	copyDone   []func(error) // what the loop waits to hear of each
 	log        []string
+}
+
+func (p *loopPlatformFake) copyText(text string, done func(error)) {
+	p.copies, p.copyDone = append(p.copies, text), append(p.copyDone, done)
 }
 
 func (p *loopPlatformFake) screens() ([]screen, error) { return slices.Clone(p.ss), p.ssErr }

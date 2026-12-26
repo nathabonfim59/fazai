@@ -165,7 +165,7 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 			record(qerr)
 		}
 	}
-	plat := &winPlatform{t: t}
+	plat := &winPlatform{t: t, post: h.q.post}
 	l := newHUDLoop(plat, overlayLink{h.ov}, ctl, time.Now, fail)
 	plat.changed = l.displaysChanged
 	h.plat, h.loop = plat, l
@@ -305,6 +305,8 @@ func (o overlayLink) register(role surfaceRole, ops surfaceOps) (intent, error) 
 type winPlatform struct {
 	t       *uiThread
 	changed func()
+	post    func(func()) error
+	copying atomic.Bool
 }
 
 func (p *winPlatform) screens() ([]screen, error) {
