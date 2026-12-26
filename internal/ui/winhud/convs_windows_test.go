@@ -259,3 +259,11 @@ func TestConvsTranscriptStartsAtItsTop(t *testing.T) {
 		}
 	})
 }
+
+// Each settings thread has a controls context of its own, and the text control's library is loaded
+// once for all of them.
+func TestConvsWindowOnASecondSettingsThread(t *testing.T) {
+	for _, name := range []string{"first", "second"} {
+		t.Run(name, func(t *testing.T) { newConvsRig(t) })
+	}
+}

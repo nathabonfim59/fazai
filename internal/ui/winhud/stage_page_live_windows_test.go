@@ -11,6 +11,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/desktop"
+	"github.com/nathabonfim59/fazai/internal/desktop/win32"
 	"github.com/nathabonfim59/fazai/internal/ui/webview"
 )
 
@@ -61,6 +62,26 @@ func lookAt(name string) {
 	}
 }
 
+// pagePixels counts the pixels of livePage's background in a picture of the screen.
+func (l *liveStage) pagePixels() (n int) {
+	l.t.Helper()
+	s := &win32.Screen{}
+	defer s.Close()
+	c, err := s.Capture(l.t.Context(), "")
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	b := c.Image.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			if r, g, bl, _ := c.Image.At(x, y).RGBA(); r>>8 == 0x14 && g>>8 == 0x32 && bl>>8 == 0x3f {
+				n++
+			}
+		}
+	}
+	return n
+}
+
 // TestLiveStagePage is a plugin's own page with real keys and clicks. It needs WebView2.
 func TestLiveStagePage(t *testing.T) {
 	l := startLiveStage(t)
@@ -97,14 +118,21 @@ func TestLiveStagePage(t *testing.T) {
 		<-l.events
 	}
 	if err := l.h.Overlay().HideForCapture(ctx, func() error {
-		if windows.IsWindowVisible(windows.HWND(w.hwnd)) {
-			t.Error("the page's view is in the capture")
+		// Where Windows leaves the view out of pictures it stays on screen.
+		if n := l.pagePixels(); n > 0 {
+			t.Errorf("%d pixels of the page are in the capture", n)
 		}
 		lookAt("capture")
 		return nil
 	}); err != nil {
 		t.Errorf("capture: %v", err)
 	}
+	l.ui(func() { call(procSetWindowDisplayAffinity, w.hwnd, 0) })
+	time.Sleep(300 * time.Millisecond)
+	if n := l.pagePixels(); n < 1000 {
+		t.Errorf("only %d pixels of the page without the guard: the count shows nothing", n)
+	}
+	l.ui(func() { _ = (win32OverlayPlatform{}).exclude(w.hwnd) })
 	if err := l.h.Overlay().PassThrough(ctx, func() error {
 		if !windows.IsWindowVisible(windows.HWND(w.hwnd)) {
 			t.Error("the page was hidden, not clicked through")
@@ -136,8 +164,10 @@ func TestLiveStagePage(t *testing.T) {
 	l.until("the list", list)
 	if err := l.h.Overlay().HideForCapture(ctx, func() error {
 		l.ui(func() {
-			if n := len(p.Popups()); n != 0 {
-				t.Errorf("%d lists are in the capture", n)
+			for _, h := range p.Popups() {
+				if !leftOut(uintptr(h)) {
+					t.Error("a list is in the capture")
+				}
 			}
 		})
 		return nil
@@ -145,24 +175,34 @@ func TestLiveStagePage(t *testing.T) {
 		t.Errorf("capture: %v", err)
 	}
 	l.until("the window back", func() bool { return w.visible })
+	l.ctl.Speed = 2 // the question closes the list, so leave time to look at it first
 	l.ctl.Submit("delete the old invoices")
 	l.until("the HUD", func() bool { return lowestHUD() != 0 })
-	l.clickMiddle(w)
-	if l.ui(func() {}); !l.soon(list) { // the first click may only have closed the page's idea of the list
-		l.clickMiddle(w)
-		l.until("the list again", list)
+	// The list is still open where the capture left it out; a click would close it.
+	for range 2 { // the first click may only close the page's idea of a list that was hidden
+		if !l.soon(list) {
+			l.clickMiddle(w)
+		}
 	}
+	l.until("the list with fazai at work", list)
 	time.Sleep(100 * time.Millisecond)
 	l.ui(func() {
 		all := p.Popups()
-		if low := lowestHUD(); len(all) != 1 || low == 0 || !above(low, uintptr(all[0])) || !above(uintptr(all[0]), w.hwnd) {
-			t.Errorf("%d lists, not between the HUD and the view", len(all))
+		if len(all) != 1 {
+			t.Errorf("%d lists, in state %s", len(all), l.ctl.Status().State)
+		} else if low := lowestHUD(); low == 0 || !above(low, uintptr(all[0])) || !above(uintptr(all[0]), w.hwnd) {
+			t.Error("the list isn't between the HUD and the view")
 		}
 	})
 	lookAt("list")
 	// One that comes up over the HUD is put back under it.
 	l.ui(func() {
-		h := uintptr(p.Popups()[0])
+		all := p.Popups()
+		if len(all) == 0 {
+			t.Error("the list is gone")
+			return
+		}
+		h := uintptr(all[0])
 		call(procSetWindowPos, h, hwndTopmost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate|swpNoOwnerZOrder)
 		if !above(h, lowestHUD()) {
 			t.Error("the list can't be put over the HUD, so this shows nothing")

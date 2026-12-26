@@ -44,6 +44,7 @@ const (
 	swpFrameChanged  = 0x0020
 	swpNoOwnerZOrder = 0x0200
 	hwndTopmost      = ^uintptr(0) // (HWND)-1
+	hwndNoTopmost    = ^uintptr(1) // (HWND)-2
 	idcArrow         = 32512
 	errClassExists   = windows.Errno(1410) // ERROR_CLASS_ALREADY_EXISTS
 	tmeLeave         = 0x00000002

@@ -286,6 +286,14 @@ func TestPaneHasAButtonForTheStepAtTheCaret(t *testing.T) {
 	if b := r.page().Parts[PartStep]; b.Name != "Show more: Ran more" {
 		t.Errorf("on the second step it is %+v", b)
 	}
+	// Ctrl+End goes past the last character, and is still at the last step.
+	r.doc.caret = at("Ran more")
+	r.page()
+	r.doc.caret = len(utf16.Encode([]rune(r.doc.String())))
+	r.p.CaretMoved(r.doc.caret)
+	if b := r.page().Parts[PartStep]; b.Hidden || b.Name != "Show more: Ran more" {
+		t.Errorf("at the very end it is %+v", b)
+	}
 	r.doc.caret = 0
 	p = r.page()
 	if shows(p, PartStep) || r.p.Heir(p, PartStep) != PartTranscript {

@@ -5,6 +5,7 @@ package winhud
 import (
 	"errors"
 	"runtime"
+	"slices"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -48,6 +49,10 @@ func (w *winView) openPage(o page.Options) (viewPage, error) {
 	}
 	p := &winPage{View: v, w: w}
 	v.Popup = func(h windows.HWND) {
+		if w.capturing && !leftOut(uintptr(h)) {
+			w.syncMenus()
+			return
+		}
 		// Whatever the page opens stays under the HUD, as its view does.
 		if low := lowestHUD(); low != 0 {
 			call(procSetWindowPos, uintptr(h), low, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate|swpNoOwnerZOrder|swpAsyncWindowPos)
@@ -83,10 +88,31 @@ func (p *winPage) Close() {
 	p.View.Close()
 }
 
-// syncMenus closes the page's menus with its window, and while clicks go through it.
+// leftOut reports that Windows keeps a window of any program out of captures.
+func leftOut(hwnd uintptr) bool {
+	var got uint32
+	// ABI: GetWindowDisplayAffinity(HWND, DWORD*); see exclude.
+	r, _ := call(procGetWindowDisplayAffinity, hwnd, uintptr(unsafe.Pointer(&got)))
+	runtime.KeepAlive(&got)
+	return r != 0 && got == wdaExcludeFromCapture
+}
+
+// exposed reports a list of the page that a capture would show. The browser gives its windows the
+// exclusion of the view, as seen with WebView2 on Windows Server 2025, but doesn't promise it.
+func (w *winView) exposed() bool {
+	return slices.ContainsFunc(w.web.Popups(), func(h windows.HWND) bool { return !leftOut(uintptr(h)) })
+}
+
+// holdBeside is for a capture. A list that is left out of it stays open for the user.
+func (w *winView) holdBeside(on bool) {
+	w.capturing = on
+	w.syncMenus()
+}
+
+// syncMenus closes the page's menus with its window, for a capture, and while clicks go through it.
 func (w *winView) syncMenus() {
 	if w.web != nil {
-		w.web.View.HoldMenus(w.web.held || w.through || !w.visible)
+		w.web.View.HoldMenus(w.web.held || w.through || !w.visible || w.capturing && w.exposed())
 	}
 }
 

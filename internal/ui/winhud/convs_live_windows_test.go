@@ -169,16 +169,46 @@ func TestLiveConvsWindow(t *testing.T) {
 	if got := focus(); got != conversations.PartList {
 		t.Errorf("the arrow keys moved the focus to %d", got)
 	}
-	for range 3 {
-		key("tab")
+	tab := func(back bool, stops ...convPart) {
+		t.Helper()
+		chord := []string{"tab"}
+		if back {
+			chord = []string{"shift", "tab"}
+		}
+		for _, want := range stops {
+			key(chord...)
+			if got := focus(); got != want {
+				t.Errorf("%v goes to part %d, want %d", chord, got, want)
+			}
+		}
 	}
-	if got := focus(); got != conversations.PartTranscript {
-		t.Errorf("Tab three times from the list is at %d", got)
+	// Its only step has nothing more to show, so there is no "show every step in full".
+	tab(false, conversations.PartDelete, conversations.PartTranscript, conversations.PartNew)
+	tab(true, conversations.PartTranscript, conversations.PartDelete, conversations.PartList)
+
+	// With the caret in a step that has more, its button comes after the text.
+	row(0)
+	key("down")
+	sbWaitFor(ctx, t, "the conversation with a command", func() bool { return strings.Contains(said(), "Ran a command") })
+	tab(false, conversations.PartDelete, conversations.PartFull, conversations.PartTranscript)
+	key("ctrl", "home")
+	if shows(conversations.PartStep) {
+		t.Error("there is a step's button at the top")
 	}
-	key("shift", "tab")
-	if got := focus(); got == conversations.PartTranscript {
-		t.Error("the transcript keeps the Tab key")
+	for range 20 {
+		if shows(conversations.PartStep) {
+			break
+		}
+		key("down")
 	}
+	sbWaitFor(ctx, t, "the step's button", func() bool { return shows(conversations.PartStep) })
+	tab(false, conversations.PartStep)
+	was := strings.Contains(said(), "sort -k5")
+	key("enter")
+	if got := focus(); strings.Contains(said(), "sort -k5") == was || got != conversations.PartStep {
+		t.Errorf("Enter on the step's button leaves the step as it was, or the focus is on %d", got)
+	}
+	tab(true, conversations.PartTranscript, conversations.PartFull, conversations.PartDelete, conversations.PartList)
 
 	// Deleting asks, and Enter there deletes nothing.
 	row(3)

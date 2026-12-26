@@ -204,6 +204,9 @@ func TestLivePluginsWindow(t *testing.T) {
 		if slices.ContainsFunc(dialogs, visible) {
 			t.Error("the chooser stays up for fazai's input")
 		}
+		if uintptr(windows.GetForegroundWindow()) == p.hwnd {
+			t.Error("the hidden window has the keyboard during fazai's input")
+		}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -212,6 +215,14 @@ func TestLivePluginsWindow(t *testing.T) {
 	if n := len(host.List()[2].Settings[6].Value.([]string)); n != 2 {
 		t.Errorf("the closed chooser changed the list to %d paths", n)
 	}
+	// The keyboard stays where fazai worked. The user comes back to the window, and to the button
+	// that opened the chooser.
+	// With a click on nothing, in the margin: a program may not take the keyboard back by itself.
+	r := windowRect(p.hwnd)
+	if err := in.Click(ctx, desktop.Point{X: float64(r.left) + 14, Y: float64(r.top+r.bottom) / 2}, desktop.ButtonLeft, 1); err != nil {
+		t.Fatal(err)
+	}
+	sbWaitFor(ctx, t, "the button again", func() bool { return focus() == "clips/setting/photos/add" })
 	key("escape")
 	sbWaitFor(ctx, t, "Esc", func() bool { return !visible(p.hwnd) })
 }

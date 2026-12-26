@@ -37,6 +37,7 @@ var (
 	procGetWindowTextW      = user32.NewProc("GetWindowTextW")
 	procGetWindowRect       = user32.NewProc("GetWindowRect")
 	procSetForegroundWindow = user32.NewProc("SetForegroundWindow")
+	procSetWindowPos        = user32.NewProc("SetWindowPos")
 )
 
 // Messages recorded.
@@ -343,6 +344,13 @@ func (win *Window) create(title *uint16, x, y, w, h int, children []Child, texts
 		return fail(fmt.Errorf("wintest: client origin: %w", err))
 	}
 	win.OriginX, win.OriginY = int(pt.X), int(pt.Y)
+	// Windows refuses the foreground after a click elsewhere, and clicks would go to what lies over the
+	// window: HWND_TOPMOST and HWND_NOTOPMOST in turn put it over the rest all the same.
+	for _, z := range []int{-1, -2} {
+		// ABI: SetWindowPos(HWND, HWND after, int x, y, cx, cy, UINT flags) returns a BOOL;
+		// SWP_NOSIZE|SWP_NOMOVE|SWP_NOACTIVATE.
+		call(procSetWindowPos, hwnd, uintptr(z), 0, 0, 0, 0, 1|2|0x10)
+	}
 	call(procSetForegroundWindow, hwnd) // best effort: the test checks what arrives
 	return nil
 }

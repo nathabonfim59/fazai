@@ -23,6 +23,17 @@ type surfaceOps interface {
 	destroy() error
 }
 
+// besideHolder is a surface that can have windows of another program beside it, such as the list a
+// plugin's page opens. fazai can't exclude those from a capture: the surface sees to it that none
+// shows in one, also when it stays up itself.
+type besideHolder interface{ holdBeside(on bool) }
+
+func (s *surfaceRef) holdBeside(on bool) {
+	if b, ok := s.ops.(besideHolder); ok {
+		b.holdBeside(on)
+	}
+}
+
 // surfaceRole says whether a surface takes pointer input at all.
 type surfaceRole uint8
 
@@ -94,7 +105,9 @@ func (o *overlay) register(role surfaceRole, ops surfaceOps) (*surfaceRef, error
 			return nil, fmt.Errorf("winhud: make a passive surface ignore input: %w", err)
 		}
 	}
-	s.capHold = o.held[guardCapture]
+	if s.capHold = o.held[guardCapture]; s.capHold {
+		s.holdBeside(true)
+	}
 	if o.held[guardPointer] {
 		if err := s.passThrough(); err != nil {
 			s.ptrHold = true

@@ -116,12 +116,13 @@ func (t *Transcript) flip(i int) {
 }
 
 // stepAt is the step at a place of the doc that has more to show, by message, or -1.
+// The end of the text, where Ctrl+End puts the caret, still belongs to the last message.
 func (t *Transcript) stepAt(at int) int {
 	if at < 0 {
 		return -1
 	}
 	for i, n := range t.sizes {
-		if at < n {
+		if at < n || at == n && i == len(t.sizes)-1 {
 			if !hasMore(t.shown[i]) {
 				return -1
 			}

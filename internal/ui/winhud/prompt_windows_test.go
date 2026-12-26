@@ -457,7 +457,7 @@ func TestLivePrompt(t *testing.T) {
 			t.Error("Run did not return")
 		}
 	})
-	if err := in.Click(ctx, desktop.Point{X: 300, Y: 600}, desktop.ButtonLeft, 1); err != nil {
+	if err := in.Click(ctx, desktop.Point{X: 300, Y: 550}, desktop.ButtonLeft, 1); err != nil {
 		t.Fatal(err)
 	}
 	front := func() uintptr { return uintptr(windows.GetForegroundWindow()) }

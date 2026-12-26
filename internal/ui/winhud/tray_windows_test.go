@@ -245,6 +245,18 @@ func trayIconInstalled(w *winTray) error {
 	return nil
 }
 
+// waitForTrayIcon says why when the icon doesn't come: Wine has no Shell_NotifyIconGetRect.
+func waitForTrayIcon(t *testing.T, w *winTray) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for err := trayIconInstalled(w); err != nil; err = trayIconInstalled(w) {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for the tray icon: %v", err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 // This test puts a real icon and menu on the desktop, so it runs only where live tests may. It
 // injects no input: the menu opens from the same posted callback the taskbar sends.
 func TestLiveTrayMenuLeavesTheScreenForGuards(t *testing.T) {
@@ -288,11 +300,7 @@ func TestLiveTrayMenuLeavesTheScreenForGuards(t *testing.T) {
 		}
 		return w != nil
 	})
-	var installed error
-	until("the tray icon", func() bool {
-		installed = trayIconInstalled(w)
-		return installed == nil
-	})
+	waitForTrayIcon(t, w)
 	for name, guard := range map[string]func(context.Context, func() error) error{
 		"capture": h.Overlay().HideForCapture, "pointer": h.Overlay().PassThrough,
 	} {

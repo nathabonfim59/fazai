@@ -43,6 +43,14 @@ func startLiveStage(t *testing.T) *liveStage {
 	l := &liveStage{t: t, h: New(), ctl: fake.New(), in: win32.NewInput(), under: under, events: make(chan core.ViewEvent, 64), hand: &liveHand{}}
 	l.h.esc = func(notify func()) handWatch { l.hand.notify = notify; return l.hand }
 	t.Cleanup(func() { _ = l.in.ReleaseAll(context.Background()) })
+	// The user works in the window under the views: fazai gives the keyboard back to it.
+	l.click(float64(under.OriginX)+200, float64(under.OriginY)+200)
+	for end := time.Now().Add(5 * time.Second); uintptr(windows.GetForegroundWindow()) != under.Hwnd; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("a click didn't bring the window under the views forward")
+		}
+	}
+	under.Drain()
 	l.h.Stage().SetViewEvents(func(e core.ViewEvent) { l.events <- e })
 	ctx, stop := context.WithCancel(context.Background())
 	ran := make(chan error, 1)
