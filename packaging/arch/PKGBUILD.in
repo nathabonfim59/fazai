@@ -17,6 +17,7 @@ optdepends=(
   'wl-clipboard: clipboard get/set tools (wl-copy, wl-paste)'
   'xdg-utils: opening URLs in the browser (xdg-open)'
   'gtk3: launching .desktop apps via gtk-launch'
+  'polkit: joining the input group from the Setup page (pkexec)'
   'at-spi2-core: accessibility tree tools (AT-SPI bus)'
   'inter-font: recommended HUD font (falls back to system sans)'
   'webkitgtk-6.0: custom HTML screens (off by default)'

@@ -136,6 +136,9 @@ func (m *Model) View() View {
 	return v
 }
 
+// TakeoverBroken reports that the last report couldn't watch the mouse and keyboard.
+func (m *Model) TakeoverBroken() bool { return m.health.Takeover != "" }
+
 func row(id CheckID, text string, title copybook.Key, optional bool) Row {
 	r := Row{ID: id, Title: title, Optional: optional, OK: text == ""}
 	if !r.OK {

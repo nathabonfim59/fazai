@@ -15,11 +15,18 @@ import (
 )
 
 // Page is the Setup page of the main window: the health checks with their fixes, the niri
-// shortcuts to copy and the autostart hint. It is confined to the GTK main thread. The
-// window builds it lazily, routes every event to Apply and calls Open on each presentation;
-// the page never subscribes, probes or runs anything itself.
+// shortcuts to copy, the autostart hint and the offer of the input group. It is confined to
+// the GTK main thread. The window builds it lazily, routes every event to Apply and calls
+// Open on each presentation; the page never subscribes or probes, and runs nothing but that
+// offer, on the user's press.
 type Page struct {
-	ctl core.Controller
+	ctl  core.Controller
+	post func(func()) bool
+
+	adder      GroupAdder  // nil for no offer; see OfferGroup
+	offer      *groupOffer // nil until the first Open, or without an adder
+	group      groupSection
+	groupShown groupView
 
 	model  *Model   // nil until the first Open
 	shown  pageView // what the widgets show; compared to skip redundant updates
@@ -47,11 +54,10 @@ type handler struct {
 }
 
 // New builds the page on the GTK main thread. It reads nothing from ctl until the first
-// Open. post is the window's main-loop dispatch; Setup has no background work (Status and
-// Recheck never block), so it is accepted for the shared page signature only.
+// Open. post is the window's main-loop dispatch, which brings back the end of joining the input
+// group.
 func New(ctl core.Controller, post func(func()) bool) *Page {
-	_ = post
-	p := &Page{ctl: ctl}
+	p := &Page{ctl: ctl, post: post}
 	p.build()
 	return p
 }
@@ -67,9 +73,14 @@ func (p *Page) Open() {
 		return
 	}
 	if p.model == nil {
-		p.model = NewModel(p.ctl.Status())
+		st := p.ctl.Status()
+		p.model = NewModel(st)
+		if p.adder != nil {
+			p.offer = newGroupOffer(p.adder, st.State)
+		}
 		p.refresh()
 	}
+	p.refreshGroup()
 	p.copied.SetVisible(false)
 }
 
@@ -84,8 +95,15 @@ func (p *Page) Apply(ev core.Event) {
 		return
 	}
 	switch ev.Kind {
+	case core.EvState:
+		if p.offer != nil {
+			p.offer.turn(ev.State)
+			p.paintGroup()
+		}
+		return
 	case core.EvHealth:
 		p.model.Apply(ev)
+		p.refreshGroup()
 	case core.EvSettings:
 		if !p.model.SetAgent(p.ctl.Settings().Agent) {
 			return
@@ -227,6 +245,7 @@ func (p *Page) build() {
 	content.SetMarginBottom(style.Gutter)
 	content.Append(p.summaryCard())
 	content.Append(p.checksSection())
+	content.Append(p.buildGroup())
 	content.Append(p.bindsSection())
 	content.Append(p.startupSection())
 
