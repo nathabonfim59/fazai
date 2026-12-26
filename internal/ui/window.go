@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/inputgroup"
 	"github.com/nathabonfim59/fazai/internal/ui/conversations"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 	"github.com/nathabonfim59/fazai/internal/ui/plugins"
@@ -51,7 +52,11 @@ func (a *App) gtkWindow(ctl core.Controller, hooks windowHooks) (mainWindow, err
 			return settings.New(ctl, post, hooks.applied, hooks.openSetup, a.stage.HTMLStatus, a.voices)
 		},
 		Plugins: pluginsPage,
-		Setup:   func() window.Page { return setup.New(ctl, post) },
+		Setup: func() window.Page {
+			p := setup.New(ctl, post)
+			p.OfferGroup(inputGroup{inputgroup.System()})
+			return p
+		},
 		Version: a.version,
 		Agent:   func() string { return copybook.Text(copybook.AgentName(ctl.Settings().Agent)) },
 		Theme:   func() core.Theme { return ctl.Settings().Theme },

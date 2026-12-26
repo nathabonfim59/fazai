@@ -98,7 +98,11 @@ If you plan to use Claude Code, no setting change is needed. If you set up Codex
 sudo usermod -aG input "$USER"
 ```
 
-Log out and back in. fazai only watches for activity on your mouse and keyboard so it can pause; it never records what you type. You can turn this requirement off in [Settings](./settings.md), but then fazai can't stop when you grab the mouse.
+Log out and back in.
+
+Or do it from fazai once the daemon runs: the Setup page (`fazai ctl show window`, then **Setup**) offers **Add me to the input group** while your user isn't in it. It shows the command it will run as administrator, and your system asks for your password. That needs polkit and a polkit agent, which most desktops start for you; on niri or sway you may have to start one yourself. The agent can't press the button: it only works while no request is running.
+
+The group applies to every program you run, not only to fazai: each of them can then read your keyboard, passwords included. fazai only watches for activity on your mouse and keyboard so it can pause; it never records what you type. You can turn this requirement off in [Settings](./settings.md), but then fazai can't stop when you grab the mouse.
 
 ## 4. Start the daemon
 

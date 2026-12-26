@@ -56,6 +56,24 @@ const (
 	// SetupRecheck labels the button that runs the checks again.
 	SetupRecheck Key = "Check again"
 
+	// The input group, offered under the checks on Linux while fazai can't watch the mouse and
+	// keyboard and the user isn't in the group.
+	SetupGroupTitle Key = "Let fazai see when you take over"
+	SetupGroupWhat  Key = "fazai pauses when you touch the mouse or keyboard. For that, your user has to be in the input group."
+	// SetupGroupMeans is the price of the group, which the user has to know before joining.
+	SetupGroupMeans Key = "The group applies to every program you run, not only to fazai: each of them can then read all your keys, passwords included. fazai only looks for activity and never keeps what you type."
+	SetupGroupRuns  Key = "The button runs this command as administrator, and your system asks for your password:"
+	SetupGroupAdd   Key = "Add me to the input group"
+	// SetupGroupAdding replaces the button's label while the system asks for the password.
+	SetupGroupAdding Key = "Waiting for your password…"
+	SetupGroupAfter  Key = "It counts from your next login."
+	SetupGroupLogin  Key = "You are in the input group now. Log out and back in, so that fazai can use it. If that isn't enough, restart the computer."
+	SetupGroupBusy   Key = "Available when fazai has finished what it is doing."
+	// Why nothing changed.
+	SetupGroupDeclined Key = "Nothing was changed: the password wasn't given."
+	SetupGroupRefused  Key = "Nothing was changed: the password wasn't accepted, or your system couldn't ask for it because no polkit agent runs. You can also run the command from the check above in a terminal."
+	SetupGroupFailed   Key = "That didn't work. Run the command from the check above in a terminal."
+
 	// niri key bindings section. SetupBindsTalk explains the toggle: press to start,
 	// press again to send. SetupBindsType names the text shortcut.
 	SetupBindsTitle    Key = "niri keyboard shortcuts"

@@ -68,7 +68,7 @@ If dictation works but the words are wrong, set a **Language hint** in [Settings
 
 | doctor says | fix |
 |---|---|
-| Can't read the keyboard and mouse | `sudo usermod -aG input "$USER"`, then log out and back in. `groups` should list `input`. |
+| Can't read the keyboard and mouse | Press **Add me to the input group** on the Setup page, or run `sudo usermod -aG input "$USER"`, then log out and back in. `groups` should list `input`. |
 | No physical keyboard and mouse found to watch | Connect them. On a machine you only reach remotely, turn off **Require takeover detection** in Settings, knowing fazai then can't stop when you grab the mouse. |
 
 ## Compositor
