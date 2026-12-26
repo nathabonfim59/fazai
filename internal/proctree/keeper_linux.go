@@ -15,17 +15,22 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// KeeperName is argv[0] of a keeper: fazai's own binary, started to run one command.
+// KeeperName is argv[0] of a keeper, which runs one command: the small program of that name
+// (cmd/fazai-keeper), or else fazai's own binary.
 //
 // A keeper is a child subreaper: whatever the command starts is handed to the keeper when its
 // parent ends, also from a session of its own, so every process below the keeper comes from the
 // command and none can leave. When the command exits, is stopped or fazai itself dies, the keeper
 // ends them all and then exits.
 //
-// Its arguments are the program's path and argv. Its environment, folder, stdin, stdout and
+// Its arguments are Protocol, the program's path and argv. Its environment, folder, stdin, stdout and
 // stderr are the command's. On ControlFD one byte starts the command and the end of the file
 // stops it; a Report goes to ReportFD.
 const KeeperName = "fazai-keeper"
+
+// Protocol changes with the arguments, the descriptors or the Report: an update can replace the
+// keeper's file while an older fazai runs.
+const Protocol = "1"
 
 const (
 	ControlFD = 3
@@ -34,6 +39,7 @@ const (
 
 // Report is what a keeper says once nothing of the command runs any more.
 type Report struct {
+	Refused bool     `json:",omitempty"` // it speaks another Protocol and started nothing
 	Errno   int      `json:",omitempty"` // why the program could not be started
 	Exit    int      // -1 when a signal ended the command
 	Stopped bool     `json:",omitempty"` // it was stopped before it exited
@@ -42,8 +48,7 @@ type Report struct {
 	Err     string   `json:",omitempty"`
 }
 
-// Every binary that can start a keeper is one, tests included: there is no other program to
-// find, and none to swap.
+// Every binary that can start a keeper is one, tests included, so there always is one.
 func init() {
 	if len(os.Args) > 0 && os.Args[0] == KeeperName {
 		os.Exit(keep(os.Args[1:]))
@@ -53,7 +58,7 @@ func init() {
 func keep(args []string) int {
 	// Pdeathsig follows the thread that started the command.
 	runtime.LockOSThread()
-	if len(args) < 2 {
+	if len(args) < 3 {
 		return 2
 	}
 	unix.CloseOnExec(ControlFD)
@@ -68,6 +73,10 @@ func keep(args []string) int {
 		}
 		return 0
 	}
+	if args[0] != Protocol {
+		return say(Report{Refused: true})
+	}
+	args = args[1:]
 	if err := unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0); err != nil {
 		return say(Report{Exit: -1, Err: "become a subreaper: " + err.Error()})
 	}

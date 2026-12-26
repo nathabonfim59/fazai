@@ -40,6 +40,9 @@ build() {
   go build -buildmode=pie -trimpath -mod=readonly -modcacherw \
     -ldflags "-linkmode=external -s -w -X main.version=@VERSION@" \
     -o "$srcdir/fazai-bin" ./cmd/fazai
+  # Runs every command; static, so that it starts at once.
+  CGO_ENABLED=0 go build -trimpath -mod=readonly -modcacherw -ldflags "-s -w" \
+    -o "$srcdir/fazai-keeper" ./cmd/fazai-keeper
   # The local voice model's program. Its flags come from the Makefile and not from makepkg's
   # RUSTFLAGS, which would replace those the model needs.
   env -u RUSTFLAGS CARGO_TARGET_DIR="$srcdir/voice-target" make voice
@@ -53,6 +56,7 @@ check() {
 package() {
   cd "fazai-$pkgver"
   install -Dm755 "$srcdir/fazai-bin" "$pkgdir/usr/bin/fazai"
+  install -Dm755 "$srcdir/fazai-keeper" "$pkgdir/usr/lib/fazai/fazai-keeper"
   install -Dm755 "bin/fazai-voice" "$pkgdir/usr/lib/fazai/fazai-voice"
   install -Dm644 packaging/fazai.service "$pkgdir/usr/lib/systemd/user/fazai.service"
   install -Dm644 packaging/fazai.desktop "$pkgdir/usr/share/applications/fazai.desktop"
