@@ -94,6 +94,9 @@ type hookSink struct {
 	// may have been missed. Only the macOS watcher sends any.
 	alerts chan Health
 
+	// up is set while the hooks are in.
+	up atomic.Bool
+
 	down        [256]bool // physical keys held, so auto-repeat adds nothing (as on Linux)
 	lastPointer time.Time
 	lastWheel   time.Time
@@ -149,6 +152,9 @@ func (s *hookSink) key(wParam uintptr, vk, flags uint32) {
 			return // auto-repeat: the first press already signalled takeover
 		}
 		s.down[vk] = true
+		if c, ok := s.chord(vk); ok {
+			notePress(c, s.now())
+		}
 	}
 	if vk == vkEscape {
 		s.send(Escape)
@@ -284,6 +290,8 @@ func (h hookRunner) run(ctx context.Context, emit func(Event), report func(Healt
 		return errors.Join(errors.New(fault), stopErr)
 	}
 
+	sink.up.Store(true)
+	defer sink.up.Store(false)
 	report(sink.health())
 	lastPulse := h.now()
 	beat := time.NewTicker(h.heartbeat)
