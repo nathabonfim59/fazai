@@ -1,5 +1,26 @@
 package proctree
 
+import (
+	"crypto/rand"
+	"slices"
+	"strings"
+)
+
+// markName is the variable a command's descendants are known by once their parent is gone.
+const markName = "FAZAI_COMMAND"
+
+// Mark returns env with a random mark and the mark itself. A mark env already has is kept: whoever
+// set it knows the command by it.
+func Mark(env []string) (marked []string, mark string) {
+	for _, kv := range slices.Backward(env) { // the last one counts
+		if v, ok := strings.CutPrefix(kv, markName+"="); ok && len(v) >= 20 {
+			return env, kv
+		}
+	}
+	mark = markName + "=" + rand.Text()
+	return append(slices.Clone(env), mark), mark
+}
+
 // Family follows the descendants of one command through snapshots of the process table, for a
 // system that hands orphans to init. A process belongs to it when a snapshot showed it as the
 // child of a member or in the command's process group, or, once it is an orphan, when it carries

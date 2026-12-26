@@ -2,7 +2,6 @@ package tools
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -15,18 +14,14 @@ import (
 	"github.com/nathabonfim59/fazai/internal/proctree"
 )
 
-const (
-	// markName is the variable a command's descendants are known by once their parent is gone.
-	markName = "FAZAI_COMMAND"
-	// watchEvery is how often the process table is read while a command runs.
-	watchEvery = 50 * time.Millisecond
-)
+// watchEvery is how often the process table is read while a command runs.
+const watchEvery = 50 * time.Millisecond
 
 // runAll runs c and ends everything it started. macOS has no subreaper, so the descendants are
 // followed in the process table; see proctree.Family for what that can miss.
 func runAll(ctx context.Context, c Cmd, path string) (CmdResult, error) {
-	mark := markName + "=" + rand.Text()
-	c.Env = append(append([]string{}, c.Env...), mark)
+	env, mark := proctree.Mark(c.Env)
+	c.Env = env
 	var f *follower
 	return runGroup(ctx, c, path, groupHooks{
 		started: func(cmd *exec.Cmd) { f = follow(cmd.Process.Pid, mark) },

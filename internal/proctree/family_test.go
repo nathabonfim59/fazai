@@ -1,6 +1,7 @@
 package proctree
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -35,5 +36,20 @@ func TestFamilyKeepsWhatWasSeenOnce(t *testing.T) {
 	}
 	if read[9] != 0 || read[20] != 1 {
 		t.Errorf("marks read: %v", read)
+	}
+}
+
+func TestMark(t *testing.T) {
+	env := []string{"A=1"}
+	one, m1 := Mark(env)
+	_, m2 := Mark(env)
+	if len(env) != 1 || len(one) != 2 || one[1] != m1 || m1 == m2 || len(m1) < len(markName)+20 {
+		t.Errorf("%q, %q, %q", one, m1, m2)
+	}
+	if again, m := Mark(one); m != m1 || !slices.Equal(again, one) {
+		t.Errorf("a mark that was there became %q", m)
+	}
+	if _, m := Mark([]string{markName + "="}); len(m) < len(markName)+20 {
+		t.Errorf("an empty mark was taken: %q", m)
 	}
 }
