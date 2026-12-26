@@ -12,8 +12,10 @@ gtk4-layer-shell. Plan: `/home/nathanael/.claude/plans/fazai.md`.
   `internal/ui/cocoa`). It isn't done while one is missing.
 - Keep rules and state in Go code without a build tag, tested once, and only the drawing and system
   calls per platform.
-- Plan for the three from the start. If something can't be done on one of them, say so before
-  building it, not in the final report.
+- Feature parity is the rule, not a goal. "Not on this system yet", a hidden switch or a line in the
+  docs doesn't replace the feature: build it with what that system has, as safe as on the others.
+- Plan for the three from the start. If something really can't be done on one of them, show what was
+  tried and let the user decide, before building the rest.
 - Say which platforms a change was really run on, and which were only compiled or not even that.
 
 ## Commands
