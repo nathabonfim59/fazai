@@ -59,6 +59,6 @@ voice-check: voice
 	cd voice && $(CARGO) fmt --check
 	cd voice && $(CARGO) clippy $(VOICE_FLAGS) --all-targets -- -D warnings
 	cd voice && $(CARGO) test $(VOICE_FLAGS)
-	python3 -I scripts/voice-notices.py --check
+	python3 -I scripts/notices.py --check
 	@if grep -aqF -- "$(HOME)/" bin/fazai-voice; then echo "bin/fazai-voice contains a local path"; exit 1; fi
 	go run ./internal/voicecheck bin/fazai-voice

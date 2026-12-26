@@ -14,7 +14,7 @@ pwsh scripts/windows/build.ps1 -Check    # also fails if a path of your computer
 pwsh scripts/windows/build.ps1 -NoVoice  # without the local voice, needs no Rust
 ```
 
-`-Out <file.exe>` picks another place for the binary, relative to your current folder. `fazai-voice.exe` and its licence notices go beside it. Without Rust the script stops and says so, unless you pass `-NoVoice`. For a quick development build, run `go build ./cmd/fazai` with `CGO_ENABLED=0`. That one has no local voice, and no icon or version details in Explorer, which only the script adds.
+`-Out <file.exe>` picks another place for the binary, relative to your current folder. `fazai-voice.exe` and the licence notices of both go beside it. Without Rust the script stops and says so, unless you pass `-NoVoice`. For a quick development build, run `go build ./cmd/fazai` with `CGO_ENABLED=0`. That one has no local voice, and no icon or version details in Explorer, which only the script adds.
 
 The examples on this page call `fazai` by name. Put the `bin` folder on your `PATH` for the current PowerShell window first.
 

@@ -182,6 +182,7 @@ try {
     $size = [math]::Round($bytes.Length / 1MB, 1)
     Write-Host "built $outPath ($size MB, version $version)"
 
+    Copy-Item -LiteralPath (Join-Path $root 'internal\ui\svg\THIRD-PARTY-NOTICES.txt') -Destination (Join-Path $outDir 'THIRD-PARTY-NOTICES-fazai.txt') -Force
     if ($voiceBuilt) {
         Copy-Item -LiteralPath $voiceBuilt -Destination $voicePath -Force
         Copy-Item -LiteralPath (Join-Path $root 'voice\THIRD-PARTY-NOTICES.txt') -Destination $noticesPath -Force
