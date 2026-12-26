@@ -356,7 +356,7 @@ char *fz_ui_web_new(uint64_t id, void *view, const fz_ui_web_settings *s, void *
 		c.upgradeKnownHostsToHTTPS = NO;
 		c.allowsInlinePredictions = NO;
 		c.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
-		// Not in the SDK's header for the Mac. -1 is NSWritingToolsBehaviorNone.
+		// WebKit's header has it only for apps that need macOS 15 or later. -1 is NSWritingToolsBehaviorNone.
 		if ([c respondsToSelector:@selector(setWritingToolsBehavior:)]) [c setWritingToolsBehavior:-1];
 
 		WKPreferences *p = c.preferences;
