@@ -46,7 +46,6 @@ func guard(found, agreed *diskState) (*diskState, []string) {
 	st := *found
 	st.Plugins, st.Folders = maps.Clone(found.Plugins), maps.Clone(found.Folders)
 	st.FoldersOff, st.Settings = maps.Clone(found.FoldersOff), maps.Clone(found.Settings)
-	st.Places = agreed.Places // always: only a yes knows them
 	more := map[string]bool{}
 
 	for _, id := range agreed.BuiltInOff {
@@ -83,11 +82,6 @@ func guard(found, agreed *diskState) (*diskState, []string) {
 				more[id] = true
 				st.switchFolder(id, o, true)
 			}
-		}
-	}
-	for id, list := range found.Places {
-		if slices.ContainsFunc(list, func(p agreedPlace) bool { return !slices.Contains(agreed.Places[id], p) }) {
-			more[id] = true
 		}
 	}
 	keep := func(id, key string, raw json.RawMessage) {

@@ -3,6 +3,7 @@ package plugin
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -130,7 +131,7 @@ func (st *diskState) setPlace(id string, p agreedPlace) {
 }
 
 func (st *diskState) setPlaces(id string, list []agreedPlace) {
-	if st.Places == nil {
+	if st.Places = maps.Clone(st.Places); st.Places == nil { // it can be shared with what was read
 		st.Places = map[string][]agreedPlace{}
 	}
 	if st.Places[id] = list; len(list) == 0 {

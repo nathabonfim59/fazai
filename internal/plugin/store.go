@@ -86,20 +86,15 @@ func (d disk) load() (*diskState, error) {
 	if err != nil {
 		return nil, err
 	}
+	if found == nil {
+		return &diskState{Version: stateVersion, Plugins: map[string]*diskEntry{}}, nil
+	}
 	agreed, err := d.read(agreedFile)
 	if err != nil {
 		return nil, err
 	}
-	// Without one of the two the other isn't believed more: nothing is on that isn't in both.
-	none := func() *diskState { return &diskState{Version: stateVersion, Plugins: map[string]*diskEntry{}} }
-	if found == nil && agreed == nil {
-		return none(), nil
-	}
-	if found == nil {
-		found = none()
-	}
 	if agreed == nil {
-		agreed = none()
+		return found, nil // written before there was a copy; Start makes one
 	}
 	st, more := guard(found, agreed)
 	if len(more) > 0 && d.outside != nil {

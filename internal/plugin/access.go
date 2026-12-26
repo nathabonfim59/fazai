@@ -367,7 +367,7 @@ func (st *diskState) choices(id string) choices {
 func (st *diskState) forget(id string) {
 	delete(st.Folders, id)
 	delete(st.FoldersOff, id)
-	delete(st.Places, id)
+	st.setPlaces(id, nil)
 	delete(st.Settings, id)
 }
 

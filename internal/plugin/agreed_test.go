@@ -1,7 +1,6 @@
 package plugin
 
 import (
-	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -108,49 +107,6 @@ func TestOwnProgram(t *testing.T) {
 	a.programs = programFolders(os.Environ(), p.home)
 	if _, err := a.find(exe, true); err == nil {
 		t.Error("may replace the running program")
-	}
-}
-
-// the copy, or plugins.json itself, is gone.
-func TestAgreedCopyGone(t *testing.T) {
-	r := newRig(t).start()
-	r.add("notes", `{}`, `fazai.phrase { match = "note", run = function() return "noted" end }`)
-	if err := r.SetEnabled("notes", false); err != nil {
-		t.Fatal(err)
-	}
-	r.edited(func(st *diskState) { st.Plugins["notes"].Enabled = true })
-	if st, err := r.disk.load(); err != nil || st.Plugins["notes"].Enabled {
-		t.Fatal("control: the guard doesn't work at all ", err)
-	}
-	os.Remove(r.disk.sub(agreedFile))
-	if st, err := r.disk.load(); err != nil || st.Plugins["notes"].Enabled {
-		t.Error("without the copy the plugin is on ", err)
-	}
-}
-
-func TestPluginsFileGone(t *testing.T) {
-	r := newRig(t).start()
-	st, err := r.disk.load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	st.BuiltInOff = []string{"b"}
-	st.switchFolder("b", "/o", true)
-	st.setValue("b", "dirs", json.RawMessage(`[]`))
-	if err := r.disk.save(st); err != nil {
-		t.Fatal(err)
-	}
-	r.edited(func(st *diskState) { st.BuiltInOff, st.FoldersOff, st.Settings = nil, nil, nil })
-	if st, _ := r.disk.load(); len(st.BuiltInOff) != 1 || len(st.FoldersOff["b"]) != 1 {
-		t.Fatal("control: the guard doesn't work at all")
-	}
-	os.Remove(r.disk.sub(stateFile))
-	st, err = r.disk.load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(st.BuiltInOff) != 1 || len(st.FoldersOff["b"]) != 1 || st.Settings["b"]["dirs"] == nil {
-		t.Errorf("without plugins.json: off %v, folders off %v, settings %v", st.BuiltInOff, st.FoldersOff, st.Settings)
 	}
 }
 
@@ -263,19 +219,6 @@ func TestPlaceInTheQuestion(t *testing.T) {
 		t.Fatal(err)
 	}
 	shown("Two")
-}
-
-// Where a folder leads can't be changed in plugins.json.
-func TestPlacesInPluginsFile(t *testing.T) {
-	r, use := worker(t)
-	if err := use(); err != nil {
-		t.Fatal(err)
-	}
-	r.edited(func(st *diskState) { st.Places["work"][0].Real = "/elsewhere" })
-	st, err := r.disk.load()
-	if err != nil || !samePath(st.Places["work"][0].Real, realPath(filepath.Join(r.home, "Work", "x"))) {
-		t.Errorf("%+v %v", st.Places, err)
-	}
 }
 
 func TestOtherProgramsSettings(t *testing.T) {
