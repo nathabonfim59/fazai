@@ -28,6 +28,8 @@ char *fz_ui_web_place(void *web, double x, double y, double w, double h);
 void fz_ui_web_show(void *web, int on);
 void fz_ui_web_focus(void *web, int on);
 void fz_ui_web_menus(void *web, int hold);
+// Has the page believe that the pointer left, and keeps it there while on.
+void fz_ui_web_mute(void *web, int on);
 char *fz_ui_web_memory(void *web, int64_t *bytes);
 // Ends the page and its process, hung or not.
 void fz_ui_web_free(void *web);
@@ -42,5 +44,10 @@ void fz_ui_web_refuse(void *web, uint64_t task);
 // For tests: the page's processes, and the main loop run for a while.
 void fz_ui_web_pids(void *web, int *page, int *gpu);
 void fz_ui_web_run(double seconds);
+// A click as the user's, or ⌘ and a key, handed to the view's window; and how many tracking areas
+// the page has.
+void fz_ui_web_click(void *web, double x, double y);
+void fz_ui_web_press(void *web, const char *key, int code);
+int fz_ui_web_areas(void *web);
 
 #endif

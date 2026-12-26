@@ -57,6 +57,8 @@ type Web interface {
 	Focus()
 	Blur()
 	HoldMenus(on bool)
+	// Mute keeps the pointer from the page, which believes it left.
+	Mute(on bool)
 	// Memory is what the processes that work for the page use, in bytes; 0 before there are any.
 	Memory() (int64, error)
 	Close()

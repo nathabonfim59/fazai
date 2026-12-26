@@ -49,6 +49,7 @@ func (w *fakeWeb) Show(on bool)              { w.say("show %t", on) }
 func (w *fakeWeb) Focus()                    { w.say("focus") }
 func (w *fakeWeb) Blur()                     { w.say("blur") }
 func (w *fakeWeb) HoldMenus(on bool)         { w.say("hold %t", on) }
+func (w *fakeWeb) Mute(on bool)              { w.say("mute %t", on) }
 func (w *fakeWeb) Memory() (int64, error)    { return w.memory, w.blind }
 func (w *fakeWeb) Close()                    { w.closed = true }
 func (w *fakeWeb) Finish(task uint64)        { w.at(task).finished = true }
@@ -264,7 +265,7 @@ func TestAnotherPageAfterACrash(t *testing.T) {
 	}
 	r.Load("<b>", "")
 	w := r.last()
-	if w == old || !slices.Equal(w.calls, []string{"place {0 40 300 200}", "hold true", "show true", "focus", "load " + page.URI}) {
+	if w == old || !slices.Equal(w.calls, []string{"place {0 40 300 200}", "hold true", "mute true", "show true", "focus", "load " + page.URI}) {
 		t.Fatalf("the next one was told %q", w.calls)
 	}
 	old.ev.Finished()
@@ -466,9 +467,9 @@ func TestTheWindowAndThePage(t *testing.T) {
 	}{
 		{func() { r.Show(true) }, nil},
 		{func() { r.Window(true, false) }, []string{"hold false", "show true"}},
-		{func() { r.Window(true, true) }, []string{"hold true"}},
+		{func() { r.Window(true, true) }, []string{"hold true", "mute true"}},
 		{func() { r.HoldMenus(true) }, nil},
-		{func() { r.Window(true, false) }, nil},
+		{func() { r.Window(true, false) }, []string{"mute false"}},
 		{func() { r.HoldMenus(false) }, []string{"hold false"}},
 		{func() { r.Show(false) }, []string{"show false"}},
 		{func() { r.Show(true) }, []string{"show true"}},

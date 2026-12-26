@@ -150,6 +150,12 @@ func (w *Web) HoldMenus(on bool) {
 	}
 }
 
+func (w *Web) Mute(on bool) {
+	if w.ref != nil {
+		C.fz_ui_web_mute(w.ref, flag(on))
+	}
+}
+
 func (w *Web) Respond(task uint64, status int, headers map[string]string) bool {
 	if w.ref == nil {
 		return false
@@ -202,6 +208,17 @@ func (w *Web) pids() (page, gpu int) {
 	C.fz_ui_web_pids(w.ref, &p, &g)
 	return int(p), int(g)
 }
+
+// click, press and areas are for tests; see web.h.
+func (w *Web) click(x, y float64) { C.fz_ui_web_click(w.ref, C.double(x), C.double(y)) }
+
+func (w *Web) press(key string, code int) {
+	k := C.CString(key)
+	defer C.free(unsafe.Pointer(k))
+	C.fz_ui_web_press(w.ref, k, C.int(code))
+}
+
+func (w *Web) areas() int { return int(C.fz_ui_web_areas(w.ref)) }
 
 // runLoop runs the main thread's events for a while, for tests that have no application.
 func runLoop(d time.Duration) { C.fz_ui_web_run(C.double(d.Seconds())) }

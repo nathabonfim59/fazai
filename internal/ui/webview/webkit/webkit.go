@@ -82,6 +82,7 @@ type View struct {
 	shown  bool
 	since  time.Time // when it was last shown
 	shut   bool      // no menus
+	muted  bool      // no pointer
 	blind  int
 	closed bool
 	stop   chan struct{}
@@ -176,6 +177,7 @@ func (e engine) Load() {
 		v.web, v.blind = web, 0
 		v.log("place a page", web.Place(v.at))
 		web.HoldMenus(v.shut)
+		web.Mute(v.muted)
 		web.Show(v.shown)
 		if v.focus {
 			web.Focus()
@@ -319,7 +321,8 @@ func (v *View) HoldMenus(on bool) {
 }
 
 // Window follows the page's window on and off the screen, and to letting clicks through. What a
-// page has open is a window of its own, which neither would reach.
+// page has open is a window of its own, which neither would reach. Clicks go through it while
+// fazai uses the pointer, and the page is to notice nothing of that.
 func (v *View) Window(visible, through bool) {
 	v.visible, v.through = visible, through
 	v.sync()
@@ -330,6 +333,11 @@ func (v *View) sync() {
 	if shut != v.shut {
 		if v.shut = shut; v.web != nil {
 			v.web.HoldMenus(shut)
+		}
+	}
+	if v.through != v.muted {
+		if v.muted = v.through; v.web != nil {
+			v.web.Mute(v.muted)
 		}
 	}
 	if shown != v.shown {

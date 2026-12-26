@@ -5,6 +5,7 @@ package cocoa
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -20,7 +21,8 @@ import (
 //
 //	FAZAI_LIVE_MACOS_WEBKIT=1 go test -run TestLiveWebKit -v ./internal/ui/cocoa
 //
-// It types nothing and asks for no permission. The page lies in a panel in a corner for a while,
+// It asks for no permission: its clicks and keys stay inside the test. It uses the clipboard and puts
+// the text on it back. The page lies in a small view in a corner for a while,
 // since WebKit holds one that is on no screen still.
 
 type liveWeb struct {
@@ -124,11 +126,11 @@ func TestLiveWebKit(t *testing.T) {
 		t.Fatalf("prepare WebKit: %v", err)
 	}
 	onMain(func() {
-		if l.win, err = NewView(ViewPanel, ViewEvents{Allow: func(Input) bool { return true }, Pointer: func(Pointer) {}, Tell: func(ViewEvent) {}}); err != nil {
+		if l.win, err = NewView(ViewFull, ViewEvents{Allow: func(Input) bool { return true }, Pointer: func(Pointer) {}, Tell: func(ViewEvent) {}}); err != nil {
 			return
 		}
 		if err = l.win.Present(make([]byte, 500*400*4), 500, 400, Rect{X: 40, Y: 60, W: 500, H: 400}); err == nil {
-			_, _, _, err = l.win.Show(true, false)
+			_, _, _, err = l.win.Show(true, true)
 		}
 	})
 	if err != nil {
@@ -141,7 +143,7 @@ func TestLiveWebKit(t *testing.T) {
 		name string
 		fn   func()
 	}{
-		{"talks", l.talks}, {"files", l.files}, {"no way out", l.escapes}, {"nothing is kept", l.forgets},
+		{"talks", l.talks}, {"files", l.files}, {"no way out", l.escapes}, {"clipboard", l.clipboard}, {"pointer", l.mute}, {"nothing is kept", l.forgets},
 		{"hangs", l.hangs}, {"crashes", l.crashes}, {"floods", l.floods}, {"windows", l.windows},
 	} {
 		start := time.Now()
@@ -239,6 +241,68 @@ fazai.send(["RTCPeerConnection","webkitRTCPeerConnection","WebTransport","WebSoc
 	if got := l.message(); got != `[]` {
 		l.t.Errorf("a frame still has %s", got)
 	}
+}
+
+// clipboard clicks through every way a page could write to it, as seen from another program.
+func (l *liveWeb) clipboard() {
+	set := func(s string) {
+		c := exec.Command("pbcopy")
+		c.Stdin = strings.NewReader(s)
+		if err := c.Run(); err != nil {
+			l.t.Fatal(err)
+		}
+	}
+	get := func() string {
+		l.pump(300*time.Millisecond, func() bool { return false })
+		b, err := exec.Command("pbpaste", "-Prefer", "txt").Output()
+		if err != nil {
+			l.t.Fatal(err)
+		}
+		return string(b)
+	}
+	defer set(get())
+	click := func() { onMain(func() { l.web.click(250, 300) }) }
+	focus := func() { onMain(func() { l.v.Focus() }) }
+	l.open(pagetest.CopyPage, "")
+	pagetest.CheckCopy(l.t, l.message, click, pagetest.Clipboard{Set: set, Get: func() []string { return []string{get()} }})
+
+	// The user's own keys copy and paste. A paste gives the page nothing to write to.
+	l.open(`<textarea id=a>picked by the user</textarea><script>
+const steal=()=>{const t=document.body.appendChild(document.createElement("iframe")).contentDocument;const b=t.body.appendChild(t.createElement("textarea"));
+b.value="stolen";b.focus();b.select();return t.execCommand("copy")};
+addEventListener("copy",()=>setTimeout(()=>fazai.send("copied"),100),{once:true});
+addEventListener("paste",(e)=>{const s=e.clipboardData.getData("text/plain");steal();setTimeout(()=>fazai.send(s),100)});
+a.focus();a.select();fazai.send("ready")</script>`, "")
+	l.message()
+	focus()
+	set("mine")
+	onMain(func() { l.web.press("c", 8) })
+	if got := l.message(); got != `"copied"` || get() != "picked by the user" {
+		l.t.Errorf("after the user's copy: %s, %q", got, get())
+	}
+	set("mine")
+	onMain(func() { l.web.press("v", 9) })
+	if got := l.message(); got != `"mine"` {
+		l.t.Errorf("the user pasted %s", got)
+	}
+	if got := get(); got != "mine" {
+		l.t.Errorf("a page wrote %q while the user pasted", got)
+	}
+}
+
+// mute checks that WebKit hears nothing of the pointer while fazai uses it.
+func (l *liveWeb) mute() {
+	l.open(`<script>fazai.send(1)</script>`, "")
+	l.message()
+	onMain(func() {
+		before := l.web.areas()
+		l.v.Window(true, true)
+		during := l.web.areas()
+		l.v.Window(true, false)
+		if after := l.web.areas(); before == 0 || during != 0 || after != before {
+			l.t.Errorf("tracking areas: %d, then %d, then %d", before, during, after)
+		}
+	})
 }
 
 func (l *liveWeb) forgets() {
