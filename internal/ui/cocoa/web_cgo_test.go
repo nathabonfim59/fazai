@@ -18,7 +18,7 @@ import (
 
 // Proof of plugins' own pages with the real WKWebView:
 //
-//	FAZAI_LIVE_WEBVIEW=1 go test -run TestLiveWebKit -v ./internal/ui/cocoa
+//	FAZAI_LIVE_MACOS_WEBKIT=1 go test -run TestLiveWebKit -v ./internal/ui/cocoa
 //
 // It types nothing and asks for no permission. The page lies in a panel in a corner for a while,
 // since WebKit holds one that is on no screen still.
@@ -75,6 +75,7 @@ func (l *liveWeb) open(html, assets string) {
 		})
 		l.v.Place(webkit.Rect{X: 0, Y: 40, W: 500, H: 360})
 		l.v.Show(true)
+		l.v.Window(true, false)
 	})
 }
 
@@ -105,8 +106,8 @@ func (l *liveWeb) became(want page.State, d time.Duration) {
 }
 
 func TestLiveWebKit(t *testing.T) {
-	if os.Getenv("FAZAI_LIVE_WEBVIEW") != "1" {
-		t.Skip("set FAZAI_LIVE_WEBVIEW=1 to start the real WebKit")
+	if os.Getenv("FAZAI_LIVE_MACOS_WEBKIT") != "1" {
+		t.Skip("set FAZAI_LIVE_MACOS_WEBKIT=1 to start the real WebKit")
 	}
 	l := &liveWeb{t: t, posts: make(chan func(), 10000)}
 	prepared := make(chan error, 1)

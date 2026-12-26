@@ -23,7 +23,7 @@ static void *fz_ui_looks_changed = &fz_ui_looks_changed;
 
 @interface FZUIView ()
 @property(nonatomic) FZUIViewContent *pixels;
-@property(nonatomic, weak) NSView *page, *leader;
+@property(nonatomic, weak) NSView *page;
 @end
 
 static FZUIView *fz_ui_view_of(NSView *v) { return (FZUIView *)v.window; }

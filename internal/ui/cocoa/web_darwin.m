@@ -395,7 +395,11 @@ char *fz_ui_web_place(void *web, double x, double y, double w, double h) {
 
 void fz_ui_web_show(void *web, int on) {
 	@autoreleasepool { @try {
-		fz_ui_web_of(web).hidden = !on;
+		FZUIWeb *w = fz_ui_web_of(web);
+		FZUIView *v = (FZUIView *)w.window;
+		w.hidden = !on;
+		// AppKit takes the keyboard from a view that is hidden, and gives it back to none.
+		if (on && v.leader == w) [v lead:w];
 		if (!on) fz_ui_web_menus(web, -1);
 	FZ_UI_QUIET
 }

@@ -13,6 +13,7 @@
 - (void)host:(NSView *)page radius:(double)radius;
 - (void)unhost:(NSView *)page;
 - (void)lead:(NSView *)page;
+@property(nonatomic, weak) NSView *leader;
 @end
 
 #endif
