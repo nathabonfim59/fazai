@@ -5,6 +5,13 @@ on:
     branches: [main]
   pull_request:
   workflow_call:
+  # Started by hand by somebody who may write to this repository. Only this has "live".
+  workflow_dispatch:
+    inputs:
+      live:
+        description: Run the live Windows and macOS tests too (windows-live, macos-live)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -198,3 +205,260 @@ jobs:
           kill -INT "$pid"
           wait "$pid"
           grep -q approval_requested demo.log
+
+  windows-live:
+    # The tests that click, type and take the focus for real. They need an administrator's marker
+    # that says "this machine is thrown away" (internal/winsys/sandbox_gate.go), and a runner is
+    # one: GitHub deletes it after the job. So the marker is made here and nowhere else: no script
+    # in this repository makes it, and the first step stops on any machine that isn't GitHub's.
+    #
+    # Only by hand: for a push, a pull request and a release "inputs.live" is empty. Read-only
+    # token, no secrets, nothing put in a cache.
+    if: inputs.live
+    runs-on: windows-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    env:
+      CGO_ENABLED: '0'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # A self-hosted runner may carry the same label, and "act" runs workflows on one's own computer.
+      - name: Only on GitHub's throwaway machine
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:ACT -or -not $env:ImageOS -or -not $env:ImageVersion) {
+            throw 'the live tests take over the mouse and keyboard: they run on GitHub-hosted runners only'
+          }
+          "image $env:ImageOS $env:ImageVersion"
+      - uses: actions/checkout@v7
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      # Microsoft's own installer, which always gets the current version: its signature is checked,
+      # since its content can't be pinned.
+      - name: WebView2 runtime
+        run: |
+          $client = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          function Get-Runtime {
+            foreach ($k in "HKLM:\SOFTWARE\WOW6432Node\$client", "HKLM:\SOFTWARE\$client", "HKCU:\Software\$client") {
+              $v = (Get-ItemProperty -LiteralPath $k -Name pv -ErrorAction SilentlyContinue)?.pv
+              if ($v -and $v -ne '0.0.0.0') { return $v }
+            }
+          }
+          if (-not (Get-Runtime)) {
+            $setup = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup
+            $sig = Get-AuthenticodeSignature -LiteralPath $setup
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '(^|, )O=Microsoft Corporation(,|$)') {
+              throw "the WebView2 installer isn't signed by Microsoft: $($sig.Status)"
+            }
+            $p = Start-Process -FilePath $setup -ArgumentList '/silent', '/install' -PassThru -Wait
+            if ($p.ExitCode -ne 0) { throw "the WebView2 installer failed (exit $($p.ExitCode))" }
+          }
+          $v = Get-Runtime
+          if (-not $v) { throw 'there is no WebView2 runtime' }
+          "WebView2 $v"
+      # An elevated administrator owns what they make as the Administrators group, which is what the
+      # gate asks for. If the owner is another here, find out why: don't change the owner, or the
+      # gate, to get past it.
+      - name: Mark this machine as thrown away
+        run: |
+          $marker = 'C:\ProgramData\fazai-disposable-test-vm'
+          $null = New-Item -ItemType File -Path $marker
+          $owner = (Get-Acl -LiteralPath $marker).GetOwner([Security.Principal.SecurityIdentifier]).Value
+          "owner $owner"
+          if ($owner -notin 'S-1-5-32-544', 'S-1-5-18') { throw "the marker belongs to $owner, not to the administrators" }
+      # Each test in a process of its own, one after another, since they share one desktop. A test
+      # that skips fails the job: here every one of them has to run.
+      - name: Live tests
+        timeout-minutes: 50
+        env:
+          FAZAI_LIVE_WIN32: '1'
+          FAZAI_LIVE_WIN32_INPUT: '1'
+          FAZAI_LIVE_WEBVIEW: '1'
+          FAZAI_LIVE_SHOTS: ${{ runner.temp }}\signals
+          FAZAI_LIVE_WEBVIEW_HOLD: ${{ runner.temp }}\signals\page
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
+          $plan = [ordered]@{
+            'internal/winsys/wintest'  = 'TestSandboxWindow', 'TestOpenRejectsBadText'
+            'internal/winsys'          = , 'TestSandboxClipboardRoundTrip'
+            'internal/desktop/win32'   = 'TestLiveCapture', 'TestSandboxInput'
+            'internal/desktop/uia'     = 'TestSandboxActions', 'TestSandboxPasswordNotRead'
+            'internal/takeover'        = 'TestLiveHooks', 'TestLiveHookLoopObservesQuitWithoutWMQuit', 'TestLiveHooksComeBack'
+            'internal/ui/webview'      = , 'TestLiveWebView2'
+            'internal/ui/winhud'       = 'TestRunShowsAQuestionWithoutActivationAndCleansUp', 'TestSandboxHUD', 'TestLivePaging',
+              'TestLiveSettingsWindow', 'TestLiveTrayOpensTheSettingsWindow', 'TestLiveTrayMenuLeavesTheScreenForGuards',
+              'TestLivePluginsWindow', 'TestLivePrompt', 'TestLiveStage', 'TestLiveStageWindow', 'TestLiveStagePanel', 'TestLiveStagePage'
+          }
+          $out = Join-Path $env:RUNNER_TEMP 'live'
+          $signals = $env:FAZAI_LIVE_SHOTS
+          $null = New-Item -ItemType Directory -Force -Path $out, $signals
+
+          # Pictures of the whole screen: every two seconds, and when a test asks for one by making a
+          # file. What fazai leaves out of captures is missing in them too.
+          $now = [hashtable]::Synchronized(@{ Test = 'before'; Stop = $false })
+          $camera = Start-ThreadJob -ArgumentList $now, $out, $signals -ScriptBlock {
+            param($now, $out, $signals)
+            Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+            $n = 0; $next = [DateTime]::MinValue
+            while (-not $now.Stop) {
+              $asked = Get-ChildItem -LiteralPath $signals -File | Select-Object -First 1
+              if ($asked -or [DateTime]::UtcNow -ge $next) {
+                $n++
+                $name = '{0}-{1:d4}{2}.png' -f $now.Test, $n, $(if ($asked) { "-$($asked.Name)" })
+                try {
+                  $b = [Windows.Forms.SystemInformation]::VirtualScreen
+                  $bmp = [Drawing.Bitmap]::new($b.Width, $b.Height)
+                  $g = [Drawing.Graphics]::FromImage($bmp)
+                  $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
+                  $bmp.Save((Join-Path $out $name), [Drawing.Imaging.ImageFormat]::Png)
+                  $g.Dispose(); $bmp.Dispose()
+                }
+                catch { "no picture ${name}: $_" }
+                if ($asked) { Remove-Item -LiteralPath $asked.FullName }
+                $next = [DateTime]::UtcNow.AddSeconds(2)
+              }
+              Start-Sleep -Milliseconds 100
+            }
+          }
+          Start-Sleep -Seconds 3
+
+          $bad = 0
+          '| test | result |', '|---|---|' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          foreach ($pkg in $plan.Keys) {
+            $exe = Join-Path $env:RUNNER_TEMP "$($pkg -replace '/', '-').test.exe"
+            go test -c -o $exe "./$pkg"
+            $built = $LASTEXITCODE -eq 0
+            foreach ($test in $plan[$pkg]) {
+              $result = 'does not compile'
+              if ($built) {
+                $now.Test = $test
+                $log = Join-Path $out "$test.log"
+                Push-Location $pkg
+                & $exe '-test.v' '-test.count=1' '-test.timeout=8m' "-test.run=^$test$" *> $log
+                $code = $LASTEXITCODE
+                Pop-Location
+                # The tests print their own pictures as a line of base64 between two markers.
+                $keep = [Collections.Generic.List[string]]::new()
+                $scene = $null
+                foreach ($line in Get-Content -LiteralPath $log) {
+                  if ($line -cmatch '^### FAZAI-PNG-BEGIN scene=([A-Za-z0-9._-]+)') { $scene = $Matches[1]; $keep.Add("(picture $scene)"); continue }
+                  if ($line -ceq '### FAZAI-PNG-END') { continue }
+                  if ($scene) { [IO.File]::WriteAllBytes((Join-Path $out "$test-$scene.png"), [Convert]::FromBase64String($line)); $scene = $null; continue }
+                  $keep.Add($line)
+                }
+                Set-Content -LiteralPath $log -Value $keep
+                $passed = $keep -cmatch "^--- PASS: $test "
+                $result = if ($code -eq 0 -and $passed) { 'pass' } elseif ($keep -cmatch "^--- SKIP: $test ") { 'SKIPPED' } else { "FAILED (exit $code)" }
+                "::group::$test $result"; $keep; '::endgroup::'
+              }
+              if ($result -ne 'pass') { $bad++ }
+              "| $test | $result |" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            }
+          }
+          $now.Stop = $true
+          try { $camera | Wait-Job -Timeout 30 | Receive-Job } catch { "the camera failed: $_" } # only pictures are lost
+          if ($bad) { throw "$bad live tests did not pass" }
+      - name: Upload logs and pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: live-windows
+          path: ${{ runner.temp }}/live/
+          if-no-files-found: warn
+          retention-days: 14
+
+  macos-live:
+    # The live macOS tests that need no permission of the user's: plugins' pages in the real WebKit,
+    # the real HUD on the screen, and the list of windows. By hand and on GitHub's machines only, as
+    # windows-live. Left out, since nobody can press "Allow" there: TestLiveCapture (Screen
+    # Recording), TestLiveSnapshot (Accessibility), TestLiveInput (Accessibility) and TestLiveTap
+    # (Input Monitoring). fazai's shortcuts, which the HUD's test turns off, stay unproven too.
+    if: inputs.live
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Only on GitHub's throwaway machine
+        run: |
+          if [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ] || [ -n "${ACT:-}" ] || [ -z "${ImageOS:-}" ] || [ -z "${ImageVersion:-}" ]; then
+            echo "the live tests show windows and use the clipboard: they run on GitHub-hosted runners only" >&2
+            exit 1
+          fi
+          echo "image $ImageOS $ImageVersion"
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Live tests
+        timeout-minutes: 25
+        env:
+          FAZAI_LIVE_MACOS_WEBKIT: '1'
+          FAZAI_LIVE_MACOS_UI: '1'
+          FAZAI_LIVE_MACOS_DESKTOP: '1' # with -run for TestLiveWindows alone
+        run: |
+          out="$RUNNER_TEMP/live"; mkdir -p "$out"; bad=0
+          printf '| test | result |\n|---|---|\n' >> "$GITHUB_STEP_SUMMARY"
+          live() { # package, test: one that skips fails the job
+            local result=pass
+            go test -count=1 -v -timeout 10m -run "^$2\$" "./$1" 2>&1 | tee "$out/$2.log" || result=FAILED
+            grep -q "^--- PASS: $2 " "$out/$2.log" || result=FAILED
+            grep -q "^--- SKIP: $2 " "$out/$2.log" && result=SKIPPED
+            [ "$result" = pass ] || bad=$((bad+1))
+            echo "| $2 | $result |" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          live internal/desktop/macos TestLiveWindows
+          live internal/ui/cocoa TestLiveWebKit
+          live internal/ui/winhud TestLiveMacHUD
+          [ "$bad" = 0 ]
+      # Once more, for the pictures only: without Screen Recording macOS may leave the windows out, or
+      # put its question over them, which mustn't reach the tests that count.
+      - name: Pictures
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          FAZAI_LIVE_MACOS_UI: '1'
+        run: |
+          out="$RUNNER_TEMP/live"; mkdir -p "$out"
+          go test -c -o "$RUNNER_TEMP/winhud.test" ./internal/ui/winhud
+          (cd internal/ui/winhud && exec "$RUNNER_TEMP/winhud.test" -test.run '^TestLiveMacHUD$' -test.timeout 2m) &
+          pid=$!
+          for n in $(seq -w 1 40); do
+            kill -0 "$pid" 2>/dev/null || break
+            screencapture -x "$out/hud-$n.png" || true
+            sleep 0.3
+          done
+          wait "$pid"
+      - name: Upload logs and pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: live-${{ matrix.runner }}
+          path: ${{ runner.temp }}/live/
+          if-no-files-found: warn
+          retention-days: 14
