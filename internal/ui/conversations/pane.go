@@ -37,12 +37,14 @@ const (
 	PartRetry
 	PartFull // shows every step in full
 	PartTranscript
+	PartStep // opens or closes the step the user is at
 	PartCount
 )
 
 // PartState is what a part shows. Every word in it is safe to show as plain text.
 type PartState struct {
 	Text            string
+	Name            string // for assistive technology, when Text isn't enough by itself
 	Hint            string // what it does, for assistive technology alone
 	Hidden, Off, On bool
 }
@@ -88,6 +90,8 @@ type Pane struct {
 	compact bool
 	front   bool // compact: the transcript is in front of the list
 	focus   Part // to focus once, or -1
+	caret   int  // the user's place in the text, as of the last SyncText
+	step    int  // the step with more to show there, by message, or -1
 	tick    func()
 	up      bool
 }
@@ -95,7 +99,7 @@ type Pane struct {
 // NewPane builds the page. post runs a function on the UI thread later and reports whether it will;
 // changed says that the page or the transcript has something new. Sync has the transcript follow.
 func NewPane(ctl core.Controller, post func(func()) bool, changed func()) *Pane {
-	p := &Pane{now: time.Now, changed: changed, focus: -1}
+	p := &Pane{now: time.Now, changed: changed, focus: -1, step: -1}
 	p.after = func(d time.Duration, fn func()) func() {
 		t := time.AfterFunc(d, func() { post(fn) })
 		return func() { t.Stop() }
@@ -184,7 +188,7 @@ func (p *Pane) Heir(page Sheet, had Part) Part {
 	switch had {
 	case PartCancel, PartConfirm:
 		next = append([]Part{PartDelete, PartBack}, next...)
-	case PartFull:
+	case PartFull, PartStep:
 		next = append([]Part{PartTranscript}, next...)
 	}
 	for _, c := range next {
@@ -221,6 +225,11 @@ func (p *Pane) Click(c Part, on bool) {
 	case PartFull:
 		p.text.openAll(on)
 		p.changed()
+	case PartStep:
+		if i := p.step; i >= 0 && i < len(p.text.shown) && hasMore(p.text.shown[i]) {
+			p.text.flip(i)
+			p.changed()
+		}
 	}
 }
 
@@ -292,6 +301,13 @@ func (p *Pane) Link(at int) {
 	}
 }
 
+// CaretMoved is the user going to another place in the text.
+func (p *Pane) CaretMoved(at int) {
+	if !p.closed && p.text.stepAt(at) != p.step {
+		p.changed()
+	}
+}
+
 // IsLink reports whether a place in the text is on what looks like a link.
 func (p *Pane) IsLink(at int) bool { return p.text.link(at, p.now()) }
 
@@ -311,6 +327,7 @@ func (p *Pane) SyncText(doc Doc) {
 	case d.ID != p.text.id || d.State != DetailLoading:
 		p.text.show(doc, d.ID, nil, p.now())
 	}
+	p.caret = doc.Caret()
 }
 
 // Sheet is the page as it is now. Call SyncText first.
@@ -374,6 +391,18 @@ func (p *Pane) Page() Sheet {
 	page.Parts[PartTranscript] = PartState{Text: copybook.Text(copybook.ConversationsTranscript), Hidden: !has || len(p.text.shown) == 0}
 	if long {
 		page.Parts[PartTranscript].Hint = copybook.Text(copybook.ConversationsTranscriptHint)
+	}
+	if p.step = -1; !page.Parts[PartTranscript].Hidden {
+		p.step = p.text.stepAt(p.caret)
+	}
+	if p.step >= 0 {
+		k := copybook.ConversationsShowMore
+		if p.text.open[p.step] {
+			k = copybook.ConversationsShowLess
+		}
+		say(PartStep, k, true).Name = copybook.ConversationsStepA11y(k, oneLine(stepLabels(p.text.shown[p.step].Step).title))
+	} else {
+		page.Parts[PartStep].Hidden = true
 	}
 	return page
 }

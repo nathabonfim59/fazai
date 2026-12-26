@@ -201,6 +201,8 @@ type FormEvents struct {
 	Pressed func(code uint16, mods uint64, by Action) bool
 	// Resigned is the window losing the keyboard. It may be nil.
 	Resigned func()
+	// Moved is the selection of a ControlStory changing. It may be nil.
+	Moved func()
 	// Left is a field losing the keyboard to another control. It may be nil.
 	Left func(id int, by Action)
 }

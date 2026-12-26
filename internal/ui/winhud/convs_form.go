@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/nathabonfim59/fazai/internal/ui/conversations"
+	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 )
 
 // The conversations window apart from the system: conversations.Pane says what is on the page, this
@@ -65,6 +66,7 @@ var convSpecs = [conversations.PartCount]convSpec{
 	conversations.PartRetry:      {kind: convButton},
 	conversations.PartFull:       {kind: convCheck},
 	conversations.PartTranscript: {kind: convStory},
+	conversations.PartStep:       {kind: convButton},
 }
 
 // convOps is a window's native controls, one for each part, on its UI thread.
@@ -215,12 +217,24 @@ func layoutConvs(page conversations.Sheet, w, h int, m convMetrics) (at convRect
 	}
 	status(conversations.PartStatus, conversations.PartWhy, conversations.PartRetry, left, right-left)
 	if shows(conversations.PartFull) {
+		// The step's button is at the right, with room kept for it: nothing moves when it comes.
+		bw := 0
+		for _, k := range []copybook.Key{copybook.ConversationsShowMore, copybook.ConversationsShowLess} {
+			tw, _ := m.size(conversations.PartStep, copybook.Text(k), 0)
+			bw = max(bw, dev(plugButtonW), tw+dev(plugPad))
+		}
+		if shows(conversations.PartStep) {
+			put(conversations.PartStep, right-bw, y, bw, buttonH)
+		}
+		most := right - bw - gap - left
 		mark := dev(plugMark)
 		tw, _ := m.size(conversations.PartFull, text(conversations.PartFull), 0)
-		tw = min(tw+mark, right-left)
+		tw = min(tw+mark, most)
 		_, th := m.size(conversations.PartFull, text(conversations.PartFull), max(1, tw-mark))
-		put(conversations.PartFull, left, y, tw, max(th, dev(plugMarkH)))
-		y = at[conversations.PartFull].y1 + gap
+		th = max(th, dev(plugMarkH))
+		rowH := max(th, buttonH)
+		put(conversations.PartFull, left, y+(rowH-th)/2, tw, th)
+		y += rowH + gap
 	}
 	if shows(conversations.PartTranscript) {
 		put(conversations.PartTranscript, left, y, right-left, bottom-y)

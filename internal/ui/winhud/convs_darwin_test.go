@@ -169,3 +169,33 @@ func TestMacConvsFollowTheTheme(t *testing.T) {
 		}
 	})
 }
+
+// The step where the selection is has a button, named for VoiceOver by what it does and to what.
+func TestMacConvsStepButton(t *testing.T) {
+	r := newMacConvsRig(t)
+	r.past.mu.Lock()
+	r.past.list[0].Messages = append(r.past.list[0].Messages, core.Message{Role: core.RoleStep, At: convNow, Step: &core.Step{
+		ID: "s", Title: "Ran a command", Detail: strings.Repeat("a line\n", 9) + "the last", Status: core.StepOK,
+	}})
+	r.past.mu.Unlock()
+	r.ctl.events <- r.past.say(core.RoleAssistant, "before")
+	r.until("the step", func() bool { return strings.Contains(r.f.said(), "Show more") })
+	id := convID(conversations.PartStep)
+	r.main(func() {
+		if !r.state(conversations.PartStep).Hidden {
+			t.Error("there is a button with the selection on no step")
+		}
+		text := r.f.said()
+		r.f.caret = len(utf16.Encode([]rune(text[:strings.Index(text, "Show more")])))
+		r.f.ev.Moved()
+	})
+	r.until("the button", func() bool { return !r.state(conversations.PartStep).Hidden })
+	for _, want := range []string{"Show less", "Show more"} {
+		r.press(conversations.PartStep, r.real)
+		r.main(func() {
+			if s := r.state(conversations.PartStep); s.Hidden || r.f.names[id] != want+": Ran a command" || strings.Contains(r.f.said(), "the last") != (want == "Show less") {
+				t.Errorf("after a press: %+v, named %q; want %q", s, r.f.names[id], want)
+			}
+		})
+	}
+}

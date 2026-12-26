@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/nathabonfim59/fazai/internal/core"
 )
@@ -254,4 +255,44 @@ func TestPaneSaysHowToOpenAStep(t *testing.T) {
 	}
 	r.p.Pick(1)
 	r.until("the step's hint", func(p Sheet) bool { return strings.Contains(p.Parts[PartTranscript].Hint, "Enter") })
+}
+
+// The step the user is at has a button of its own, which stays with it.
+func TestPaneHasAButtonForTheStepAtTheCaret(t *testing.T) {
+	src := newSource()
+	c := src.convs["a"]
+	long := strings.Repeat("a line\n", 9) + "the last"
+	c.Messages = append(c.Messages, did(core.StepOK, "Ran\nit", long, ""), did(core.StepOK, "Ran more", long, ""))
+	src.convs["a"] = c
+	r := newPaneRig(t, src)
+	if p := r.ready(); shows(p, PartStep) {
+		t.Errorf("at the top there is a button %+v", p.Parts[PartStep])
+	}
+	at := func(what string) int {
+		text := r.doc.String()
+		return len(utf16.Encode([]rune(text[:strings.Index(text, what)])))
+	}
+	r.doc.caret = at("Ran it") + 2
+	r.p.CaretMoved(r.doc.caret)
+	p := r.page()
+	if b := p.Parts[PartStep]; b.Hidden || b.Text != "Show more" || b.Name != "Show more: Ran it" {
+		t.Fatalf("on the first step the button is %+v", b)
+	}
+	r.p.Click(PartStep, false)
+	if b := r.page().Parts[PartStep]; b.Text != "Show less" || b.Name != "Show less: Ran it" || strings.Count(r.doc.String(), "the last") != 1 {
+		t.Errorf("after a press the button is %+v", b)
+	}
+	r.doc.caret = at("Ran more")
+	if b := r.page().Parts[PartStep]; b.Name != "Show more: Ran more" {
+		t.Errorf("on the second step it is %+v", b)
+	}
+	r.doc.caret = 0
+	p = r.page()
+	if shows(p, PartStep) || r.p.Heir(p, PartStep) != PartTranscript {
+		t.Error("away from the steps the button stays, or its focus goes elsewhere than the text")
+	}
+	r.p.Click(PartStep, false)
+	if r.page(); strings.Count(r.doc.String(), "the last") != 1 {
+		t.Error("a button that isn't there opened a step")
+	}
 }

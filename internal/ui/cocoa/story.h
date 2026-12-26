@@ -21,6 +21,8 @@ typedef struct {
 } fz_ui_run;
 
 char *fz_ui_story_write(void *form, int ctl, int at, int n, const char *text, const fz_ui_run *runs, int count);
+// Where the selection starts.
+int fz_ui_story_caret(void *form, int ctl);
 int fz_ui_story_at_end(void *form, int ctl);
 void fz_ui_story_scroll(void *form, int ctl, int end);
 

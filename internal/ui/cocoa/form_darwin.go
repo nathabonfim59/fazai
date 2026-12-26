@@ -348,5 +348,9 @@ func fz_ui_go_form_tell(id C.uint64_t, what C.int) {
 		if ev.Resigned != nil {
 			ev.Resigned()
 		}
+	case 4:
+		if ev.Moved != nil {
+			ev.Moved()
+		}
 	}
 }

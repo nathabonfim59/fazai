@@ -27,16 +27,19 @@ type macConvs struct {
 
 	at    convRects
 	text  [conversations.PartCount]string // what each was last given
+	name  [conversations.PartCount]string
 	hint  [conversations.PartCount]string
 	given [conversations.PartCount]bool
 	// What a click or key meant is gone once these moved.
 	fills, writes uint64
+	moved         bool // the selection did, and a pass for it is asked for
 }
 
 // storyOps is a formOps with the controls of a transcript.
 type storyOps interface {
 	formOps
 	WriteStory(id, at, n int, text string, runs []cocoa.StoryRun) error
+	StoryCaret(id int) int
 	StoryAtEnd(id int) bool
 	ScrollStory(id int, end bool)
 }
@@ -115,6 +118,18 @@ func (m *macConvs) make() error {
 			if m.form != nil {
 				m.form.sync()
 			}
+		},
+		Moved: func() {
+			if m.moved {
+				return
+			}
+			m.moved = true
+			m.h.later("follow the selection", func() {
+				m.moved = false
+				if m.f != nil {
+					m.pane.CaretMoved(m.Caret())
+				}
+			})
 		},
 		Close: func() { m.h.later("close the conversations window", m.close) },
 		Keyed: func() {},
@@ -243,14 +258,20 @@ func (m *macConvs) warn(what string, err error) {
 }
 
 func (m *macConvs) set(c convPart, s conversations.PartState) {
-	fresh := !m.given[c] || m.text[c] != s.Text || m.hint[c] != s.Hint
-	m.given[c], m.text[c], m.hint[c] = true, s.Text, s.Hint
+	if c == conversations.PartTranscript && s.Hint != "" {
+		s.Hint = copybook.Text(copybook.ConversationsTranscriptHintMac)
+	}
+	fresh := !m.given[c] || m.text[c] != s.Text || m.name[c] != s.Name || m.hint[c] != s.Hint
+	m.given[c], m.text[c], m.name[c], m.hint[c] = true, s.Text, s.Name, s.Hint
 	named := convSpecs[c].kind == convList || convSpecs[c].kind == convStory
 	m.warn("set a control", m.f.Set(convID(c), cocoa.ControlState{
 		Text: s.Text, SetText: fresh && !named, Hidden: s.Hidden, Disabled: s.Off, On: s.On,
 	}))
 	if named && fresh {
-		m.warn("name a control", m.f.Describe(convID(c), s.Text, s.Hint))
+		s.Name = s.Text
+	}
+	if fresh && s.Name != "" {
+		m.warn("name a control", m.f.Describe(convID(c), s.Name, s.Hint))
 	}
 }
 
@@ -347,5 +368,6 @@ func unitsOf(s string) (n int) {
 }
 
 func (m *macConvs) AtEnd() bool { return m.f.StoryAtEnd(convID(conversations.PartTranscript)) }
+func (m *macConvs) Caret() int  { return m.f.StoryCaret(convID(conversations.PartTranscript)) }
 func (m *macConvs) ToEnd()      { m.f.ScrollStory(convID(conversations.PartTranscript), true) }
 func (m *macConvs) ToTop()      { m.f.ScrollStory(convID(conversations.PartTranscript), false) }
