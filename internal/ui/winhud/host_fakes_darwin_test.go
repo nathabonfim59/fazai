@@ -12,6 +12,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
 	"github.com/nathabonfim59/fazai/internal/ui/tray"
+	"github.com/nathabonfim59/fazai/internal/ui/webview/webkit"
 )
 
 // fakeMac stands in for AppKit and the window server, so the whole HUD runs in a test with
@@ -762,7 +763,38 @@ type fakeView struct {
 	at                            cocoa.Rect
 	pw, ph                        int
 	shows                         int
+	web                           *fakeWeb // its page
 }
+
+// fakeWeb is a page's web view that loads what it is told to at once.
+type fakeWeb struct {
+	ev                   webkit.Events
+	at                   webkit.Rect
+	radius               float64
+	got                  []string
+	shown, focused, held bool
+	closed               bool
+}
+
+func (v *fakeView) NewWeb(s webkit.Settings, ev webkit.Events) (webkit.Web, error) {
+	v.web = &fakeWeb{ev: ev, radius: s.Radius}
+	return v.web, nil
+}
+
+func (w *fakeWeb) Load(uri string) error                       { w.ev.Navigate(uri, true); return nil }
+func (w *fakeWeb) Receive(data string) error                   { w.got = append(w.got, data); return nil }
+func (w *fakeWeb) Ping() error                                 { return nil }
+func (w *fakeWeb) Respond(uint64, int, map[string]string) bool { return true }
+func (w *fakeWeb) Data(uint64, []byte) bool                    { return true }
+func (w *fakeWeb) Finish(uint64)                               {}
+func (w *fakeWeb) Refuse(uint64)                               {}
+func (w *fakeWeb) Place(at webkit.Rect) error                  { w.at = at; return nil }
+func (w *fakeWeb) Show(on bool)                                { w.shown = on }
+func (w *fakeWeb) Focus()                                      { w.focused = true }
+func (w *fakeWeb) Blur()                                       { w.focused = false }
+func (w *fakeWeb) HoldMenus(on bool)                           { w.held = on }
+func (w *fakeWeb) Memory() (int64, error)                      { return 0, nil }
+func (w *fakeWeb) Close()                                      { w.closed = true }
 
 // fakeOpen is the system's file chooser.
 type fakeOpen struct {

@@ -352,7 +352,7 @@ end)
 - Changing the title or `hint` with the same `html` keeps the page as it is; other `html` loads it anew. Until the page sets `fazai.onmessage`, up to 100 messages wait for it. The simplest order is that the page asks for its data when it is ready.
 - Pages are off until the user turns on *Custom HTML screens* in fazai's settings window. `fazai.html()` returns true when they can be shown now, or false and the reason. Offer a view made of blocks when it is false.
 - When the user turns the setting off, the page closes and the plugin gets `closed` and then `html_changed`.
-- On Linux it needs WebKitGTK 6 (`webkitgtk-6.0`), and on Windows the WebView2 Runtime, which most computers have. On macOS `fazai.html()` returns false and says that pages can't be drawn there yet.
+- On Linux it needs WebKitGTK 6 (`webkitgtk-6.0`), and on Windows the WebView2 Runtime, which most computers have. macOS uses the WebKit it comes with.
 
 ## Views
 
