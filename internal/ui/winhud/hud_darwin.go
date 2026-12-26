@@ -77,6 +77,7 @@ func newHUD(host macHost, o Options) *HUD {
 		Platform:   h.plat.shown,
 		NewText:    newText,
 		Now:        time.Now,
+		Reduced:    h.plat.reducedMotion,
 	})
 	if err := host.available(); err != nil {
 		h.ovErr = errors.Join(h.ovErr, err)

@@ -218,6 +218,7 @@ type testRig struct {
 	textsOff int
 	cells    *cells // the last font set made
 	nextH    uintptr
+	reduced  bool
 }
 
 func newRig(t *testing.T) *testRig {
@@ -245,7 +246,8 @@ func newRig(t *testing.T) *testRig {
 			r.cells = newCells(t, sc.dpi)
 			return r.cells, func() error { r.textsOff++; return nil }, nil
 		},
-		Now: r.clock.now,
+		Now:     r.clock.now,
+		Reduced: func() bool { return r.reduced },
 	})
 	if err != nil {
 		t.Fatal(err)

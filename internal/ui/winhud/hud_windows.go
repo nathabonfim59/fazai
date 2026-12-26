@@ -58,6 +58,7 @@ func New() *HUD {
 		Platform:   win32OverlayPlatform{},
 		NewText:    newText,
 		Now:        time.Now,
+		Reduced:    animationsOff,
 	})
 	if h.ovErr != nil {
 		h.ov = nil

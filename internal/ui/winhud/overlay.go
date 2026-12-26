@@ -25,6 +25,8 @@ type overlayDeps struct {
 	Platform   overlayPlatform
 	NewText    func(scale) (textRaster, func() error, error)
 	Now        func() time.Time
+	// Reduced reads whether the user turned the system's animations off.
+	Reduced func() bool
 }
 
 // overlayWarning marks an error the loop may report and carry on from: a drawing too large to
@@ -75,7 +77,7 @@ var _ core.Overlay = (*overlay)(nil)
 // newOverlay checks deps and makes the overlay. Build it before the loop runs, register every
 // surface before its first show, and drive it with tick.
 func newOverlay(d overlayDeps) (*overlay, error) {
-	if d.Post == nil || d.Done == nil || d.NewPassive == nil || d.Platform == nil || d.NewText == nil || d.Now == nil {
+	if d.Post == nil || d.Done == nil || d.NewPassive == nil || d.Platform == nil || d.NewText == nil || d.Now == nil || d.Reduced == nil {
 		return nil, errors.New("winhud: overlay needs post, done, passive surfaces, a platform, text and a clock")
 	}
 	o := &overlay{d: d, closing: make(chan struct{})}
@@ -112,7 +114,10 @@ func (o *overlay) ClearAnnotations(id string) {
 // Pulse queues a ring at p; it starts now, so queueing does not delay it.
 func (o *overlay) Pulse(p desktop.Point, kind core.PulseKind) {
 	at := o.d.Now()
-	o.post("pulse", func() { o.draw.pulse(p, kind, at) })
+	o.post("pulse", func() {
+		o.draw.model.SetReduced(o.d.Reduced())
+		o.draw.pulse(p, kind, at)
+	})
 }
 
 // post queues a drawing change. A drawing that cannot be queued is dropped: the loop is

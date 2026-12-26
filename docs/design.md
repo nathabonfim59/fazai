@@ -342,7 +342,8 @@ fazai action.
   covers it and is opaque. A guard ends every animation where it was heading, so no capture and no
   click of fazai's waits for one.
 - With reduced motion, fades take 0.16 s. It follows the desktop's animation setting live, for
-  the HUD and the overlay together, and applies from the first frame.
+  the HUD and the overlay together, and applies from the first frame. Windows and macOS read it
+  when the capsule opens, once a second while it moves, and for each click pulse.
   - The HUD jumps to its target size without a spring. The dot field’s braid stops and the
     working glint holds still. The exit fade and the state tint take 0.16 s.
   - A click pulse started in reduced mode stays at full radius, holds full opacity and fades
