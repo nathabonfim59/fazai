@@ -339,7 +339,7 @@ func (w *tapWatch) event(ev tapEvent) {
 		return
 	}
 	if c, ok := w.press(ev); ok {
-		notePress(c, w.sink.now())
+		defer notePress(c, w.sink.now()) // last, as in hookSink.key
 	}
 	switch kind {
 	case 0:

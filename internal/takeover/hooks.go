@@ -153,7 +153,8 @@ func (s *hookSink) key(wParam uintptr, vk, flags uint32) {
 		}
 		s.down[vk] = true
 		if c, ok := s.chord(vk); ok {
-			notePress(c, s.now())
+			// Last: what a chord does may start fazai moving, and this very key must not stop it.
+			defer notePress(c, s.now())
 		}
 	}
 	if vk == vkEscape {

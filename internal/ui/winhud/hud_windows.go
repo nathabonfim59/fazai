@@ -15,6 +15,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/autostart"
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/desktop/win32"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 	"github.com/nathabonfim59/fazai/internal/ui/tray"
 	"github.com/nathabonfim59/fazai/internal/ui/voice"
 )
@@ -230,6 +231,7 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 	ch, stop := ctl.Subscribe()
 	unsub = stop
 	st := ctl.Status()
+	l.answers.hand = watchHands(shortcut.Windows, h.q.nudge)
 	if err := l.start(st); err != nil {
 		return err
 	}

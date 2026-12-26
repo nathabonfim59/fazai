@@ -174,3 +174,47 @@ func (m *macPanel) unregisterPageKey(k pageKey) error {
 	m.keys[k] = nil
 	return nil
 }
+
+var _ answerKeyOps = (*macPanel)(nil)
+
+func (m *macPanel) registerAnswerKey(k answerKey) error {
+	if m.in == nil {
+		return errors.New("winhud: this panel takes no input")
+	}
+	if k >= answerKeys {
+		return fmt.Errorf("winhud: no shortcut %d for an answer", k)
+	}
+	if m.answers[k] != nil {
+		return nil
+	}
+	c, ok := macKey(answerBindings[k].chord)
+	if !ok {
+		return errors.New("winhud: no such key on a Mac")
+	}
+	if m.plat.host.shortcutTaken(c) {
+		return shortcut.ErrSystem
+	}
+	key, err := m.plat.host.newHotKey(c, func(up bool, at uint64, own bool) {
+		if up || own || m.in == nil {
+			return
+		}
+		m.in(pointerAnswerKey, int(k), 0, uint32(at))
+		m.plat.host.signal()
+	})
+	if err != nil {
+		return err
+	}
+	m.answers[k] = key
+	return nil
+}
+
+func (m *macPanel) unregisterAnswerKey(k answerKey) error {
+	if k >= answerKeys || m.answers[k] == nil {
+		return nil
+	}
+	if err := m.answers[k].Close(); err != nil {
+		return err
+	}
+	m.answers[k] = nil
+	return nil
+}

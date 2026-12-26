@@ -11,6 +11,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/autostart"
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
 	"github.com/nathabonfim59/fazai/internal/ui/voice"
 )
@@ -44,6 +45,7 @@ type HUD struct {
 	login  autostart.Host // for prefs; nil without a way to start at login
 	keys   userKeys       // the shortcuts to talk and to type
 	talk   talkKey
+	hands  func(wake func()) handWatch // watches the user's own presses
 	views  *stageHost
 	theme  core.Theme     // the saved one, as the windows have it; see wear
 	themed []themedWindow // what follows it
@@ -88,6 +90,7 @@ func newHUD(host macHost, o Options) *HUD {
 		h.q.stop()
 	}
 	h.views = newStageHost(h.q.post, h.ovErr)
+	h.hands = func(wake func()) handWatch { return watchHands(shortcut.Mac, wake) }
 	return h
 }
 
@@ -278,6 +281,7 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 	ch, stop := ctl.Subscribe()
 	unsub = stop
 	st := ctl.Status()
+	l.answers.hand = h.hands(h.q.nudge)
 	if err := l.start(st); err != nil {
 		return err
 	}
