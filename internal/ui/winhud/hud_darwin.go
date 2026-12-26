@@ -39,8 +39,9 @@ type HUD struct {
 	prefs  *macSettings
 	plugs  *macPlugins  // nil without plugins
 	source core.Plugins // what it shows
-	voices voice.Host   // for prefs; nil without voices
-	hotKey hotKeyOps    // the shortcut that opens the prompt, nil when it is off or taken
+	convs  *macConvs
+	voices voice.Host // for prefs; nil without voices
+	hotKey hotKeyOps  // the shortcut that opens the prompt, nil when it is off or taken
 	views  *stageHost
 	busy   bool // a pass runs: one that comes inside it waits for the next
 }
@@ -107,8 +108,8 @@ func (h *HUD) Overlay() core.Overlay {
 	return h.ov
 }
 
-// Show opens the prompt for "hud" and the settings for "window" or "settings", from any
-// goroutine. Before Run it waits for the HUD.
+// Show opens the prompt for "hud", the settings for "window" or "settings" and the conversations
+// for "conversations", from any goroutine. Before Run it waits for the HUD.
 func (h *HUD) Show(what string) {
 	switch what {
 	case "hud":
@@ -121,6 +122,12 @@ func (h *HUD) Show(what string) {
 		h.later("open the settings", func() {
 			if h.prefs != nil {
 				h.prefs.open()
+			}
+		})
+	case "conversations":
+		h.later("open the conversations", func() {
+			if h.convs != nil {
+				h.convs.present()
 			}
 		})
 	default:
@@ -227,6 +234,9 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 		if h.plugs != nil {
 			h.plugs.free()
 		}
+		if h.convs != nil {
+			h.convs.free()
+		}
 		if h.menu != nil {
 			h.menu.close()
 			// Last, once nothing else needs the main thread: joins a settings save in flight.
@@ -282,6 +292,7 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 	if h.source != nil {
 		h.plugs = newMacPlugins(h, h.source, ctl)
 	}
+	h.convs = newMacConvs(h, ctl)
 	h.startMenu(ctl, st)
 	h.startShortcut()
 	pump := &eventPump{post: h.q.post, apply: h.apply, fail: fail, ended: func() {
@@ -312,6 +323,7 @@ func (h *HUD) startMenu(ctl core.Controller, st core.Status) {
 		Refused: refusalNotice(h.q.post, h.apply),
 		Open:    func() { h.Show("window") },
 		Type:    func() { h.Show("hud") },
+		Convs:   func() { h.Show("conversations") },
 		Plugins: plugs,
 	}, st)
 	if err == nil {
@@ -330,6 +342,7 @@ func (h *HUD) apply(ev core.Event) {
 	h.loop.apply(ev)
 	h.prompt.follow(ev)
 	h.prefs.follow(ev)
+	h.convs.follow(ev)
 }
 
 // overlayLink adapts the overlay's registration to the loop's view of it.

@@ -3,6 +3,7 @@
 #import <QuartzCore/QuartzCore.h>
 #include "native.h"
 #include "form.h"
+#include "story.h"
 
 enum { fz_ui_form_resized, fz_ui_form_closed, fz_ui_form_keyed };
 
@@ -82,14 +83,14 @@ static const CGFloat fz_ui_form_row = 22;
 @property(nonatomic, strong) NSMutableDictionary<NSNumber *, NSArray<NSString *> *> *rows;
 @end
 
-static NSFont *fz_ui_form_font(BOOL heading) {
+NSFont *fz_ui_form_font(BOOL heading) {
 	return heading ? [NSFont boldSystemFontOfSize:NSFont.systemFontSize + 1] : [NSFont systemFontOfSize:NSFont.systemFontSize];
 }
 
 static BOOL fz_ui_bold(int kind) { return kind == fz_ui_ctl_heading || kind == fz_ui_ctl_row; }
 
 // A colour for text, dark on a light window and light on a dark one.
-static NSColor *fz_ui_tone(int tone) {
+NSColor *fz_ui_tone(int tone) {
 	if (tone == 1) return NSColor.secondaryLabelColor;
 	if (tone != 2 && tone != 3) return NSColor.labelColor;
 	return [NSColor colorWithName:nil
@@ -185,6 +186,10 @@ static NSView *fz_ui_inner(NSView *v) {
 	return (NSInteger)self.rows[@(t.tag)].count;
 }
 - (NSView *)tableView:(NSTableView *)t viewForTableColumn:(NSTableColumn *)c row:(NSInteger)row {
+	if (fz_ui_is_items(t)) {
+		NSArray<NSString *> *items = self.rows[@(t.tag)];
+		return fz_ui_items_cell(t, row >= 0 && row < (NSInteger)items.count ? items[(NSUInteger)row] : @"");
+	}
 	NSTableCellView *cell = [t makeViewWithIdentifier:@"row" owner:self];
 	if (!cell) {
 		cell = [NSTableCellView new];
@@ -236,6 +241,15 @@ static NSView *fz_ui_inner(NSView *v) {
 	self.body.frame = NSMakeRect(0, 0, s.width, MAX(view, self.content));
 }
 @end
+
+uint64_t fz_ui_form_id(NSWindow *w) { return [w isKindOfClass:FZUIForm.class] ? ((FZUIForm *)w).ident : 0; }
+
+fz_ui_cause fz_ui_form_cause(NSWindow *w) {
+	fz_ui_cause none = {0};
+	return [w isKindOfClass:FZUIForm.class] ? ((FZUIForm *)w).source : none;
+}
+
+NSView *fz_ui_form_inner(void *form, int ctl) { return fz_ui_inner(((__bridge FZUIForm *)form).views[@(ctl)]); }
 
 char *fz_ui_form_new(uint64_t id, const char *title, double w, double h, double minw, double minh, void **form) {
 	FZ_UI_TRY
@@ -418,6 +432,13 @@ char *fz_ui_form_add(void *form, int ctl, int kind, int body, int tone, int grou
 			v = s;
 			break;
 		}
+		case fz_ui_ctl_items:
+			v = fz_ui_items_new(ctl, f);
+			break;
+		case fz_ui_ctl_story:
+		case fz_ui_ctl_note:
+			v = fz_ui_story_new(kind, ctl, tone, title);
+			break;
 		default:
 			return fz_ui_error(@"no such control");
 		}
@@ -467,7 +488,8 @@ char *fz_ui_form_rows(void *form, int ctl, const char *rows, int changed, int se
 		f.quiet++;
 		@try {
 			if (changed) {
-				f.rows[@(ctl)] = [fz_ui_string(rows) componentsSeparatedByString:@"\n"];
+				NSString *s = fz_ui_string(rows);
+				f.rows[@(ctl)] = s.length ? [s componentsSeparatedByString:@"\n"] : @[];
 				[t reloadData];
 			}
 			if (selected >= 0 && t.selectedRow != selected)
