@@ -18,8 +18,8 @@ import (
 // Row metrics inside the open capsule, from the style tokens.
 const (
 	rowGap     = style.LabelGap
-	replyLines = 3
-	replyOpen  = 6 * style.CapsuleRowH
+	replyLines = layout.ReplyLines
+	replyOpen  = layout.ReplyOpen
 	detailMax  = 3 * style.CapsuleRowH
 	// A question's title and risk are prose; bounded, they leave the command and the
 	// answer row in view on any output. The full text stays in the tooltip.
