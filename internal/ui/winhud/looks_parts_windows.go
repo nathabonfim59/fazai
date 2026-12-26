@@ -69,6 +69,7 @@ type skinPart struct {
 	cue      string
 	busy     bool // looking at the control, which sends it messages
 	empty    bool
+	frozen   bool // WM_SETREDRAW is off, which also makes the control look hidden
 	view     barView
 	grab     int // where the thumb is held
 	dragging bool
@@ -153,6 +154,9 @@ func partProc(hwnd, m, wp, lp uintptr) uintptr {
 	}
 	// ABI: CallWindowProcW(WNDPROC, HWND, UINT, WPARAM, LPARAM) returns the LRESULT.
 	r, _ := call(procCallWindowProcW, was, hwnd, m, wp, lp)
+	if m == wmSetRedraw {
+		p.frozen = wp == 0
+	}
 	if m != wmNCDestroy {
 		p.after(uint32(m))
 	}
@@ -177,7 +181,7 @@ func (p *skinPart) drop() {
 
 // after follows what a message did to the control.
 func (p *skinPart) after(m uint32) {
-	if p.busy || p.s.look != lookDark {
+	if p.busy || p.frozen || p.s.look != lookDark {
 		return
 	}
 	p.busy = true

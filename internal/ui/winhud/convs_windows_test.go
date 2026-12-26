@@ -232,8 +232,30 @@ func TestConvsTranscriptKeepsTheLookAfterAChange(t *testing.T) {
 }
 
 func TestStoryRTFKeepsTextApart(t *testing.T) {
-	got := string(storyRTF([]conversations.Para{{Runs: []conversations.Run{{Text: `a\b{c}` + "é😀"}}}}))
+	got := string(storyRTF([]conversations.Para{{Runs: []conversations.Run{{Text: `a\b{c}` + "é😀"}}}}, nil))
 	if want := `a\\b\{c\}\u233?\u-10179?\u-8704?}`; !strings.Contains(got, want) {
 		t.Errorf("%q lacks %q", got, want)
 	}
+}
+
+func TestConvsTranscriptStartsAtItsTop(t *testing.T) {
+	g := newConvsRig(t)
+	g.past.mu.Lock()
+	for i := range 60 {
+		g.past.list[2].Messages = append(g.past.list[2].Messages, core.Message{Role: core.RoleAssistant, Text: fmt.Sprintf("Line %d. %s", i, strings.Repeat("It goes on. ", 12)), At: convNow})
+	}
+	g.past.mu.Unlock()
+	list, s := g.c.ctls[conversations.PartList], g.c.winStory
+	g.real(t, func() {
+		sendMsg(list, lbSetCurSel, 2, 0)
+		sendMsg(g.c.hwnd, wmCommand, lbnSelChange<<16, list)
+	})
+	g.eventually(t, "the long one", func() bool {
+		return strings.Contains(g.said(), "Line 59.") && !g.c.form.page.Parts[conversations.PartTranscript].Hidden
+	})
+	g.on(t, func() {
+		if top := s.top(); top != 0 || s.AtEnd() {
+			t.Errorf("it opens at %d of %d", top, s.length())
+		}
+	})
 }

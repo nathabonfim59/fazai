@@ -138,6 +138,12 @@ func (w *settingsWindow) retheme(t core.Theme) {
 	if w.plugs != nil && w.plugs.skin != nil {
 		w.plugs.skin.choose(t)
 	}
+	if w.convs != nil && w.convs.skin != nil {
+		w.convs.skin.choose(t)
+	}
+	if w.setup != nil && w.setup.skin != nil {
+		w.setup.skin.choose(t)
+	}
 }
 
 func (w *settingsWindow) run() {

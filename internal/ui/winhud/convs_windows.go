@@ -14,6 +14,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/conversations"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
+	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
 // The conversations window: another window on the settings thread, of the class no agent tool lists,
@@ -34,8 +35,6 @@ const (
 	dtEndEllipsis   = 0x8000
 )
 
-var procGetSysColorBrush = user32.NewProc("GetSysColorBrush")
-
 // convsHost is what the window asks of the HUD, from the settings thread.
 type convsHost struct {
 	present func(hwnd uintptr)
@@ -54,6 +53,7 @@ type convsWindow struct {
 	form *convForm
 
 	hwnd uintptr
+	skin *skin
 	ctls [conversations.PartCount]uintptr
 	ids  map[uintptr]convPart
 	text [conversations.PartCount]string // what each was last given
@@ -66,8 +66,12 @@ type convsWindow struct {
 	line, item int
 	sizes      map[sizeKey]extent
 	lastFocus  uintptr
-	real       bool // a click or key of the user's is being handled
-	syncing    bool // controls are being set from the page: not the user
+	real       bool     // a click or key of the user's is being handled
+	pressed    struct { // on the transcript
+		at     int
+		writes uint64
+	}
+	syncing bool // controls are being set from the page: not the user
 }
 
 var _ convOps = (*convsWindow)(nil)
@@ -128,6 +132,8 @@ func (w *convsWindow) create() (err error) {
 	settingsByHandleMu.Lock()
 	settingsByHandle[hwnd] = w
 	settingsByHandleMu.Unlock()
+	w.skin = newSkin(hwnd, w.on.ctl.Settings().Theme, w.recolour)
+	w.skin.ink = w.ink
 	// In order: the Tab key follows the order the controls were made in.
 	for i, s := range convSpecs {
 		c, id := convPart(i), uintptr(i+1)
@@ -144,7 +150,7 @@ func (w *convsWindow) create() (err error) {
 		case convList:
 			h, err = createControl(wsExClientEdge, "LISTBOX", "", wsChild|wsTabStop|wsVScroll|lbsNotify|lbsHasStrings|lbsNoIntegralHgt|lbsOwnerDraw, hwnd, id)
 		case convStory:
-			if w.winStory, err = newWinStory(hwnd, id); err == nil {
+			if w.winStory, err = newWinStory(hwnd, id, w.skin); err == nil {
 				h = w.winStory.hwnd
 			}
 		}
@@ -152,6 +158,7 @@ func (w *convsWindow) create() (err error) {
 			return err
 		}
 		w.ctls[c], w.ids[h] = h, c
+		w.skin.dress(h)
 	}
 	if err := w.setDPI(windowDPI(hwnd)); err != nil {
 		return err
@@ -192,6 +199,10 @@ func (w *convsWindow) destroy() error {
 	settingsByHandleMu.Lock()
 	delete(settingsByHandle, hwnd)
 	settingsByHandleMu.Unlock()
+	if w.skin != nil {
+		w.skin.free()
+		w.skin = nil
+	}
 	for _, f := range []uintptr{w.font, w.bold} {
 		if f != 0 {
 			call(procDeleteObject, f)
@@ -260,6 +271,10 @@ func (w *convsWindow) filter(m *msg) bool {
 			}
 		}
 	}
+	onText := known && part == conversations.PartTranscript
+	if onText && m.message == wmLButtonDown {
+		w.pressed.at, w.pressed.writes = w.at(m.lParam), w.writes
+	}
 	// ABI: IsDialogMessageW; see settingsWindow.filter.
 	r, _ := call(procIsDialogMessageW, w.hwnd, uintptr(unsafe.Pointer(m)))
 	if r == 0 {
@@ -273,8 +288,29 @@ func (w *convsWindow) filter(m *msg) bool {
 			w.form.open(true)
 		}
 	}
+	if onText && m.message == wmLButtonUp && w.hwnd != 0 {
+		w.release(w.at(m.lParam))
+	}
 	runtime.KeepAlive(m)
 	return true
+}
+
+// release is the end of a press on the transcript. Only one that began and ended on the same link,
+// and selected nothing, opens it.
+func (w *convsWindow) release(at int) {
+	from := w.pressed
+	w.pressed.at = -1
+	if from.at < 0 || at < 0 || from.writes != w.writes {
+		return
+	}
+	for c := min(from.at, at); c <= max(from.at, at); c++ {
+		if !w.pane.IsLink(c) {
+			return
+		}
+	}
+	if sel := w.selection(); sel.from == sel.to {
+		w.form.link(at, w.byUser())
+	}
 }
 
 // enter is the Enter key. No button is the default one.
@@ -329,6 +365,9 @@ func (w *convsWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, 
 	if w.form == nil || w.hwnd == 0 {
 		return 0, false
 	}
+	if r, ok := w.skin.message(hwnd, m, wp, lp); ok {
+		return r, true
+	}
 	switch m {
 	case wmSettingsGuard:
 		w.since.Store(bootMillis())
@@ -341,26 +380,9 @@ func (w *convsWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, 
 			w.command(uint32(uint16(wp>>16)), lp)
 		}
 		return 0, true
-	case wmNotify:
-		if from := *(*uintptr)(pointerOf(lp)); from == w.winStory.hwnd {
-			if at, ok := linkAt(lp); ok {
-				// Later: the control is still inside its own message.
-				real, was := w.byUser(), w.writes
-				w.on.post("open a step", func() {
-					if w.form != nil && w.writes == was {
-						w.form.link(at, real)
-					}
-				})
-			}
-		}
-		return 0, true
 	case wmDrawItem:
 		w.draw((*drawItem)(pointerOf(lp)))
 		return 1, true
-	case wmCtlColorStatic:
-		if brush := w.colour(wp, lp); brush != 0 {
-			return brush, true
-		}
 	case wmClose:
 		w.close()
 		return 0, true
@@ -606,20 +628,26 @@ func (w *convsWindow) focus(c convPart) {
 	})
 }
 
-// colour colours a text by its tone and returns the brush behind it, or 0 to leave it alone.
-func (w *convsWindow) colour(dc, hwnd uintptr) uintptr {
-	c, ok := w.ids[hwnd]
-	if !ok || convSpecs[c].tone == convPlain || contrast() {
-		return 0
+// ink is the colour of a text by its tone; see skin.ink.
+func (w *convsWindow) ink(hwnd uintptr) (style.RGB, bool) {
+	if c, ok := w.ids[hwnd]; ok {
+		switch convSpecs[c].tone {
+		case convMuted:
+			return w.skin.colors.muted, true
+		case convBad:
+			return w.skin.colors.bad, true
+		}
 	}
-	ink := colorRef(lightRoles.muted)
-	if convSpecs[c].tone == convBad {
-		ink = colorRef(lightRoles.bad)
+	return style.RGB{}, false
+}
+
+// recolour follows a change of the look where the skin can't: the transcript has its colours in it.
+func (w *convsWindow) recolour() {
+	if w.form == nil {
+		return
 	}
-	call(procSetTextColor, dc, ink)
-	call(procSetBkColor, dc, sysColour(colorButtonFace))
-	brush, _ := call(procGetSysColorBrush, colorButtonFace)
-	return brush
+	w.winStory.behind()
+	w.pane.Recolour()
 }
 
 // draw draws a row of the list: its title and how long ago, then how it ended.
@@ -628,26 +656,21 @@ func (w *convsWindow) draw(d *drawItem) {
 		return
 	}
 	e := w.entries[d.itemID]
-	back, ink, muted := uintptr(colorWindow), sysColour(colorWindowText), colorRef(lightRoles.muted)
-	if contrast() {
-		muted = ink
+	c := w.skin.colors
+	back, ink, muted := c.field, c.fieldText, c.muted
+	if w.skin.look == lookContrast {
+		muted = ink // its muted goes with another background
 	}
-	switch {
-	case d.state&odsSelected != 0 && getFocus() == d.hwnd:
-		back, ink = colorHighlight, sysColour(colorHighlightTxt)
-		muted = ink
-	case d.state&odsSelected != 0 && contrast():
-		back, ink = colorHighlight, sysColour(colorHighlightTxt)
-		muted = ink
-	case d.state&odsSelected != 0:
-		back = colorButtonFace
+	switch selected := d.state&odsSelected != 0; {
+	case selected && (getFocus() == d.hwnd || w.skin.look == lookContrast):
+		back, ink, muted = c.accent, c.onAccent, c.onAccent
+	case selected:
+		back, ink = c.down, c.text
 	}
 	if e.Off {
-		ink = sysColour(colorGrayText)
-		muted = ink
+		ink, muted = c.disabled, c.disabled
 	}
-	brush, _ := call(procGetSysColorBrush, back)
-	call(procFillRect, d.dc, uintptr(unsafe.Pointer(&d.r)), brush)
+	w.skin.fill(d.dc, d.r, back)
 	old, _ := call(procSelectObject, d.dc, w.font)
 	defer call(procSelectObject, d.dc, old)
 	call(procSetBkMode, d.dc, transparentBk)
@@ -655,17 +678,21 @@ func (w *convsWindow) draw(d *drawItem) {
 	in := rect{d.r.left + pad, d.r.top + int32(w.sc.dev(convRowPad)/2), d.r.right - pad, 0}
 	in.bottom = in.top + int32(w.line)
 	const flags = dtSingleLine | dtNoPrefix | dtEndEllipsis
-	call(procSetTextColor, d.dc, muted)
+	call(procSetTextColor, d.dc, colorRef(muted))
 	when := in
 	drawText(d.dc, e.When, &when, flags|dtRight)
 	title := in
 	title.right -= int32(drawnSize(w.hwnd, w.font, e.When, 0, dtSingleLine|dtNoPrefix).w) + pad
-	call(procSetTextColor, d.dc, ink)
+	call(procSetTextColor, d.dc, colorRef(ink))
 	drawText(d.dc, e.Title, &title, flags)
 	in.top, in.bottom = in.bottom, in.bottom+int32(w.line)
-	call(procSetTextColor, d.dc, muted)
+	call(procSetTextColor, d.dc, colorRef(muted))
 	drawText(d.dc, e.Meta, &in, flags)
-	if d.state&odsFocus != 0 {
+	switch {
+	case d.state&odsFocus == 0:
+	case w.skin.look == lookDark:
+		w.skin.outline(d.dc, d.r, c.text)
+	default:
 		call(procDrawFocusRect, d.dc, uintptr(unsafe.Pointer(&d.r)))
 	}
 }

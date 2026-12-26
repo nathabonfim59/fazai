@@ -46,6 +46,8 @@ func (c *convCtl) Status() core.Status {
 	return c.st
 }
 
+func (c *convCtl) Settings() core.Settings { return c.Status().Settings }
+
 func (c *convCtl) wait() {
 	c.mu.Lock()
 	slow := c.slow

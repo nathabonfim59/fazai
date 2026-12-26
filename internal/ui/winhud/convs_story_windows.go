@@ -11,6 +11,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/nathabonfim59/fazai/internal/ui/conversations"
+	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
 // The transcript in Windows' own rich text control: selectable, readable by screen readers, and
@@ -34,7 +35,6 @@ const (
 	emSetBkgndColor   = 0x0443
 	emSetCharFormat   = 0x0444
 	emGetParaFormat   = 0x043D
-	emSetEventMask    = 0x0445
 	emSetParaFormat   = 0x0447
 	emSetUndoLimit    = 0x0452
 	emGetTextLengthEx = 0x045F
@@ -43,8 +43,6 @@ const (
 	emGetScrollPos    = 0x04DD
 	emSetScrollPos    = 0x04DE
 
-	enmLink      = 0x04000000
-	enLink       = 0x070B
 	stSelection  = 2
 	gtlNumChars  = 2 | 8 // precise
 	cpUnicode    = 1200
@@ -59,13 +57,14 @@ const (
 // winStory is a conversations.Doc in a rich text control, on the settings thread.
 type winStory struct {
 	hwnd   uintptr
+	skin   *skin
 	line   int
 	writes uint64 // moves with the text
 }
 
 type charRange struct{ from, to int32 }
 
-func newWinStory(parent, id uintptr) (*winStory, error) {
+func newWinStory(parent, id uintptr, on *skin) (*winStory, error) {
 	if err := msftedit.Load(); err != nil {
 		return nil, fmt.Errorf("winhud: load the text control: %w", err)
 	}
@@ -76,9 +75,25 @@ func newWinStory(parent, id uintptr) (*winStory, error) {
 	}
 	sendMsg(hwnd, emSetUndoLimit, 0, 0)
 	sendMsg(hwnd, emExLimitText, 0, 0x7FFFFFFE)
-	sendMsg(hwnd, emSetBkgndColor, 1, 0) // the system's window colour, also when it changes
-	sendMsg(hwnd, emSetEventMask, 0, enmLink)
-	return &winStory{hwnd: hwnd}, nil
+	s := &winStory{hwnd: hwnd, skin: on}
+	s.behind()
+	on.scrolls(hwnd, func(pos int) {
+		var at point
+		sendMsg(hwnd, emGetScrollPos, 0, uintptr(unsafe.Pointer(&at)))
+		at.y = int32(pos)
+		sendMsg(hwnd, emSetScrollPos, 0, uintptr(unsafe.Pointer(&at)))
+		runtime.KeepAlive(&at)
+	})
+	return s, nil
+}
+
+// behind gives the control the look's background: it asks nobody for one.
+func (s *winStory) behind() {
+	if s.skin.look == lookContrast {
+		sendMsg(s.hwnd, emSetBkgndColor, 1, 0) // the system's own
+		return
+	}
+	sendMsg(s.hwnd, emSetBkgndColor, 0, colorRef(s.skin.colors.field))
 }
 
 // setDPI scales the text to the window's monitor. The control works in the system's DPI.
@@ -129,7 +144,7 @@ func (s *winStory) top() int {
 	p := point{4, 4}
 	r := sendMsg(s.hwnd, emCharFromPos, 0, uintptr(unsafe.Pointer(&p)))
 	runtime.KeepAlive(&p)
-	return max(0, int(int32(r)))
+	return min(max(0, int(int32(r))), s.length()) // an empty one can say 1
 }
 
 // still runs edit, which reports that it put grew more units in place of the n at at, and leaves the
@@ -196,7 +211,7 @@ func (s *winStory) Replace(at, n int, paras []conversations.Para) int {
 		}
 		s.choose(at, at+n)
 		how := struct{ flags, codepage uint32 }{flags: stSelection}
-		text := storyRTF(paras)
+		text := storyRTF(paras, storyInks(s.skin))
 		if len(paras) == 0 {
 			text = []byte{0}
 		}
@@ -231,8 +246,13 @@ func (s *winStory) format(char int) paraFormat {
 	return f
 }
 
-// links marks the runs that do something when pressed.
+// links marks the runs that do something when pressed, for assistive technology and the pointer. The
+// control draws these in a blue of its own, whatever colour they have, which can't be read on black:
+// the dark look goes without the mark. Presses are found by place, so they work the same.
 func (s *winStory) links(at int, paras []conversations.Para) {
+	if s.skin.look == lookDark {
+		return
+	}
 	for _, p := range paras {
 		for _, r := range p.Runs {
 			n := 0
@@ -274,35 +294,40 @@ func (s *winStory) ToTop() {
 // caret is where the keyboard is in the text.
 func (s *winStory) caret() int { return int(s.selection().from) }
 
-// linkAt reads an EN_LINK notification: a link released under the pointer.
-func linkAt(lp uintptr) (at int, ok bool) {
-	// ABI: ENLINK is packed to 4 bytes: NMHDR (two pointers and a UINT, to 24 bytes), UINT msg,
-	// WPARAM, LPARAM, CHARRANGE.
-	b := (*[52]byte)(pointerOf(lp))
-	if binary.LittleEndian.Uint32(b[16:]) != enLink || binary.LittleEndian.Uint32(b[24:]) != wmLButtonUp {
-		return 0, false
+// at is the character under a place in the control, or -1 beside the text.
+func (s *winStory) at(lp uintptr) int {
+	p := point{int32(int16(uint16(lp))), int32(int16(uint16(lp >> 16)))}
+	c := int(int32(sendMsg(s.hwnd, emCharFromPos, 0, uintptr(unsafe.Pointer(&p)))))
+	runtime.KeepAlive(&p)
+	// The control answers with the nearest one, however far.
+	if at := s.place(c); c < 0 || p.x < at.x-int32(s.line) || p.x > at.x+int32(s.line) || p.y < at.y || p.y >= at.y+int32(s.line) {
+		return -1
 	}
-	return int(int32(binary.LittleEndian.Uint32(b[44:]))), true
+	return c
 }
 
-// storyInks are the colours of the transcript, 0x00BBGGRR; the first is the system's.
-func storyInks() (inks [conversations.InkCount]uintptr) {
-	if contrast() {
-		return inks // the user's own colours, for everything
+// storyInks are the colours of the transcript by conversations.Ink, or none in high contrast, where
+// the control uses the user's own.
+func storyInks(s *skin) []style.RGB {
+	if s.look == lookContrast {
+		return nil
 	}
-	inks[conversations.InkMeta] = colorRef(lightRoles.muted)
-	inks[conversations.InkBad] = colorRef(lightRoles.bad)
-	inks[conversations.InkWarn] = colorRef(lightRoles.warn)
+	c := s.colors
+	inks := make([]style.RGB, conversations.InkCount)
+	for i := range inks {
+		inks[i] = c.fieldText
+	}
+	inks[conversations.InkMeta], inks[conversations.InkLink] = c.muted, c.link
+	inks[conversations.InkBad], inks[conversations.InkWarn] = c.bad, c.warn
 	return inks
 }
 
 // storyRTF writes paragraphs as an RTF document with a NUL after it.
-func storyRTF(paras []conversations.Para) []byte {
+func storyRTF(paras []conversations.Para, inks []style.RGB) []byte {
 	var b strings.Builder
 	b.WriteString(`{\rtf1\ansi\uc1\deff0{\fonttbl{\f0\fnil\fcharset0 Segoe UI;}{\f1\fmodern\fcharset0 Consolas;}}{\colortbl;`)
-	inks := storyInks()
 	for _, c := range inks {
-		fmt.Fprintf(&b, `\red%d\green%d\blue%d;`, c&0xFF, c>>8&0xFF, c>>16&0xFF)
+		fmt.Fprintf(&b, `\red%d\green%d\blue%d;`, c.R, c.G, c.B)
 	}
 	b.WriteString("}\n")
 	for _, p := range paras {
@@ -319,9 +344,11 @@ func storyRTF(paras []conversations.Para) []byte {
 				b.WriteString(`\f1`)
 			case conversations.InkStep:
 				b.WriteString(`\b`)
+			case conversations.InkLink:
+				b.WriteString(`\ul`)
 			}
-			ink := 0
-			if inks[r.Ink] != 0 {
+			ink := 0 // the system's
+			if int(r.Ink) < len(inks) {
 				ink = int(r.Ink) + 1
 			}
 			fmt.Fprintf(&b, `\fs%d\cf%d `, 2*fontPointsBody, ink)
