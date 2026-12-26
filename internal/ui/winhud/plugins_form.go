@@ -66,7 +66,7 @@ func (a pluginAccess) chooser() (still func() bool, ok bool) {
 
 // pluginForm is the page in one window.
 type pluginForm struct {
-	pane   *plugins.Pane
+	pane   formPane
 	ops    rowOps
 	access pluginAccess
 	// choose opens the system's chooser for the button key.
@@ -83,7 +83,7 @@ type pluginForm struct {
 	again   bool
 }
 
-func newPluginForm(pane *plugins.Pane, ops rowOps, a pluginAccess, choose func(string, plugins.Pick)) *pluginForm {
+func newPluginForm(pane formPane, ops rowOps, a pluginAccess, choose func(string, plugins.Pick)) *pluginForm {
 	return &pluginForm{pane: pane, ops: ops, access: a, choose: choose, ids: map[string]int{}, keys: map[int]string{}}
 }
 

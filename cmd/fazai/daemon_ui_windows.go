@@ -8,8 +8,8 @@ import (
 )
 
 // newUI is the native Windows HUD: the layered capsule with its overlay guards, the tray icon
-// and the settings and plugins windows. There is no GTK text entry, main window or history on
-// Windows; `--headless` still runs without any UI.
+// the prompt, and the settings, Setup and plugins windows. There is no GTK main window or history
+// on Windows; `--headless` still runs without any UI.
 func newUI(o daemonOptions) uiPart {
 	h := winhud.New()
 	if o.Demo {

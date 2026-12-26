@@ -3,21 +3,11 @@ package winhud
 import (
 	"fmt"
 	"log/slog"
-	"strings"
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
-)
-
-// The prompt's size and place, in points: centred, a fifth down the work area, clear of the
-// capsule.
-const (
-	promptWidth  = 520
-	promptHeight = 52
-	promptMargin = 16
-	promptDown   = 0.2
 )
 
 // promptOps is a cocoa.Prompt.
@@ -37,16 +27,18 @@ type promptOps interface {
 // Every key and click in it is checked against the guards before AppKit sees it, and a guard
 // hides it, keyboard and all: nothing fazai types can end up in it.
 type macPrompt struct {
-	h   *HUD
-	ctl core.Controller
-	p   promptOps
-	ref *surfaceRef
-	win *macWindow
-	at  cocoa.Rect
-	up  bool // the user wants it on screen; a guard may hide it meanwhile
+	h     *HUD
+	rules promptRules
+	p     promptOps
+	ref   *surfaceRef
+	win   *macWindow
+	at    cocoa.Rect
+	up    bool // the user wants it on screen; a guard may hide it meanwhile
 }
 
-func newMacPrompt(h *HUD, ctl core.Controller) *macPrompt { return &macPrompt{h: h, ctl: ctl} }
+func newMacPrompt(h *HUD, ctl core.Controller) *macPrompt {
+	return &macPrompt{h: h, rules: promptRules{ctl}}
+}
 
 // isOpen reports the prompt up with the keyboard: one without it is there to be brought back.
 func (m *macPrompt) isOpen() bool { return m.up && m.p.Key() }
@@ -54,7 +46,7 @@ func (m *macPrompt) isOpen() bool { return m.up && m.p.Key() }
 // open shows the prompt unless a turn runs: a request sent then would be lost. Opening it again
 // brings the keyboard back to it.
 func (m *macPrompt) open() {
-	if m.ctl.Status().State.Busy() {
+	if !m.rules.mayOpen() {
 		return
 	}
 	if err := m.show(); err != nil {
@@ -91,12 +83,11 @@ func (m *macPrompt) place() (cocoa.Rect, error) {
 	if err != nil {
 		return cocoa.Rect{}, err
 	}
-	w := min(promptWidth, work.W-2*promptMargin)
-	if w <= 2*promptMargin || work.H < promptHeight {
+	at, ok := placePrompt(promptBox{work.X, work.Y, work.W, work.H}, promptHeight, 1)
+	if !ok {
 		return cocoa.Rect{}, fmt.Errorf("winhud: no room for the prompt in %v×%v points", work.W, work.H)
 	}
-	y := min(work.H*promptDown, work.H-promptHeight)
-	return cocoa.Rect{X: work.X + float64(int((work.W-w)/2)), Y: work.Y + float64(int(y)), W: w, H: promptHeight}, nil
+	return cocoa.Rect{X: at.x, Y: at.y, W: at.w, H: at.h}, nil
 }
 
 func (m *macPrompt) make() error {
@@ -130,16 +121,14 @@ func (m *macPrompt) allow(in cocoa.Input) bool {
 
 // send hands the request to the controller. A draft it would not take now stays for later.
 func (m *macPrompt) send(text string) {
-	text = strings.TrimSpace(text)
+	text = promptRequest(text)
 	if !m.up || text == "" {
 		return
 	}
-	busy := m.ctl.Status().State.Busy()
 	m.close()
-	if busy {
+	if !m.rules.send(text) {
 		return
 	}
-	m.ctl.Submit(text)
 	if err := m.p.Clear(); err != nil {
 		slog.Warn("winhud: clear the prompt", "err", err)
 	}
@@ -158,7 +147,7 @@ func (m *macPrompt) close() {
 
 // follow closes the prompt when a turn starts, by voice or from the command line.
 func (m *macPrompt) follow(ev core.Event) {
-	if ev.Kind == core.EvState && ev.State.Busy() {
+	if promptEnds(ev) {
 		m.close()
 	}
 }
