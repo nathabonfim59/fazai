@@ -77,7 +77,7 @@ The capsule opens at the top of the monitor you're working on, or at the bottom 
 
 It never takes keyboard focus. While it is open it takes the mouse, as on Linux, and a finished answer stays as long as the pointer is on it. Clicks go through the idle Yolo marker to the window underneath, and fazai's own clicks go through all of it.
 
-Screen readers can read the capsule, the reply and its buttons by name, and a question is spoken as soon as it appears. The focus stays in your app, and answering still takes a click.
+Screen readers can read the capsule, the reply and its buttons by name, and a question is spoken as soon as it appears, with the shortcuts that answer it. A question of several pages says so first, with the shortcut for the next page, and each page tells how to go on. The focus stays in your app, and only your own click or key press answers.
 
 - **Stop** ends a running turn.
 - **Allow** and **Deny** answer an approval. **Previous** and **Next** turn its pages when it has more than one.
@@ -358,6 +358,8 @@ Windows code lives beside the Linux code. [Keeping Linux and Windows in step](./
 ### Tests
 
 `go vet ./...` and `go test ./...` run on Windows with `CGO_ENABLED=0`. Tests that send input or show the live capsule skip themselves there. CI runs them on every pull request, along with the script tests and a release build with `-Check`. From Linux, `make cross` vets the Windows build without running it.
+
+**Seen once under Wine: a capsule that ignored the mouse.** In one Wine session none of the capsule's buttons took a click or a hover until fazai was started again. It didn't come back in 250 later starts, and its cause wasn't found. fazai's side looked right: the button windows had the extended style `0x8080088` (layered, topmost, tool window, no activation, and not `WS_EX_TRANSPARENT`, 0x20), no window region, and no guard was held. In a fresh Wine prefix another program's window, perhaps Wine's own setup, once lay over two of them. If you see it, check first which window `WindowFromPoint` gives at the button, before you restart. Two cases look like it and are meant: **Allow** ignores the first half second of a question, and a click that lands as one of fazai's own clicks ends is dropped.
 
 Tests that click, type or take focus run in Windows Sandbox.
 
