@@ -227,11 +227,11 @@ func TestEscapedCommandIsAsked(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("nothing leaves the job")
 	}
-	ways := map[string]string{"two forks": "true; (sh -c '%s &' &)"}
+	ways := map[string]string{"two forks": "(sh -c '%s &' &)"}
 	if runtime.GOOS == "linux" {
 		ways["setsid"] = "setsid -f %s"
-		ways["two forks and setsid"] = "true; (sh -c 'setsid %s &' &)"
-		ways["without the mark"] = "true; (sh -c 'env -u FAZAI_COMMAND setsid %s &' &)"
+		ways["two forks and setsid"] = "(sh -c 'setsid %s &' &)"
+		ways["without the mark"] = "(sh -c 'env -u FAZAI_COMMAND setsid %s &' &)"
 	}
 	for name, way := range ways {
 		t.Run(name, func(t *testing.T) {
@@ -241,8 +241,13 @@ func TestEscapedCommandIsAsked(t *testing.T) {
 				t.Fatal(err)
 			}
 			line, out := g.line("plugin.enable", params{ID: "notes"}, 300*time.Millisecond)
+			// In a script: a line that names fazai and plugin is asked about by itself.
+			script := filepath.Join(filepath.Dir(out), "escape.sh")
 			cmd := fmt.Sprintf(way, line) + " >/dev/null 2>&1; until test -e " + out + "; do sleep 0.05; done"
-			_, asked := g.say("run "+cmd, true)
+			if err := os.WriteFile(script, []byte(cmd), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, asked := g.say("run sh "+script, true)
 			if len(asked) != 1 || !strings.Contains(asked[0], "A command asked for this, not you.") {
 				t.Errorf("asked %q", asked)
 			}
