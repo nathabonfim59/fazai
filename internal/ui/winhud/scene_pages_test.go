@@ -851,4 +851,7 @@ func TestProseIsPartOfTheQuestion(t *testing.T) {
 	if p.Prose = true; samePayload(shown, v, &p) {
 		t.Error("a command shown as one is answered as fazai's words")
 	}
+	if v.Approval.Prose = true; samePayload(shown, v, &p) {
+		t.Error("the box on screen is still that of a command")
+	}
 }

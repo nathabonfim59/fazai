@@ -183,6 +183,11 @@ func TestPathsBreakWhereTheyMay(t *testing.T) {
 			}
 		}
 	}
+	for s, want := range map[string]int{"“folder”~/Work": 8, "~/averylongname": 9} {
+		if got := wordCut([]rune(s), 9); got != want {
+			t.Errorf("%q breaks at %d, want %d", s, got, want)
+		}
+	}
 	wide := m.Advance("Read files in ~/Work/clie", FontMono)
 	if ls, _ := wrapLine("Read files in ~/Work/clients", FontMono, wide, 9, true, m); len(ls) != 2 || ls[1].s != "clients" {
 		t.Errorf("%+v", ls)

@@ -193,6 +193,10 @@ func TestYesWaitsForTheWholeQuestion(t *testing.T) {
 	if look(0, 100, 400); yes() { // the window was made narrower
 		t.Fatal("what was read of another layout counts")
 	}
+	later()
+	if look(150, 400, 400); yes() {
+		t.Fatal("what was read of another layout counts")
+	}
 	look(100, 400, 400)
 	if m.find("a").view().more {
 		t.Error("it still says that there is more")
