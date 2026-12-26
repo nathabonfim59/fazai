@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -310,10 +311,10 @@ func runCommandDef() *toolDef {
 		desc: "Run a shell command with " + shellName + " and return its exit code, stdout and stderr (each truncated past 32 KiB). " +
 			"The user is always asked to approve the exact command first. Use it only when no other tool can do the job; " +
 			commandScope + " To open an app, URL or file use launch_app, open_url or open_file instead.",
-		args: append([]argSpec{
+		args: slices.Concat([]argSpec{
 			{name: "command", typ: "string", required: true, desc: "The shell command line, exactly as it should run"},
 			{name: "timeout_seconds", typ: "integer", desc: "Kill the command after this many seconds (1 to 300, default 30)"},
-		}, metaArgs()...),
+		}, shellArgs, metaArgs()),
 		mutates: true,
 		prepare: func(r *Registry, _ context.Context, args map[string]any) (Prepared, error) {
 			cmdline := argStr(args, "command")
@@ -325,15 +326,13 @@ func runCommandDef() *toolDef {
 			case !utf8.ValidString(cmdline) || strings.ContainsRune(cmdline, 0):
 				return Prepared{}, errors.New("tools: run_command: command must be valid text without NUL bytes")
 			}
-			if err := checkShellLine(cmdline); err != nil {
-				return Prepared{}, fmt.Errorf("tools: run_command: %w", err)
-			}
 			// The shell is resolved now: a line that could not run is refused before it is shown
 			// for approval, and Run starts exactly this argv.
-			argv, err := shellArgv(cmdline)
+			sh, err := shellFor(argStr(args, "shell"), cmdline)
 			if err != nil {
 				return Prepared{}, fmt.Errorf("tools: run_command: %w", err)
 			}
+			cmdline, argv := sh.line, sh.argv
 			timeout := defaultCommandTimeout
 			if _, ok := args["timeout_seconds"]; ok {
 				n := argInt(args, "timeout_seconds")
@@ -352,7 +351,7 @@ func runCommandDef() *toolDef {
 			// Detail is the exact command line and nothing else; what fazai and the agent say about it
 			// has its own fields, so that no command can look like either.
 			step := core.Step{Tool: "run_command", Title: "Running a command", Detail: cmdline,
-				How: commandHow(shellTitle, dir, timeout), Note: agentNote(args)}
+				How: commandHow(sh.title, dir, timeout), Note: agentNote(args)}
 			return Prepared{Step: step, MandatoryApproval: true, AlwaysAsk: touchesPlugins(cmdline), Run: func(ctx context.Context) (mcp.CallResult, error) {
 				if err := ctx.Err(); err != nil {
 					return mcp.CallResult{}, err
@@ -372,6 +371,22 @@ func runCommandDef() *toolDef {
 			}}, nil
 		},
 	}
+}
+
+// shellRun is a command as one shell gets it.
+type shellRun struct {
+	title string   // names the shell in the approval
+	line  string   // the text to approve, exactly as it runs
+	argv  []string // what is started
+}
+
+// systemShell is line for the system's own shell.
+func systemShell(line string) (shellRun, error) {
+	if err := checkShellLine(line); err != nil {
+		return shellRun{}, err
+	}
+	argv, err := shellArgv(line)
+	return shellRun{shellTitle, line, argv}, err
 }
 
 // commandHow says which shell runs a command, for how long and where. The folder comes last: its name

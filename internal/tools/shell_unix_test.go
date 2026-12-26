@@ -42,3 +42,14 @@ func TestRunCommandDescriptionPOSIX(t *testing.T) {
 		t.Fatalf("description\n got %q\nwant %q", d, want)
 	}
 }
+
+// PowerShell is a second shell on Windows only.
+func TestNoShellToChoose(t *testing.T) {
+	r, err := New(Dependencies{Exec: Exec{Runner: &fakeRunner{}, Dir: testWorkDir}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Prepare(t.Context(), "run_command", []byte(`{"command":"ls","shell":"powershell"}`)); err == nil || !strings.Contains(err.Error(), "unknown argument") {
+		t.Errorf("%v", err)
+	}
+}

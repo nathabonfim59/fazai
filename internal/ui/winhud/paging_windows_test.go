@@ -125,6 +125,7 @@ func TestLivePaging(t *testing.T) {
 		}
 	})
 	st := pagedWaiting("live")
+	st.Pending.How, st.Pending.Note = "Runs with Windows PowerShell, stops after 30s, in C:\\Users\\me", "tidies the folder"
 	st.Pending.Expires = time.Now().Add(10 * time.Minute)
 	ctl := &pagedCtl{Controller: fake.New(), st: st, answers: make(chan loopAnswer, 8)}
 	h := New()

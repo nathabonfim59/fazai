@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -18,8 +19,8 @@ import (
 	"github.com/nathabonfim59/fazai/internal/winsys"
 )
 
-// errShellProgram refuses cmd.exe started any other way than through an approved shell line.
-var errShellProgram = errors.New("cmd.exe runs only approved shell lines")
+// errShellProgram refuses a shell started any other way than with an approved command.
+var errShellProgram = errors.New("cmd.exe and PowerShell run only approved commands")
 
 // jobDrain waits for a command's job to hold no running process (winsys.Job.Drain).
 type jobDrain func(*winsys.Process) (drained bool, err error)
@@ -210,7 +211,7 @@ func terminateJob(cmd *exec.Cmd, p *winsys.Process) error {
 // the raw command line cmd.exe gets. Everything else is resolved like an agent CLI: an absolute
 // .exe, or a bare name looked up in the PATH of env (matched case-insensitively, never the
 // current directory), where an npm .cmd shim becomes node.exe plus its script. A .cmd or .bat is
-// never run, and cmd.exe never gets an argv it would parse as shell syntax.
+// never run, and no shell ever gets an argv it would parse as shell syntax.
 func resolveProgram(argv, env []string) (path string, args []string, cmdLine string, err error) {
 	if exe, line, ok := shellLine(argv); ok {
 		// RunProcess callers get the same refusal run_command gives before approval.
@@ -220,11 +221,15 @@ func resolveProgram(argv, env []string) (path string, args []string, cmdLine str
 		}
 		return exe, append([]string(nil), argv...), raw, nil
 	}
+	if exe, modules, err := trustedPowerShell(); err == nil && isPowerShellArgv(argv, exe, modules) {
+		return exe, slices.Clone(argv), "", nil
+	}
 	ac, err := winsys.ResolveAgent(argv[0], env)
 	if err != nil {
 		return "", nil, "", err
 	}
-	if strings.EqualFold(filepath.Base(ac.Path), "cmd.exe") {
+	switch strings.ToLower(filepath.Base(ac.Path)) {
+	case "cmd.exe", "powershell.exe", "pwsh.exe":
 		return "", nil, "", errShellProgram
 	}
 	return ac.Path, ac.Argv(argv[1:]...), "", nil
