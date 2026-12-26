@@ -11,8 +11,9 @@ package winsys
 // returns drained false, always with ErrJobNotDrained joined to the cause. Drain does not
 // close the job; handles of processes that outlast it are released by Close.
 //
-// One gap remains: a process that exited by itself before anything listed the job, or that was
-// started and ended between two listings, was never seen and is not waited for.
+// One gap remains: a process that exited by itself before anything listed the job, that was started
+// and ended between two listings, or that the job counted but no longer named, left no handle to wait
+// on. Drain waits until the job doesn't count it any more, and no longer.
 func (j *Job) Drain() (drained bool, err error) {
 	drained, err = drainJob(j.observe, j.Terminate, jobDrainLimit, jobDrainPoll)
 	j.mu.Lock()
@@ -30,7 +31,7 @@ func (j *Job) observe() (jobState, error) {
 	}
 	var s jobState
 	s.fresh = j.members.capture()
-	s.exiting = j.members.reap()
+	s.exiting = j.members.reap() + j.members.unlisted
 	info, err := queryAccounting(j.h)
 	s.active = info.ActiveProcesses
 	return s, err

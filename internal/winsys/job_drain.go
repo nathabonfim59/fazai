@@ -22,7 +22,7 @@ var ErrJobNotDrained = errors.New("the job did not empty after termination")
 // jobState is one observation of a job.
 type jobState struct {
 	active  uint32 // processes the job still counts
-	exiting int    // processes seen in the job whose handles are not signaled yet
+	exiting int    // processes whose handles are not signaled yet, or that the job counts without naming
 	fresh   bool   // a running process was seen for the first time
 }
 
