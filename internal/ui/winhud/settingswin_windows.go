@@ -568,8 +568,17 @@ func bringForward(hwnd uintptr) {
 	if r, _ := call(procIsIconic, hwnd); r != 0 {
 		call(procShowWindow, hwnd, swRestoreWindow)
 	}
-	// Windows may refuse the foreground to a background process; the taskbar then flashes.
+	// Windows may refuse the foreground to a background process, as when the user asked by voice; the
+	// taskbar then flashes.
 	call(procSetForegroundWindow, hwnd)
+	if uintptr(windows.GetForegroundWindow()) == hwnd {
+		return
+	}
+	// It would stay under the app in front, all of it on a small screen. Going through the topmost
+	// windows puts it over that app, which keeps the keyboard.
+	for _, z := range []uintptr{hwndTopmost, hwndNoTopmost} {
+		call(procSetWindowPos, hwnd, z, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
+	}
 }
 
 // refresh sets every control from the model and lays the window out. Settings thread.
