@@ -24,24 +24,19 @@ import (
 // others: nothing fazai types can end up in it. What is typed is never logged.
 
 var (
-	procSetWindowLongPtrW = user32.NewProc("SetWindowLongPtrW")
-	procCallWindowProcW   = user32.NewProc("CallWindowProcW")
-	procFrameRect         = user32.NewProc("FrameRect")
-	procHideCaret         = user32.NewProc("HideCaret")
-	procShowCaret         = user32.NewProc("ShowCaret")
-	procGetWindowRect     = user32.NewProc("GetWindowRect")
+	procFrameRect     = user32.NewProc("FrameRect")
+	procHideCaret     = user32.NewProc("HideCaret")
+	procShowCaret     = user32.NewProc("ShowCaret")
+	procGetWindowRect = user32.NewProc("GetWindowRect")
 )
 
 const (
 	gwlpWndProc = -4
 
-	wmCtlColorEdit        = 0x0133
 	wmImeStartComposition = 0x010D
 	wmImeEndComposition   = 0x010E
 	emGetSel              = 0x00B0
 	emSetSel              = 0x00B1
-	emGetRect             = 0x00B2
-	emLineScroll          = 0x00B6
 	emScrollCaret         = 0x00B7
 	emGetLineCount        = 0x00BA
 	emReplaceSel          = 0x00C2
@@ -53,11 +48,6 @@ const (
 	vkA                   = 'A'
 
 	modShift = 0x0004
-
-	colorWindow      = 5
-	colorWindowFrame = 6
-	colorWindowText  = 8
-	colorGrayText    = 17
 
 	// dwmCorners and dwmBorder are DWMWA_WINDOW_CORNER_PREFERENCE and DWMWA_BORDER_COLOR, of
 	// Windows 11.
