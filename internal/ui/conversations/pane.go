@@ -43,6 +43,7 @@ const (
 // PartState is what a part shows. Every word in it is safe to show as plain text.
 type PartState struct {
 	Text            string
+	Hint            string // what it does, for assistive technology alone
 	Hidden, Off, On bool
 }
 
@@ -371,6 +372,9 @@ func (p *Pane) Page() Sheet {
 	long, open := p.text.long()
 	say(PartFull, copybook.ConversationsFull, has && long).On = open
 	page.Parts[PartTranscript] = PartState{Text: copybook.Text(copybook.ConversationsTranscript), Hidden: !has || len(p.text.shown) == 0}
+	if long {
+		page.Parts[PartTranscript].Hint = copybook.Text(copybook.ConversationsTranscriptHint)
+	}
 	return page
 }
 

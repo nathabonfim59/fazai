@@ -241,3 +241,17 @@ func TestPaneSaysWhatWentWrong(t *testing.T) {
 		t.Errorf("a failed list says %+v", p.Parts[PartListWhy])
 	}
 }
+
+// Not every system can mark "Show more" as a link, so the text itself says what Enter does.
+func TestPaneSaysHowToOpenAStep(t *testing.T) {
+	src := newSource()
+	c := src.convs["b"]
+	c.Messages = append(c.Messages, did(core.StepOK, "Ran it", strings.Repeat("a line\n", 9), ""))
+	src.convs["b"] = c
+	r := newPaneRig(t, src)
+	if got := r.ready().Parts[PartTranscript].Hint; got != "" {
+		t.Errorf("with nothing to open it says %q", got)
+	}
+	r.p.Pick(1)
+	r.until("the step's hint", func(p Sheet) bool { return strings.Contains(p.Parts[PartTranscript].Hint, "Enter") })
+}

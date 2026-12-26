@@ -526,6 +526,7 @@ func (w *convsWindow) set(c convPart, s conversations.PartState) {
 		switch kind {
 		case convList, convStory:
 			w.names.set(h, accName, text)
+			w.names.set(h, accHint, s.Hint)
 			text = ""
 		case convButton, convCheck:
 			text = caption(text)
