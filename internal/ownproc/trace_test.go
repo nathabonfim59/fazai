@@ -48,7 +48,7 @@ func TestTrace(t *testing.T) {
 		55: {process: process{start: 55, parent: 2, group: 55}, mark: "older"},
 		56: {process: process{start: 56, parent: 2, group: 56}, err: closed},
 		57: {process: process{start: 57, parent: 58, group: 57}}, // 58 is newer: a reused number
-		58: {process: process{start: 90, parent: 50, group: 50}},
+		58: {process: process{start: 90, parent: 2, group: 58}, mark: "older"},
 		11: {process: process{start: 40, parent: 10, group: 11}}, // the agent
 		30: {process: process{start: 30, parent: 31, group: 30}},
 		31: {process: process{start: 29, parent: 1, group: 31}, err: closed}, // a login program of root
@@ -71,7 +71,7 @@ func TestTrace(t *testing.T) {
 		"of an earlier one":             {55, []*Command{cmd}, nil, Origin{Ours: true}},
 		"can't be told":                 {56, []*Command{cmd}, nil, Origin{true, cmd}},
 		"can't be told, nothing runs":   {56, nil, nil, Origin{}},
-		"a parent's number used again":  {57, []*Command{cmd}, nil, Origin{true, cmd}},
+		"a parent's number used again":  {57, nil, nil, Origin{}},
 		"gone":                          {99, nil, nil, Origin{Ours: true}},
 		"no number":                     {0, []*Command{cmd}, nil, Origin{true, cmd}},
 		"another took its number":       {21, nil, func() bool { return false }, Origin{Ours: true}},
