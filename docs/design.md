@@ -116,6 +116,12 @@ in place (timers, counts).
 - **Approval.** The question, then the exact text in a box, then why fazai asks, then Deny and
   Allow sharing the width equally. The model ignores an allow for the first 500 ms, and Allow is
   dimmed that long. The dimming is only a look. A denial always counts.
+  A question can be allowed only after all of it was on screen (`hudmodel.Reading`, the rule of
+  every platform). Nothing in it is cut: the exact text wraps, with a mark beside each line that
+  goes on from the one above, and scrolls inside its box; a panel taller than its output scrolls
+  too. Until the end was reached, without skipping a part, Allow is a plain outlined button that
+  reads "Scroll to the end", and Enter does nothing. The arrow and page keys scroll. On Windows and
+  macOS the text comes in pages instead.
 - **Entry.** "What should I do?", the field, and what Enter and Esc do in it.
 
 ## Icons

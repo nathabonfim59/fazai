@@ -3,7 +3,7 @@
 # Run it through the container so host flags stay behind the opt-in boundary:
 #
 #   scripts/ci.sh env FAZAI_LIVE_UI=1 internal/ui/testdata/live-outputs.sh \
-#       [smoke|canvas|overlay|conversations|settings|setup|pages|window|shell|pointer|stage|html|both]
+#       [smoke|canvas|overlay|conversations|settings|setup|pages|window|reading|shell|pointer|stage|html|both]
 #
 # Every session boots its own private headless sway (software renderer, no input
 # devices, three outputs) in a fresh /tmp/fazai-live.*/xdg runtime, so nothing
@@ -27,6 +27,8 @@
 #                  pointer through a virtual keyboard and pointer, warmed before the
 #                  window maps; keyboard and focus of the window and its pages)
 #   ime            ./internal/ui/hud           ^TestLiveIME$ (at least 2 PNGs)
+#   reading        ./internal/ui/hud           ^TestLiveReading$ (long questions with real keys
+#                  and pointer; at least 5 PNGs)
 #   shell          ./internal/ui/window        ^TestLiveShell$ (the window shell with fake
 #                  pages; at least 4 PNGs)
 #   conversations  ./internal/ui/conversations ^TestLiveConversations$
@@ -82,9 +84,9 @@ if [[ -z ${FAZAI_OUTPUTS_BOUND:-} ]]; then
 	exec timeout --signal=TERM --kill-after=10s 1500s "$dir/live-outputs.sh" "$@"
 fi
 mode=${1:-both}
-usage="usage: live-outputs.sh [smoke|canvas|overlay|conversations|settings|setup|pages|window|interaction|ime|shell|pointer|stage|html|both]"
+usage="usage: live-outputs.sh [smoke|canvas|overlay|conversations|settings|setup|pages|window|interaction|ime|reading|shell|pointer|stage|html|both]"
 case "$mode" in
-	smoke|canvas|overlay|conversations|settings|setup|pages|window|interaction|ime|shell|pointer|stage|html|both) ;;
+	smoke|canvas|overlay|conversations|settings|setup|pages|window|interaction|ime|reading|shell|pointer|stage|html|both) ;;
 	*) die "$usage" ;;
 esac
 (($# <= 1)) || die "$usage"
@@ -453,6 +455,10 @@ case "$mode" in
 	ime)
 		build_test ime ./internal/ui/hud ./internal/ui/hud
 		run_test ime ./internal/ui/hud TestLiveIME 2
+		;;
+	reading)
+		build_test reading ./internal/ui/hud ./internal/ui/hud
+		run_test reading ./internal/ui/hud TestLiveReading 5
 		;;
 	shell)
 		build_test shell ./internal/ui/window ./internal/ui/window

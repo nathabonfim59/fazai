@@ -43,6 +43,8 @@ const (
 	// HUDPrevious and HUDNext turn the pages of a long decision.
 	HUDPrevious Key = "Previous"
 	HUDNext     Key = "Next"
+	// HUDAllowUnread stands in for HUDAllow until all of a long decision was on screen.
+	HUDAllowUnread Key = "Scroll to the end"
 
 	// Accessible names for the capsule, the entry and the icon-only expand control.
 	HUDA11yCapsule       Key = "fazai status"

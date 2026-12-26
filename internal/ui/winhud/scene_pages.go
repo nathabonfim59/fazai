@@ -110,14 +110,14 @@ type pager struct {
 	room         int // the room in use, one of the two
 	kept         int // the room set aside for a notice, already taken from the others
 
-	starts     []textCursor // where each visited page starts
-	next       textCursor   // where the page after the current one starts
-	at         int          // the current page
-	shown      int          // the pages before this were on screen, in order
-	paged      bool         // the decision takes more than one page
-	end        bool         // the last of starts is the final page
-	broken     bool         // a part cannot be shown at all in this room
-	undrawable bool         // a character wider than its line was drawn as "…"
+	starts     []textCursor     // where each visited page starts
+	next       textCursor       // where the page after the current one starts
+	at         int              // the current page
+	seen       hudmodel.Reading // the pages that were on screen, in order
+	paged      bool             // the decision takes more than one page
+	end        bool             // the last of starts is the final page
+	broken     bool             // a part cannot be shown at all in this room
+	undrawable bool             // a character wider than its line was drawn as "…"
 
 	serial uint64
 	win    runeWindow
@@ -154,7 +154,8 @@ func (p *pager) page(w, one, many int, m Measurer) []block {
 	}
 	p.w, p.one, p.many, p.room = w, one, many, one
 	p.starts = append(p.starts[:0], p.settle(textCursor{}))
-	p.at, p.shown = 0, 0
+	p.at = 0
+	p.seen.Restart()
 	p.paged, p.end, p.broken, p.undrawable = false, false, false, false
 	p.serial = serials.Add(1)
 	bs := p.layAt(m)
@@ -305,7 +306,7 @@ func (p *pager) allowable() bool {
 }
 
 // read reports that every page was on screen.
-func (p *pager) read() bool { return p.end && p.shown == len(p.starts) }
+func (p *pager) read() bool { return p.end && p.seen.All(len(p.starts)) }
 
 func (p *pager) hasNext() bool { return p.at < len(p.starts)-1 || !p.end }
 
@@ -316,7 +317,7 @@ func (p *pager) turn(a Action) bool {
 		return false
 	case a == ActionPrevious && p.at > 0:
 		p.at--
-	case a == ActionNext && p.hasNext() && p.shown > p.at:
+	case a == ActionNext && p.hasNext() && p.seen.All(p.at+1):
 		if p.at == len(p.starts)-1 {
 			p.starts = append(p.starts, p.next)
 		}
@@ -329,7 +330,7 @@ func (p *pager) turn(a Action) bool {
 }
 
 // present records that the current page was on screen.
-func (p *pager) present() { p.shown = max(p.shown, p.at+1) }
+func (p *pager) present() { p.seen.Show(p.at, p.at+1) }
 
 // windowStop is why a runeWindow ends.
 type windowStop uint8
