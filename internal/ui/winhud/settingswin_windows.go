@@ -217,7 +217,7 @@ func createControl(ex uintptr, class, title string, style uintptr, parent, id ui
 	}
 	// ABI: CreateWindowExW; see newHUDWindow. A NULL instance finds system classes.
 	var inst uintptr
-	if parent == 0 || class == settingsViewClass {
+	if parent == 0 || class == settingsViewClass || class == barClassName {
 		var h windows.Handle
 		if err := windows.GetModuleHandleEx(0, nil, &h); err != nil {
 			return 0, fmt.Errorf("winhud: find the module: %w", err)
