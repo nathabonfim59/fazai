@@ -107,6 +107,9 @@ func runDaemon(args []string) (retErr error) {
 	}()
 	showPlugins(ui, c)
 	showVoice(ui, c)
+	if !opts.Demo { // the demo has a pretend one
+		showStartup(ui)
+	}
 	return ui.Run(ctx, c.Controller())
 }
 

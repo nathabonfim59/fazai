@@ -49,7 +49,11 @@ func (a *App) gtkWindow(ctl core.Controller, hooks windowHooks) (mainWindow, err
 	w, err := window.New(a.gtkApp, a.surfaces.Coordinator(), window.Factories{
 		Conversations: func() window.Page { return conversations.New(ctl, post) },
 		Settings: func() window.Page {
-			return settings.New(ctl, post, hooks.applied, hooks.openSetup, a.stage.HTMLStatus, a.voices)
+			p := settings.New(ctl, post, hooks.applied, hooks.openSetup, a.stage.HTMLStatus, a.voices)
+			if a.startup != nil {
+				p.ShowStartup(a.startup)
+			}
+			return p
 		},
 		Plugins: pluginsPage,
 		Setup:   func() window.Page { return setup.New(ctl, post) },
@@ -65,10 +69,6 @@ func (a *App) gtkWindow(ctl core.Controller, hooks windowHooks) (mainWindow, err
 
 // presentWindow is Show("window") on the GTK main thread, and presentSettings Show("settings").
 func (a *App) presentWindow() {
-	if a.ctl == nil {
-		return
-	}
-	if a.win == nil {
 	if a.haveWindow() {
 		a.win.Present()
 	}
@@ -83,6 +83,10 @@ func (a *App) presentSettings() {
 // haveWindow builds the window on first use. Before activation and after shutdown there is no
 // controller and no window. One that fails to build is retried on the next show.
 func (a *App) haveWindow() bool {
+	if a.ctl == nil {
+		return false
+	}
+	if a.win == nil {
 		w, err := a.windows(a.ctl, windowHooks{applied: a.applySettings, openSetup: a.openSetup})
 		if err != nil {
 			slog.Warn("ui: main window unavailable", "err", err)
@@ -96,7 +100,7 @@ func (a *App) haveWindow() bool {
 // openSetup shows the Setup page in the window that asked for it; it never builds a window.
 func (a *App) openSetup() {
 	if a.ctl == nil || a.win == nil {
-		return false
+		return
 	}
 	a.win.OpenSetup()
 }
