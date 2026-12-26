@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/nathabonfim59/fazai/internal/desktop/hyprland"
 	"github.com/nathabonfim59/fazai/internal/desktop/niri"
 	"github.com/nathabonfim59/fazai/internal/desktop/sway"
 )
@@ -62,26 +63,47 @@ func TestFind(t *testing.T) {
 	listen(t, at("wl-sway"), at("sway.sock"))
 	pid := listen(t, at("wl-sway2"), at("sway2.sock"))
 	listen(t, at("wl-other"))
+	for _, sig := range []string{"one", "two", "over"} {
+		if err := os.MkdirAll(at("hypr/"+sig), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	listen(t, at("wl-hypr"), at("hypr/one/.socket.sock"))
+	listen(t, at("wl-hypr2"), at("hypr/two/.socket.sock"))
 	// The name by which a sway is found that no variable tells of.
 	if err := os.Symlink(at("sway2.sock"), at(fmt.Sprintf("sway-ipc.%d.%d.sock", os.Getuid(), pid))); err != nil {
 		t.Fatal(err)
 	}
+	const hypr1, hypr2 = "hypr/one/.socket.sock", "hypr/two/.socket.sock"
 	for _, tt := range []struct {
-		name, display, niri, sway string
-		want, socket              string
+		name, display, niri, sway, hypr string
+		want, socket                    string
 	}{
-		{"niri", "wl-niri", "niri.sock", "", "niri", "niri.sock"},
-		{"sway", "wl-sway", "", "sway.sock", "sway", "sway.sock"},
-		{"sway inside niri", "wl-sway", "niri.sock", "sway.sock", "sway", "sway.sock"},
-		{"niri inside sway", "wl-niri", "niri.sock", "sway.sock", "niri", "niri.sock"},
-		{"another one inside both", "wl-other", "niri.sock", "sway.sock", "", ""},
-		{"sway without SWAYSOCK", "wl-sway2", "", "", "sway", ""},
-		{"a SWAYSOCK of the last session", "wl-sway2", "", "gone.sock", "sway", ""},
-		{"no display yet, niri", "", "niri.sock", "", "niri", "niri.sock"},
-		{"no display yet, sway", "gone", "", "sway.sock", "sway", "sway.sock"},
-		{"nothing", "", "", "", "", ""},
+		{"niri", "wl-niri", "niri.sock", "", "", "niri", "niri.sock"},
+		{"sway", "wl-sway", "", "sway.sock", "", "sway", "sway.sock"},
+		{"Hyprland", "wl-hypr", "", "", "one", "hyprland", hypr1},
+		{"sway inside niri", "wl-sway", "niri.sock", "sway.sock", "", "sway", "sway.sock"},
+		{"niri inside sway", "wl-niri", "niri.sock", "sway.sock", "", "niri", "niri.sock"},
+		{"niri inside Hyprland", "wl-niri", "niri.sock", "", "one", "niri", "niri.sock"},
+		{"sway inside Hyprland", "wl-sway", "", "sway.sock", "one", "sway", "sway.sock"},
+		{"Hyprland inside the others", "wl-hypr", "niri.sock", "sway.sock", "one", "hyprland", hypr1},
+		{"Hyprland inside Hyprland", "wl-hypr2", "", "", "two", "hyprland", hypr2},
+		{"another one inside all", "wl-other", "niri.sock", "sway.sock", "one", "", ""},
+		{"another one inside Hyprland", "wl-other", "", "", "one", "", ""},
+		{"sway without SWAYSOCK", "wl-sway2", "", "", "", "sway", ""},
+		{"a SWAYSOCK of the last session", "wl-sway2", "", "gone.sock", "", "sway", ""},
+		{"Hyprland without its signature", "wl-hypr2", "", "", "", "hyprland", hypr2},
+		{"a signature of the last session", "wl-hypr", "", "", "over", "hyprland", hypr1},
+		{"the signature of another session", "wl-hypr", "", "", "two", "hyprland", hypr1},
+		{"a signature that is a path", "gone", "", "", "../hypr/one", "", ""},
+		{"no display yet, niri", "", "niri.sock", "", "", "niri", "niri.sock"},
+		{"no display yet, sway", "gone", "", "sway.sock", "", "sway", "sway.sock"},
+		{"no display yet, Hyprland", "gone", "", "", "one", "hyprland", hypr1},
+		{"no display and a session that is over", "gone", "", "", "over", "", ""},
+		{"no display and two of them", "gone", "niri.sock", "", "one", "", ""},
+		{"nothing", "", "", "", "", "", ""},
 	} {
-		env := map[string]string{"XDG_RUNTIME_DIR": dir, "WAYLAND_DISPLAY": tt.display}
+		env := map[string]string{"XDG_RUNTIME_DIR": dir, "WAYLAND_DISPLAY": tt.display, "HYPRLAND_INSTANCE_SIGNATURE": tt.hypr}
 		if tt.niri != "" {
 			env["NIRI_SOCKET"] = at(tt.niri)
 		}
@@ -94,6 +116,8 @@ func TestFind(t *testing.T) {
 		case *niri.Client:
 			socket = c.Socket
 		case *sway.Client:
+			socket = c.Socket
+		case *hyprland.Client:
 			socket = c.Socket
 		}
 		if s.Name != tt.want || tt.socket != "" && socket != at(tt.socket) {
