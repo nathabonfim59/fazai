@@ -37,7 +37,7 @@ func TestBrowserUsageLinux(t *testing.T) {
   plugin <command>  list, install, turn on or write plugins; see "fazai plugin"
   voice <command>   list voices, get the local voice model or try it; see "fazai voice"
   mcp               MCP stdio server for the selected agent (fazai starts it)
-  doctor            check Hex, the selected agent, niri, input group, protocols
+  doctor            check Hex, the selected agent, compositor, input group, protocols
   browser install [--browser chrome|chromium|edge|helium|brave|all]
                     let the fazai browser extension reach fazai (writes native host files)
   browser-host      native messaging host (the browser starts it)
