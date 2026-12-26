@@ -124,6 +124,7 @@ func (r *rig) run(what string, ok func() bool) {
 		select {
 		case fn := <-r.posts:
 			fn()
+		case <-time.After(time.Millisecond): // not all that ok waits for comes with a post
 		case <-end:
 			r.t.Fatalf("no %s", what)
 		}
@@ -417,7 +418,7 @@ func TestDroppedRequest(t *testing.T) {
 	w.ev.Request(1, "GET", page.URI+"big.bin", "")
 	a := w.at(1)
 	r.run("second piece", func() bool { return a.pieces == 2 })
-	r.run("place for another file", func() bool { time.Sleep(time.Millisecond); return len(r.reads) == 0 })
+	r.run("place for another file", func() bool { return len(r.reads) == 0 })
 	r.drain()
 	if a.pieces != 2 || a.finished || a.refused {
 		t.Errorf("a request WebKit dropped got %+v", *a)
@@ -429,7 +430,7 @@ func TestDroppedRequest(t *testing.T) {
 		w.ev.Request(100+i, "GET", page.URI+"big.bin", "")
 	}
 	r.Close()
-	r.run("end of the reads", func() bool { time.Sleep(time.Millisecond); return len(r.reads) == 0 })
+	r.run("end of the reads", func() bool { return len(r.reads) == 0 })
 }
 
 func TestParts(t *testing.T) {

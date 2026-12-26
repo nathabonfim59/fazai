@@ -25,6 +25,7 @@ A command runs as you, so it could call `fazai` itself, or edit its files. Your 
 - Installing or updating a plugin, turning one on, giving one a folder or more files, and turning Yolo mode on always ask in the capsule, in Yolo mode too. The question names the change and says that a command asked for it. The command's time limit stands still meanwhile. Yolo mode then comes on when the request is over.
 - `fazai ctl approve`, `deny` and `resume` are refused: a command can't answer for you. So are `ask`, `talk` and `new`: a request counts as your own word, and only you give one.
 - The agent's own tools are refused to a command. Otherwise it could use them outside the question you answered and its time limit.
+- A command can't stand in for the [browser extension](./browser.md#a-browser-that-a-command-starts). Otherwise it could show the agent a page it made up.
 - What takes something away or only reads stays free: turning Yolo mode or a plugin off, removing one, `cancel`, `show`, `status`, `list`.
 - After the request there is nobody to ask, so a program that a command left behind is refused.
 
