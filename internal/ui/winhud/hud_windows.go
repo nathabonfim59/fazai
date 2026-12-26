@@ -55,6 +55,7 @@ type HUD struct {
 	promptWin *promptSurface
 
 	views *stageHost
+	esc   func(notify func()) handWatch // watches the user's own Esc
 }
 
 // New makes the HUD. It touches no window: the overlay exists at once, so the core can hold
@@ -78,6 +79,7 @@ func New() *HUD {
 		h.q.stop()
 	}
 	h.views = newStageHost(h.q.post, h.ovErr, systemWeb{})
+	h.esc = func(notify func()) handWatch { return watchEsc(shortcut.Windows, notify) }
 	return h
 }
 

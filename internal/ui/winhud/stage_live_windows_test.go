@@ -26,6 +26,7 @@ type liveStage struct {
 	in     desktop.Input
 	under  *wintest.Window
 	events chan core.ViewEvent
+	hand   *liveHand
 }
 
 func startLiveStage(t *testing.T) *liveStage {
@@ -39,7 +40,8 @@ func startLiveStage(t *testing.T) *liveStage {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = under.Close() })
-	l := &liveStage{t: t, h: New(), ctl: fake.New(), in: win32.NewInput(), under: under, events: make(chan core.ViewEvent, 64)}
+	l := &liveStage{t: t, h: New(), ctl: fake.New(), in: win32.NewInput(), under: under, events: make(chan core.ViewEvent, 64), hand: &liveHand{}}
+	l.h.esc = func(notify func()) handWatch { l.hand.notify = notify; return l.hand }
 	t.Cleanup(func() { _ = l.in.ReleaseAll(context.Background()) })
 	l.h.Stage().SetViewEvents(func(e core.ViewEvent) { l.events <- e })
 	ctx, stop := context.WithCancel(context.Background())

@@ -160,7 +160,6 @@ type winView struct {
 	hold              bool // it should have the keyboard while it is on screen
 	prior             uintptr
 	keys              fullKeys
-	escAsked          bool // Windows sends Esc here without the keyboard
 	pressed           bool // the user holds a button of the frame
 	keyAt             uint32
 	high              uint16 // the first half of a character typed in two
@@ -427,8 +426,7 @@ func (w *winView) holdKeys(on bool) error {
 	return nil
 }
 
-// take makes the window the foreground one. A full screen goes on trying for a moment, and has Esc
-// without the keyboard until it has it.
+// take makes the window the foreground one. A full screen goes on trying for a moment.
 func (w *winView) take() error {
 	if w.framed() {
 		w.hold = false // once: after that it is a window like any other
@@ -657,12 +655,6 @@ func (w *winView) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 			w.watchKeys()
 			return 0, true
 		}
-	case wmHotkey:
-		// The look may be a moment old: the user can be in another window since.
-		if w.escAsked && w.keyboard() != keysElsewhere {
-			w.tell(viewInput{kind: viewKey, key: keyEscape, at: messageTime()})
-		}
-		return 0, true
 	case wmActivate:
 		if !w.framed() {
 			w.lookIn(10 * time.Millisecond) // Windows is still in the middle of the change

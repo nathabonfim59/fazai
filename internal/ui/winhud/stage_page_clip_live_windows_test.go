@@ -149,6 +149,17 @@ fazai.onmessage=()=>{fazai.send(seen);seen=[]};fazai.send("ready")</script>`)
 	if got := seen(); !slices.Contains(got, "mousemove") {
 		t.Fatalf("the user's pointer: %q", got)
 	}
+	scroll := func() {
+		if err := l.in.Scroll(ctx, at(0.6, 0.6), 0, 3); err != nil {
+			t.Error(err)
+		}
+	}
+	scroll()
+	if got := seen(); !slices.Contains(got, "wheel") {
+		t.Fatalf("the user's wheel: %q", got)
+	}
+	time.Sleep(time.Second) // it scrolls on for a moment
+	seen()
 	var during []string
 	if err := l.h.Overlay().PassThrough(ctx, func() error {
 		for i := range 10 {
@@ -157,6 +168,7 @@ fazai.onmessage=()=>{fazai.send(seen);seen=[]};fazai.send("ready")</script>`)
 		if err := l.in.Click(ctx, at(0.6, 0.6), desktop.ButtonLeft, 1); err != nil {
 			return err
 		}
+		scroll()
 		during = seen()
 		return nil
 	}); err != nil {

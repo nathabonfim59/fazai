@@ -46,7 +46,8 @@ type HUD struct {
 	login  autostart.Host // for prefs; nil without a way to start at login
 	keys   userKeys       // the shortcuts to talk and to type
 	talk   talkKey
-	hands  func(wake func()) handWatch // watches the user's own presses
+	hands  func(wake func()) handWatch   // watches the user's own presses
+	esc    func(notify func()) handWatch // watches the user's own Esc
 	views  *stageHost
 	theme  core.Theme     // the saved one, as the windows have it; see wear
 	themed []themedWindow // what follows it
@@ -92,6 +93,7 @@ func newHUD(host macHost, o Options) *HUD {
 	}
 	h.views = newStageHost(h.q.post, h.ovErr, systemWeb{})
 	h.hands = func(wake func()) handWatch { return watchHands(shortcut.Mac, wake) }
+	h.esc = macEsc
 	return h
 }
 

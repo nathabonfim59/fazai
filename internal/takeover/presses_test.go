@@ -14,9 +14,6 @@ func watchAllow(t *testing.T, key uint32) (*Presses, *int) {
 		t.Fatal(err)
 	}
 	t.Cleanup(p.Stop)
-	if _, err := WatchPresses(func() {}); err == nil {
-		t.Error("two watch at once")
-	}
 	return p, n
 }
 
@@ -120,5 +117,46 @@ func TestPressesNeedAWatcher(t *testing.T) {
 	<-ended
 	if p.Ready() == nil {
 		t.Error("ready after the watcher ended")
+	}
+}
+
+// The question's shortcuts and a full screen's Esc are watched at once, each by its own.
+func TestPressesOfSeveral(t *testing.T) {
+	const enter = 0x0D
+	allow, asked := watchAllow(t, enter)
+	watchEsc := func() (*Presses, *int) {
+		n := new(int)
+		p, err := WatchPresses(func() { *n++ }, Chord{Key: vkEscape})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(p.Stop)
+		return p, n
+	}
+	esc, closed := watchEsc()
+	again, closedToo := watchEsc()
+	s := newHookSink(time.Now)
+	press := func(keys ...uint32) {
+		for _, vk := range keys {
+			s.key(wmKeyDown, vk, 0)
+		}
+		for _, vk := range keys {
+			s.key(wmKeyUp, vk, llkhfUp)
+		}
+	}
+	press(vkEscape)
+	if *closed != 1 || *closedToo != 1 || *asked != 0 || esc.Last(0).IsZero() || !allow.Last(0).IsZero() {
+		t.Errorf("Esc: told %d and %d times, the other chord %d times", *closed, *closedToo, *asked)
+	}
+	s.key(wmKeyDown, vkEscape, llkhfInjected)
+	press(vkLControl, vkEscape)
+	if *closed != 1 {
+		t.Errorf("a program's Esc or Ctrl+Esc counted: %d", *closed)
+	}
+	again.Stop()
+	press(vkEscape)
+	press(vkLControl, vkLAlt, enter)
+	if *closed != 2 || *closedToo != 1 || *asked != 1 {
+		t.Errorf("after one stopped: %d and %d, the other chord %d", *closed, *closedToo, *asked)
 	}
 }
