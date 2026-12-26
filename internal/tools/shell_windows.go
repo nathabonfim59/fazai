@@ -27,24 +27,8 @@ const shellTitle = "cmd.exe"
 const commandScope = "it runs in the user's home directory and is stopped, with every process it started, after timeout_seconds " +
 	"(default 30, at most 300)."
 
-// powerShellOn lets run_command use PowerShell. It stays false until the TestPowerShell… tests have
-// passed once on a real Windows: Wine has no PowerShell, so what powershell.go assumes about it is
-// from its documentation and source. Turning it on also changes runCommandShellHint
-// (internal/agent/prompt_windows.go) and the notes in docs/tools.md, docs/windows.md and
-// docs/plugins-api.md.
-var powerShellOn = false
-
-var errPowerShellOff = errors.New(`shell "powershell" is turned off in this version: its tests haven't passed on a real Windows yet. Leave shell out to use cmd.exe`)
-
-var shellArgs = []argSpec{{name: "shell", typ: "string", desc: shellArgDesc()}}
-
-func shellArgDesc() string {
-	if !powerShellOn {
-		return `Leave it out: cmd.exe runs the command. "powershell" is turned off in this version`
-	}
-	return `"cmd" (the default) or "powershell", which is Windows PowerShell 5.1 and takes several lines. For PowerShell, ` +
-		`keep it short, write only plain quotes and hyphens, start with neither param(…) nor using, and name scripts like npm.cmd in full`
-}
+var shellArgs = []argSpec{{name: "shell", typ: "string", desc: `"cmd" (the default) or "powershell", which is Windows PowerShell 5.1 and takes several lines. PowerShell may run for 120 seconds when timeout_seconds is left out. For it, ` +
+	`keep it short, write only plain quotes and hyphens, start with neither param(…) nor using, and name scripts like npm.cmd in full`}}
 
 // shellFor prepares line for the shell of that name.
 func shellFor(name, line string) (shellRun, error) {
@@ -52,9 +36,6 @@ func shellFor(name, line string) (shellRun, error) {
 	case "", "cmd":
 		return systemShell(line)
 	case "powershell":
-		if !powerShellOn {
-			return shellRun{}, errPowerShellOff
-		}
 		text, err := powerShellText(line)
 		if err != nil {
 			return shellRun{}, err

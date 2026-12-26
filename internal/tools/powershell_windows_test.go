@@ -17,7 +17,7 @@ import (
 )
 
 // These run the real Windows PowerShell and prove what powershell.go assumes about it. They click and
-// type nothing, so they need no gate. powerShellOn may only become true once they have passed.
+// type nothing, so they need no gate.
 
 // realPowerShell skips on Wine, whose powershell.exe does nothing. Anywhere else it has to be there.
 func realPowerShell(t *testing.T) (exe string, modules []string) {
@@ -33,12 +33,6 @@ func realPowerShell(t *testing.T) (exe string, modules []string) {
 		t.Fatal(err)
 	}
 	return exe, modules
-}
-
-func turnPowerShellOn(t *testing.T) {
-	on := powerShellOn
-	powerShellOn = true
-	t.Cleanup(func() { powerShellOn = on })
 }
 
 func powerShellEnv(t *testing.T, more ...string) []string {
@@ -211,7 +205,6 @@ func preparePowerShell(t *testing.T, args map[string]any) (Prepared, error) {
 
 func TestPowerShellEndsWithItsJob(t *testing.T) {
 	realPowerShell(t)
-	turnPowerShellOn(t)
 	pidFile := filepath.Join(t.TempDir(), "pid")
 	name, dir, _ := strings.Cut(helperCoverEnv(t), "=")
 	text := "$env:" + name + "='" + dir + "'\n$env:" + helperRoleEnv + "='spawn-wait'\n& '" + helperExe(t) + "' '" + pidFile + "'"
@@ -243,18 +236,7 @@ func TestPowerShellEndsWithItsJob(t *testing.T) {
 	}
 }
 
-// Off, the argument is refused with the reason, and no question is asked.
-func TestPowerShellIsOff(t *testing.T) {
-	if powerShellOn {
-		t.Skip("it is on")
-	}
-	if _, err := preparePowerShell(t, map[string]any{"command": "Get-Date", "shell": "powershell"}); !errors.Is(err, errPowerShellOff) {
-		t.Errorf("%v", err)
-	}
-}
-
 func TestShellIsNamedInTheApproval(t *testing.T) {
-	turnPowerShellOn(t)
 	for shell, want := range map[string]string{"": "cmd.exe", "cmd": "cmd.exe", "powershell": "Windows PowerShell"} {
 		args := map[string]any{"command": "echo 1", "shell": shell}
 		if shell == "" {

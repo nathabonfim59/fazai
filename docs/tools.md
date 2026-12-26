@@ -41,7 +41,7 @@ Browser tab screenshots are separate and don't affect these coordinates.
 | `open_url` | Opens an `http` or `https` link in your default browser. Other kinds of link are refused. |
 | `open_file` | Opens a document, picture or folder on your computer in its default app. Programs, scripts, shortcuts and installers are refused. |
 | `clipboard_set` | Puts text on the clipboard, for pasting. |
-| `run_command` | Runs a shell command in your home folder. It asks first under every setting except [Yolo mode](./cli.md#yolo), showing the exact command in a box, and outside it the shell, the time limit (30 seconds unless Claude asks for up to 300), the folder and what the agent says about it. At the limit fazai stops the command and the programs it started: its process group on Linux and macOS, its Job Object on Windows. Work it handed to another service, such as a scheduled task, goes on. On Windows the command is a single line for `cmd.exe`; [PowerShell](./windows.md#screens-input-and-apps) is built in but turned off for now. |
+| `run_command` | Runs a shell command in your home folder. It asks first under every setting except [Yolo mode](./cli.md#yolo), showing the exact command in a box, and outside it the shell, the time limit (30 seconds, or two minutes for PowerShell, unless Claude asks for another, up to 300 seconds), the folder and what the agent says about it. At the limit fazai stops the command and the programs it started: its process group on Linux and macOS, its Job Object on Windows. Work it handed to another service, such as a scheduled task, goes on. On Windows the command is a single line for `cmd.exe`, or a script for [Windows PowerShell](./windows.md#screens-input-and-apps); the question names which. |
 
 ## Point things out
 
