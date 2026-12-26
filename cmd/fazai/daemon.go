@@ -27,7 +27,7 @@ type daemonOptions struct {
 // uiPart is the GTK face (daemon_ui.go). Run owns the main thread until ctx ends or the user quits.
 type uiPart interface {
 	Overlay() core.Overlay
-	Show(what string) // "hud" or "window"
+	Show(what string) // "hud", "window" or "settings"
 	Run(ctx context.Context, ctl core.Controller) error
 }
 

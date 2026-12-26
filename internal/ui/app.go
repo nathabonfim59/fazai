@@ -165,7 +165,8 @@ func newApp(schedule mainLoopSchedule, displaySync capture.Sync, runLoop mainLoo
 func (a *App) Overlay() core.Overlay { return a.surfaces }
 
 // Show presents a named UI surface. "hud" opens the text entry when idle; "window"
-// presents the main window, built on its first show and reused after that. Calls before
+// presents the main window, built on its first show and reused after that, and "settings"
+// presents it on the Settings page. Calls before
 // Run are buffered until activation; calls after shutdown do nothing.
 func (a *App) Show(what string) {
 	switch what {
@@ -189,6 +190,8 @@ func (a *App) Show(what string) {
 // streams controller events through the coalescing dispatcher and exits cleanly
 // when ctx is cancelled.
 func (a *App) Run(ctx context.Context, ctl core.Controller) error {
+	case "settings":
+		a.dispatch.Post(a.presentSettings)
 	if err := a.surfaces.Err(); err != nil {
 		return err
 	}

@@ -7,7 +7,7 @@ fazai daemon [--demo] [--headless]   run the daemon (also what plain `fazai` doe
 fazai ctl talk                       start listening, or stop and send if listening
 fazai ctl talk start|stop|cancel     start, stop and send, or drop the recording
 fazai ctl ask <text>                 send a typed request
-fazai ctl show [hud|window]          open the capsule's text field, or the window
+fazai ctl show [hud|window|settings] open the capsule's text field, the window, or its settings
 fazai ctl cancel                     cancel the current turn
 fazai ctl resume                     continue after a pause
 fazai ctl new                        start a new conversation

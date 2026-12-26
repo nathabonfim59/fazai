@@ -30,7 +30,7 @@ func TestBrowserUsageLinuxUnchanged(t *testing.T) {
   ctl cancel        stop the current turn
   ctl approve|deny  answer the pending approval
   ctl new           start a new conversation
-  ctl show [hud|window]
+  ctl show [hud|window|settings]
   ctl yolo on|off|toggle  toggle approvals between yolo (ask for nothing) and the default
   ctl status        print the current state as JSON
   plugin <command>  list, install, turn on or write plugins; see "fazai plugin"
