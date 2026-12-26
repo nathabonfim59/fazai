@@ -4,8 +4,10 @@ package winhud
 
 import (
 	"context"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -34,9 +36,25 @@ type prefsRig struct {
 
 func newPrefsRig(t *testing.T) *prefsRig { return newPrefsRigWith(t, nil) }
 
+// keepGUIThread stands in for the HUD's thread, which outlives every other in the program. Windows
+// drops the window classes of a process when its last thread with windows ends, also those of a
+// library that stays loaded: without this no test after the first finds the text control's.
+var keepGUIThread = sync.OnceFunc(func() {
+	ready := make(chan struct{})
+	go func() {
+		runtime.LockOSThread()
+		var m msg
+		call(procPeekMessageW, uintptr(unsafe.Pointer(&m)), 0, 0, 0, 0)
+		close(ready)
+		select {}
+	}()
+	<-ready
+})
+
 // newPrefsRigWith runs prepare before the window's thread starts.
 func newPrefsRigWith(t *testing.T, prepare func(*settingsWindow)) *prefsRig {
 	t.Helper()
+	keepGUIThread()
 	r := &prefsRig{ctl: fake.New(), asked: make(chan struct{}, 64), presented: make(chan uintptr, 8),
 		dismissed: make(chan struct{}, 8), applied: make(chan core.Settings, 8)}
 	r.html.Store(new(string))

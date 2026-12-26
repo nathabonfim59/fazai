@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"runtime"
-	"sync"
 	"syscall"
 	"unsafe"
 
@@ -19,6 +18,7 @@ var (
 	procCreateActCtxW    = kernel32.NewProc("CreateActCtxW")
 	procActivateActCtx   = kernel32.NewProc("ActivateActCtx")
 	procDeactivateActCtx = kernel32.NewProc("DeactivateActCtx")
+	procReleaseActCtx    = kernel32.NewProc("ReleaseActCtx")
 )
 
 // controlsManifest asks for the themed common controls. The program's own manifest
@@ -43,57 +43,22 @@ type actCtx struct {
 	module                uintptr
 }
 
-// controlsCtx is the one context of the process, never released. A library loaded within a context
-// registers its window classes for that context alone, and the text control's is loaded once: with a
-// context for each settings thread, only the first would find it.
-var controlsCtx struct {
-	mu sync.Mutex
-	h  uintptr
-}
-
 // themedControls makes windows created on the calling (locked) thread use common controls 6
 // until the returned function runs. Without it they work the same and look classic.
 func themedControls() (release func(), err error) {
-	h, err := controlsContext()
-	if err != nil {
-		return nil, err
-	}
-	var cookie uintptr
-	// ABI: ActivateActCtx(HANDLE, ULONG_PTR* cookie) returns BOOL.
-	if r, lastErr := call(procActivateActCtx, h, uintptr(unsafe.Pointer(&cookie))); r == 0 {
-		return nil, failed("activate the controls context", lastErr)
-	}
-	release = func() {
-		// ABI: DeactivateActCtx(DWORD flags, ULONG_PTR cookie).
-		call(procDeactivateActCtx, 0, cookie)
-	}
-	if err := initCommonControls(); err != nil {
-		release()
-		return nil, err
-	}
-	return release, nil
-}
-
-// controlsContext makes the context once; a failure is tried again by the next thread.
-func controlsContext() (uintptr, error) {
-	controlsCtx.mu.Lock()
-	defer controlsCtx.mu.Unlock()
-	if controlsCtx.h != 0 {
-		return controlsCtx.h, nil
-	}
 	f, err := os.CreateTemp("", "fazai-controls-*.manifest")
 	if err != nil {
-		return 0, fmt.Errorf("winhud: write the controls manifest: %w", err)
+		return nil, fmt.Errorf("winhud: write the controls manifest: %w", err)
 	}
 	// Windows reads the file while it creates the context and not again.
 	defer os.Remove(f.Name())
 	_, werr := f.WriteString(controlsManifest)
 	if err := errors.Join(werr, f.Close()); err != nil {
-		return 0, fmt.Errorf("winhud: write the controls manifest: %w", err)
+		return nil, fmt.Errorf("winhud: write the controls manifest: %w", err)
 	}
 	path, err := windows.UTF16PtrFromString(f.Name())
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	a := actCtx{source: path}
 	a.size = uint32(unsafe.Sizeof(a))
@@ -102,10 +67,24 @@ func controlsContext() (uintptr, error) {
 	runtime.KeepAlive(&a)
 	runtime.KeepAlive(path)
 	if h == 0 || h == ^uintptr(0) {
-		return 0, failed("create the controls context", lastErr)
+		return nil, failed("create the controls context", lastErr)
 	}
-	controlsCtx.h = h
-	return h, nil
+	var cookie uintptr
+	// ABI: ActivateActCtx(HANDLE, ULONG_PTR* cookie) returns BOOL.
+	if r, lastErr := call(procActivateActCtx, h, uintptr(unsafe.Pointer(&cookie))); r == 0 {
+		call(procReleaseActCtx, h)
+		return nil, failed("activate the controls context", lastErr)
+	}
+	release = func() {
+		// ABI: DeactivateActCtx(DWORD flags, ULONG_PTR cookie) and ReleaseActCtx(HANDLE).
+		call(procDeactivateActCtx, 0, cookie)
+		call(procReleaseActCtx, h)
+	}
+	if err := initCommonControls(); err != nil {
+		release()
+		return nil, err
+	}
+	return release, nil
 }
 
 // initCommonControls loads the comctl32 the active context names, not the system32 one the
