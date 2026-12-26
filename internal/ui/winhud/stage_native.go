@@ -314,10 +314,7 @@ func (st *nativeStage) syncKeys(changed bool) {
 	}
 	st.away = away
 	top := st.topFull()
-	st.esc.top.Store(0)
-	if top != nil {
-		st.esc.top.Store(top.win.handle())
-	}
+	st.aimEsc()
 	for _, n := range slices.Clone(st.open) {
 		if n.view.Mode != core.ViewFullscreen || n.closed {
 			continue
@@ -394,7 +391,18 @@ func (st *nativeStage) step(now time.Time) time.Time {
 			next = due
 		}
 	}
+	st.aimEsc()
 	return next
+}
+
+// aimEsc tells the watcher's thread which full screen Esc is for. Again after drawing: macOS gives a
+// window its number only once it is on screen.
+func (st *nativeStage) aimEsc() {
+	var at uintptr
+	if top := st.topFull(); top != nil {
+		at = top.win.handle()
+	}
+	st.esc.top.Store(at)
 }
 
 // stackPanels puts the panels in the corner across from the HUD, the oldest at the edge.
