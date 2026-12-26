@@ -247,7 +247,7 @@ The GTK window is part of the Linux build only. Windows has a native [settings w
 |---|---|---|
 | Screen capture | wlr-screencopy | DXGI Desktop Duplication, with GDI as the fallback |
 | Pointer and keys | Wayland virtual input | `SendInput` |
-| Window list and focus | niri or sway IPC | Win32 window calls |
+| Window list and focus | niri, sway or Hyprland IPC | Win32 window calls |
 | Elements by name | AT-SPI | UI Automation |
 | Takeover detection | evdev | Low-level keyboard and mouse hooks |
 | Shell for `run_command` | `/bin/sh` | The system's `cmd.exe` |

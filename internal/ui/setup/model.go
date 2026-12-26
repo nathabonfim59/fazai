@@ -146,10 +146,3 @@ func row(id CheckID, text string, title copybook.Key, optional bool) Row {
 	}
 	return r
 }
-
-// Binds is the niri keymap the Setup page offers for copying: it goes inside the binds {}
-// section of ~/.config/niri/config.kdl. Its lines are byte-identical to the active bindings
-// in packaging/niri-binds.kdl — the test pins that — and fazai never reads it back.
-const Binds = `Mod+Alt+Space hotkey-overlay-title="fazai: talk" { spawn "fazai" "ctl" "talk"; }
-Mod+Alt+Return hotkey-overlay-title="fazai: type" { spawn "fazai" "ctl" "show" "hud"; }
-`

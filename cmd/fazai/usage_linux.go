@@ -9,5 +9,5 @@ const platformDaemonUsage = `  daemon            run fazai (default)
 
 // platformCommandsUsage is the part of the usage text that differs by platform: doctor's checks
 // and the browser commands.
-const platformCommandsUsage = `  doctor            check Hex, the selected agent, niri, input group, protocols
+const platformCommandsUsage = `  doctor            check Hex, the selected agent, compositor, input group, protocols
 ` + browserCommandsUsage

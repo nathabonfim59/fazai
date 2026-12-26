@@ -176,8 +176,8 @@ func testLiveChecks(t *testing.T) {
 		t.Fatal("Copy bindings did not activate")
 	}
 	w.Until("Copy bindings activated", p.copied.Visible)
-	if got := readClipboard(t, w, p); got != Binds {
-		t.Errorf("clipboard holds %q, want setup.Binds %q", got, Binds)
+	if got := readClipboard(t, w, p); got != CurrentKeymap().Binds {
+		t.Errorf("clipboard holds %q, want the keymap's %q", got, CurrentKeymap().Binds)
 	}
 	if !p.copied.Visible() || p.copied.Text() != copybook.Text(copybook.SetupBindsCopied) {
 		t.Errorf("copy feedback visible=%v text=%q, want %q", p.copied.Visible(), p.copied.Text(),
@@ -702,8 +702,8 @@ func checkStructure(t *testing.T, p *Page) {
 				code.HasCSSClass(style.ClassMono), code.Selectable(), code.Wrap())
 		}
 	}
-	if got := p.binds.Text(); got+"\n" != Binds {
-		t.Errorf("bindings shown as %q, want setup.Binds %q", got, Binds)
+	if got := p.binds.Text(); got+"\n" != CurrentKeymap().Binds {
+		t.Errorf("bindings shown as %q, want the keymap's %q", got, CurrentKeymap().Binds)
 	}
 	if got := p.command.Text(); got != copybook.Text(copybook.SetupStartupCommand) {
 		t.Errorf("startup command shown as %q", got)

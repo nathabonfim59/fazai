@@ -110,7 +110,7 @@ start:
   link: { text: Follow the full guide, link: /get-started }
   needs:
     - title: Desktop
-      details: niri first, and sway. Hyprland, river and other wlroots compositors should work, but are untested. GNOME and KDE don’t yet.
+      details: niri first, and sway and Hyprland. River and other wlroots compositors should work, but are untested. GNOME and KDE don’t yet.
     - title: Dictation
       details: Hex, which runs locally. fazai starts it for you.
     - title: Agent

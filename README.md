@@ -7,7 +7,7 @@ Say what you want; fazai does it on your Linux desktop. Hold a key, speak (trans
 subscription, looks at the screen and clicks, types and scrolls for you, showing each step
 in a small capsule at the top of the screen. Touch your mouse or keyboard and it stops.
 
-Wayland first, [niri](https://github.com/YaLTeR/niri) first (sway is tested too; Hyprland, river and others are untested, and the window list needs niri or sway).
+Wayland first, [niri](https://github.com/YaLTeR/niri) first (sway and Hyprland are tested too; river and others are untested, and the window list needs one of those three).
 
 **Docs:** https://nathabonfim59.github.io/fazai/
 
@@ -16,9 +16,9 @@ Wayland first, [niri](https://github.com/YaLTeR/niri) first (sway is tested too;
 
 ## Requirements
 
-- A Wayland compositor: niri first, and sway. Hyprland, river and others that
-  implement wlr-screencopy and the virtual pointer/keyboard protocols should work, but
-  fazai has not been tested on them.
+- A Wayland compositor: niri first, and sway and Hyprland (0.53 or newer; tested on 0.53.3
+  and 0.57.2). River and others that implement wlr-screencopy and the virtual
+  pointer/keyboard protocols should work, but fazai has not been tested on them.
   GNOME and KDE are not supported yet (screen capture needs a portal implementation and
   there is no virtual input).
 - [Hex](https://github.com/anomalyco/hex) installed (local dictation). fazai runs `hex start`
@@ -45,8 +45,8 @@ Build and install the package from this repository (`packaging/PKGBUILD`):
     cd packaging
     makepkg -si
 
-It installs the binary, a systemd user unit, a `.desktop` launcher and the niri key
-bindings snippet at `/usr/share/doc/fazai/niri-binds.kdl`. Nothing is enabled
+It installs the binary, a systemd user unit, a `.desktop` launcher and key
+bindings for niri, sway and Hyprland in `/usr/share/doc/fazai/`. Nothing is enabled
 system-wide; the user unit stays off until you enable it (below). An AUR package
 is planned once fazai is released.
 
@@ -82,7 +82,8 @@ These are suggested defaults — pick combinations that are unused in your own
 config. niri binds fire on key press only — there is no key-release action, so
 hold-to-talk isn't possible; the toggle is the niri-native way. Esc inside the
 HUD cancels the current turn (or bind `fazai ctl cancel` to a key, see
-`niri-binds.kdl`).
+`niri-binds.kdl`). The bindings for sway and Hyprland, where you can also hold the keys while
+you talk, are in [`packaging`](packaging) and on the Setup page.
 
 ## Command line
 

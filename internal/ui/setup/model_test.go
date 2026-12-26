@@ -401,28 +401,40 @@ func TestDetailVerbatim(t *testing.T) {
 	}
 }
 
-// TestBindsMatchPackaging compares the copyable snippet's lines with the active bindings in
-// packaging/niri-binds.kdl: every nonempty line that isn't a comment, byte-identical and in
-// order.
+// keymaps are the compositors' keymaps with the files in packaging that define them.
+var keymaps = map[string]setup.Keymap{
+	"niri-binds.kdl":      setup.KeymapFor("niri", nil),
+	"sway-binds.conf":     setup.KeymapFor("sway", nil),
+	"hyprland-binds.lua":  setup.KeymapFor("hyprland", func(string) bool { return false }),
+	"hyprland-binds.conf": setup.KeymapFor("hyprland", func(f string) bool { return f == "hypr/hyprland.conf" }),
+}
+
+func TestKeymapFor(t *testing.T) {
+	both := setup.KeymapFor("hyprland", func(string) bool { return true })
+	if both != keymaps["hyprland-binds.lua"] {
+		t.Error("Hyprland prefers hyprland.lua where both files are")
+	}
+	if setup.KeymapFor("", nil) != keymaps["niri-binds.kdl"] {
+		t.Error("an unknown compositor gets niri's")
+	}
+}
+
+// TestBindsMatchPackaging compares each keymap with the active lines of its file in packaging,
+// byte-identical and in order, and the hint about holding the keys with the lines that do it.
 func TestBindsMatchPackaging(t *testing.T) {
-	data, err := os.ReadFile("../../../packaging/niri-binds.kdl")
-	if err != nil {
-		t.Fatalf("packaging/niri-binds.kdl not readable: %v", err)
-	}
-	want := activeLines(string(data))
-	got := activeLines(setup.Binds)
-	if len(want) == 0 {
-		t.Fatal("packaging/niri-binds.kdl has no active bindings")
-	}
-	for line := range strings.Lines(setup.Binds) {
-		line = strings.TrimRight(line, "\r\n")
-		if line == "" || strings.HasPrefix(line, "//") {
-			t.Errorf("setup.Binds must hold only active bindings, found %q", line)
+	for file, keys := range keymaps {
+		data, err := os.ReadFile("../../../packaging/" + file)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Errorf("setup.Binds active lines =\n%s\nwant packaging/niri-binds.kdl active lines =\n%s",
-			strings.Join(got, "\n"), strings.Join(want, "\n"))
+		want := strings.Join(activeLines(string(data)), "\n") + "\n"
+		if strings.Count(want, "\n") != 2 || keys.Binds != want {
+			t.Errorf("%s: the keymap is\n%s\nwant the active lines\n%s", file, keys.Binds, want)
+		}
+		holds := strings.Contains(string(data), "fazai ctl talk start") && strings.Contains(string(data), "fazai ctl talk stop")
+		if holds != (keys.Hold != "") {
+			t.Errorf("%s: the file has the lines to hold the keys: %v, the page tells of them: %v", file, holds, keys.Hold != "")
+		}
 	}
 }
 
@@ -430,7 +442,7 @@ func activeLines(s string) []string {
 	var out []string
 	for line := range strings.Lines(s) {
 		line = strings.TrimRight(line, "\r\n")
-		if line == "" || strings.HasPrefix(line, "//") {
+		if line == "" || strings.HasPrefix(line, "//") || strings.HasPrefix(line, "--") || strings.HasPrefix(line, "#") {
 			continue
 		}
 		out = append(out, line)
@@ -438,36 +450,38 @@ func activeLines(s string) []string {
 	return out
 }
 
-// TestBindsCopyNamesPackagingKeys links the visible shortcut hints to the packaging binds:
-// the combo niri binds to each fazai command must appear verbatim in the copy describing
-// that action. TestBindsMatchPackaging pins only the snippet, so this still fails when the
-// snippet matches packaging but the page names an old shortcut.
+// TestBindsCopyNamesPackagingKeys links the visible shortcut hints to the packaging binds: the keys
+// a file binds to each fazai command must be those the copy describing that action names.
 func TestBindsCopyNamesPackagingKeys(t *testing.T) {
-	data, err := os.ReadFile("../../../packaging/niri-binds.kdl")
-	if err != nil {
-		t.Fatalf("packaging/niri-binds.kdl not readable: %v", err)
-	}
-	// Each ctl command a bind can spawn maps to the copy that names its shortcut.
-	hints := map[string]copybook.Key{
-		`"ctl" "talk"`:       copybook.SetupBindsTalk,
-		`"ctl" "show" "hud"`: copybook.SetupBindsType,
-	}
-	seen := make(map[string]bool, len(hints))
-	for _, line := range activeLines(string(data)) {
-		combo, _, _ := strings.Cut(line, " ")
-		for cmd, key := range hints {
-			if !strings.Contains(line, cmd) {
+	words := strings.NewReplacer(`"`, " ", ";", " ", "(", " ", ")", " ", ",", " ", "+", " ")
+	names := strings.NewReplacer("Mod4", "Super", "Mod1", "Alt", "SUPER", "Super", "ALT", "Alt", "space", "Space")
+	for file, keys := range keymaps {
+		seen := 0
+		for line := range strings.Lines(keys.Binds) {
+			f := " " + strings.Join(strings.Fields(names.Replace(words.Replace(line))), " ") + " "
+			copyText := ""
+			switch {
+			case strings.Contains(f, " ctl talk "):
+				copyText = copybook.Text(keys.Talk)
+			case strings.Contains(f, " ctl show hud "):
+				copyText = copybook.Text(keys.Type)
+			default:
+				t.Errorf("%s: %q runs nothing the page tells of", file, line)
 				continue
 			}
-			seen[cmd] = true
-			if text := copybook.Text(key); !strings.Contains(text, combo) {
-				t.Errorf("%s is bound to %s, but %s = %q", cmd, combo, key, text)
+			seen++
+			combo := ""
+			for w := range strings.FieldsSeq(copyText) {
+				if strings.Count(w, "+") == 2 {
+					combo = w
+				}
+			}
+			if combo == "" || !strings.Contains(f, " "+strings.ReplaceAll(combo, "+", " ")+" ") {
+				t.Errorf("%s: %q isn't what the page says: %q", file, line, copyText)
 			}
 		}
-	}
-	for cmd := range hints {
-		if !seen[cmd] {
-			t.Errorf("no active packaging binding spawns %s", cmd)
+		if seen != 2 {
+			t.Errorf("%s: %d shortcuts, want 2", file, seen)
 		}
 	}
 }
@@ -475,34 +489,44 @@ func TestBindsCopyNamesPackagingKeys(t *testing.T) {
 // englishSetup pins every Setup key to its exact English copy, so no UI literal lives
 // outside the copybook.
 var englishSetup = map[copybook.Key]string{
-	copybook.SetupIntro:          "What fazai needs to work",
-	copybook.SetupChecks:         "Checks",
-	copybook.SetupCheckClaude:    "Claude Code",
-	copybook.SetupCheckHex:       "Hex",
-	copybook.SetupCheckTakeover:  "Takeover detection",
-	copybook.SetupCheckInput:     "Virtual input",
-	copybook.SetupCheckCapture:   "Screen capture",
-	copybook.SetupCheckA11y:      "Accessibility bus",
-	copybook.SetupCheckBrowser:   "Browser extension",
-	copybook.SetupCheckSpeech:    "Speaking aloud",
-	copybook.SetupBrowserInstall: "Install the browser extension",
-	copybook.SetupBrowserGuide:   "https://nathabonfim59.github.io/fazai/browser",
-	copybook.SetupMarkUnchecked:  "Not checked yet",
-	copybook.SetupChecking:       "Checking the new agent…",
-	copybook.SetupCompositorNote: "Use niri or sway for virtual input and screen capture.",
-	copybook.SetupDoctorNote:     "Run fazai doctor for diagnostics.",
-	copybook.SetupHealthy:        "Everything fazai needs is working.",
-	copybook.SetupRecheck:        "Check again",
-	copybook.SetupBindsTitle:     "niri keyboard shortcuts",
-	copybook.SetupBindsIntro:     "Paste inside the binds {} section of ~/.config/niri/config.kdl, then reload.",
-	copybook.SetupBindsTalk:      "Press Mod+Alt+Space to start listening. Press it again to send.",
-	copybook.SetupBindsType:      "Mod+Alt+Return opens the HUD to type a request.",
-	copybook.SetupBindsCopy:      "Copy bindings",
-	copybook.SetupBindsCopied:    "Bindings copied",
-	copybook.SetupA11yCopyBinds:  "Copy niri keyboard shortcuts",
-	copybook.SetupStartupTitle:   "Start at login",
-	copybook.SetupStartupHint:    "Start fazai automatically when your Wayland session begins.",
-	copybook.SetupStartupCommand: "systemctl --user enable --now fazai",
+	copybook.SetupIntro:                 "What fazai needs to work",
+	copybook.SetupChecks:                "Checks",
+	copybook.SetupCheckClaude:           "Claude Code",
+	copybook.SetupCheckHex:              "Hex",
+	copybook.SetupCheckTakeover:         "Takeover detection",
+	copybook.SetupCheckInput:            "Virtual input",
+	copybook.SetupCheckCapture:          "Screen capture",
+	copybook.SetupCheckA11y:             "Accessibility bus",
+	copybook.SetupCheckBrowser:          "Browser extension",
+	copybook.SetupCheckSpeech:           "Speaking aloud",
+	copybook.SetupBrowserInstall:        "Install the browser extension",
+	copybook.SetupBrowserGuide:          "https://nathabonfim59.github.io/fazai/browser",
+	copybook.SetupMarkUnchecked:         "Not checked yet",
+	copybook.SetupChecking:              "Checking the new agent…",
+	copybook.SetupCompositorNote:        "Use niri, sway or Hyprland for virtual input and screen capture.",
+	copybook.SetupDoctorNote:            "Run fazai doctor for diagnostics.",
+	copybook.SetupHealthy:               "Everything fazai needs is working.",
+	copybook.SetupRecheck:               "Check again",
+	copybook.SetupBindsTitle:            "niri keyboard shortcuts",
+	copybook.SetupBindsIntro:            "Paste inside the binds {} section of ~/.config/niri/config.kdl, then reload.",
+	copybook.SetupBindsTalk:             "Press Mod+Alt+Space to start listening. Press it again to send.",
+	copybook.SetupBindsType:             "Mod+Alt+Return opens the HUD to type a request.",
+	copybook.SetupBindsCopy:             "Copy bindings",
+	copybook.SetupBindsCopied:           "Bindings copied",
+	copybook.SetupA11yCopyBinds:         "Copy niri keyboard shortcuts",
+	copybook.SetupSwayBindsTitle:        "sway keyboard shortcuts",
+	copybook.SetupSwayBindsIntro:        "Add these to ~/.config/sway/config, then reload.",
+	copybook.SetupA11yCopySway:          "Copy sway keyboard shortcuts",
+	copybook.SetupHyprlandBindsTitle:    "Hyprland keyboard shortcuts",
+	copybook.SetupHyprlandBindsIntro:    "Add these to ~/.config/hypr/hyprland.lua. Hyprland reads it again when you save.",
+	copybook.SetupHyprlandOldBindsIntro: "Add these to ~/.config/hypr/hyprland.conf. Hyprland reads it again when you save.",
+	copybook.SetupA11yCopyHyprland:      "Copy Hyprland keyboard shortcuts",
+	copybook.SetupSuperTalk:             "Press Super+Alt+Space to start listening. Press it again to send.",
+	copybook.SetupSuperType:             "Super+Alt+Return opens the HUD to type a request.",
+	copybook.SetupBindsHold:             "To hold the keys while you talk instead, bind fazai ctl talk start to the press and fazai ctl talk stop to the release.",
+	copybook.SetupStartupTitle:          "Start at login",
+	copybook.SetupStartupHint:           "Start fazai automatically when your Wayland session begins.",
+	copybook.SetupStartupCommand:        "systemctl --user enable --now fazai",
 }
 
 func TestEnglishStrings(t *testing.T) {

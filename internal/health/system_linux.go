@@ -20,6 +20,9 @@ type WaylandOptions struct {
 	Capabilities func(ctx context.Context) (input, capture error)
 	// Getenv selects the compositor hint; default os.Getenv.
 	Getenv func(string) string
+	// CaptureAsks, when set, reports that the compositor asks its user before it shows a program
+	// the screen, so that a working capture still depends on their answer.
+	CaptureAsks func(ctx context.Context) bool
 }
 
 // WaylandProbe checks that the compositor offers virtual input and screen capture. It reads the
@@ -36,9 +39,13 @@ func WaylandProbe(o WaylandOptions) Probe {
 		}
 		in, cp := caps(ctx)
 		hint := compositorHint(getenv)
+		canCapture := "Compositor offers screen capture"
+		if cp == nil && o.CaptureAsks != nil && o.CaptureAsks(ctx) {
+			canCapture = "Compositor offers screen capture, but its permissions are on: allow fazai in its configuration"
+		}
 		return []Result{
 			protocolResult(ctx, Input, in, "Compositor offers virtual pointer and keyboard", "The compositor has no virtual pointer or keyboard", hint, wayland.ErrInputUnavailable),
-			protocolResult(ctx, Capture, cp, "Compositor offers screen capture", "The compositor can't capture the screen (no screencopy)", hint, desktop.ErrUnsupported),
+			protocolResult(ctx, Capture, cp, canCapture, "The compositor can't capture the screen (no screencopy)", hint, desktop.ErrUnsupported),
 		}
 	}}
 }
@@ -68,12 +75,14 @@ func protocolResult(ctx context.Context, c Check, err error, okText, missing, hi
 func compositorHint(getenv func(string) string) string {
 	desktopName := strings.ToLower(getenv("XDG_CURRENT_DESKTOP"))
 	switch {
-	case getenv("NIRI_SOCKET") != "" || strings.Contains(desktopName, "niri"):
+	case strings.Contains(desktopName, "hyprland"):
+		return "Hyprland offers these; check that fazai runs inside the Hyprland session you are using."
+	case strings.Contains(desktopName, "niri"), desktopName == "" && getenv("NIRI_SOCKET") != "":
 		return "niri offers these; check that fazai runs inside the niri session you are using."
 	case strings.Contains(desktopName, "gnome"), strings.Contains(desktopName, "kde"):
-		return "GNOME and KDE don't offer them. fazai works on niri, sway and other wlroots compositors."
+		return "GNOME and KDE don't offer them. fazai works on niri, sway, Hyprland and other wlroots compositors."
 	}
-	return "fazai needs a compositor with virtual pointer, virtual keyboard and screencopy, such as niri or sway."
+	return "fazai needs a compositor with virtual pointer, virtual keyboard and screencopy, such as niri, sway or Hyprland."
 }
 
 // platformA11yTitle names the A11y check on Linux.

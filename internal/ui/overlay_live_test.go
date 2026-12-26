@@ -14,8 +14,6 @@ import (
 	"image/draw"
 	"image/png"
 	"maps"
-	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"sync"
@@ -66,7 +64,7 @@ const bgSplit = 0.6
 func TestLiveOverlay(t *testing.T) {
 	uitest.Live(t)
 	env := uitest.RequireLiveOutputs(t)
-	l := &liveOverlay{t: t, env: env, screen: &wayland.Screen{}, want: env.Names()}
+	l := &liveOverlay{t: t, env: env, screen: env.Screen(), want: env.Names()}
 	l.roles()
 
 	l.ctl = newTestController(core.Status{
@@ -534,15 +532,6 @@ func (l *liveOverlay) scene(name string, fr frames) {
 			l.t.Fatal(err)
 		}
 	}
-}
-
-func (l *liveOverlay) swaymsg(ctx context.Context, args ...string) error {
-	cmd := exec.CommandContext(ctx, "swaymsg", append([]string{"-s", l.env.SwaySock}, args...)...)
-	cmd.Env = append(os.Environ(), "SWAYSOCK="+l.env.SwaySock)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("swaymsg %s: %w: %s", strings.Join(args, " "), err, out)
-	}
-	return nil
 }
 
 func resultText(res mcp.CallResult) string {
@@ -1236,7 +1225,7 @@ func (l *liveOverlay) unplugDuringHide(bg, latest frames) {
 	rest := slices.DeleteFunc(slices.Clone(l.want), func(n string) bool { return n == l.neg.Name })
 	var inside frames
 	err := l.ov.HideForCapture(ctx, func() error {
-		if err := l.swaymsg(ctx, "output", l.neg.Name, "disable"); err != nil {
+		if err := l.env.DisableOutput(ctx, l.neg.Name); err != nil {
 			return err
 		}
 		for {

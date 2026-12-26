@@ -33,12 +33,30 @@ Only one daemon runs per user. `fazai ctl` talks to it over `$XDG_RUNTIME_DIR/fa
 
 ## Hold to talk
 
-niri can't bind a key release, so the suggested binding is a toggle. Compositors that can bind releases (sway's `bindsym --release`, Hyprland's release flag) can do hold-to-talk:
+niri can't bind a key release, so the suggested binding is a toggle. sway and Hyprland can bind releases, so there you can hold the keys while you talk. Use these in place of the line that runs `fazai ctl talk`.
+
+sway:
 
 ```
 bindsym Mod4+Mod1+space exec fazai ctl talk start
 bindsym --release Mod4+Mod1+space exec fazai ctl talk stop
 ```
+
+Hyprland, in `hyprland.lua`:
+
+```lua
+hl.bind("SUPER + ALT + space", hl.dsp.exec_cmd("fazai ctl talk start"))
+hl.bind("SUPER + ALT + space", hl.dsp.exec_cmd("fazai ctl talk stop"), { release = true })
+```
+
+Hyprland up to 0.56, in `hyprland.conf`:
+
+```
+bind = SUPER ALT, space, exec, fazai ctl talk start
+bindr = SUPER ALT, space, exec, fazai ctl talk stop
+```
+
+Up to Hyprland 0.56, let go of Space before Super and Alt. Otherwise Hyprland doesn't run the second command, and fazai goes on listening until you run `fazai ctl talk stop`.
 
 ## Status
 

@@ -20,7 +20,8 @@ var _ desktop.Input = (*Input)(nil)
 
 // NewInput returns an Input that connects lazily on first use.
 func NewInput() *Input {
-	return &Input{start: time.Now(), GlobalPointer: os.Getenv("NIRI_SOCKET") != ""}
+	return &Input{start: time.Now(), GlobalPointer: os.Getenv("NIRI_SOCKET") != "",
+		StepAside: os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") != ""}
 }
 
 func isFinite(f float64) bool { return !math.IsNaN(f) && !math.IsInf(f, 0) }

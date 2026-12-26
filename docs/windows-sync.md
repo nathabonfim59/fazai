@@ -10,7 +10,7 @@ says what is still untested there. This page is the routine for changes going ei
 |---|---|---|
 | Shared | no build constraint | every platform; tests run on all of them |
 | Unix | `//go:build !windows`, often in a `_unix.go` file | Linux and macOS |
-| Linux only | `//go:build linux`, `_linux.go`, cgo (GTK, layer shell), or a Linux-only package such as `wl/wire`, `desktop/wayland`, `desktop/niri`, `desktop/sway`, `desktop/compositor`, `desktop/atspi` | Linux |
+| Linux only | `//go:build linux`, `_linux.go`, cgo (GTK, layer shell), or a Linux-only package such as `wl/wire`, `desktop/wayland`, `desktop/niri`, `desktop/sway`, `desktop/hyprland`, `desktop/compositor`, `desktop/atspi` | Linux |
 | macOS only | `_darwin.go`, and the package `macsys` | macOS |
 | Windows only | `//go:build windows` or `_windows.go`, such as the native files of `ui/winhud` | Windows |
 

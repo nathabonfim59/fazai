@@ -210,7 +210,7 @@ To uninstall, quit fazai and delete the app and the folders above that belong to
 |---|---|---|
 | Screen capture | wlr-screencopy | ScreenCaptureKit |
 | Pointer and keys | Wayland virtual input | `CGEvent` |
-| Window list and focus | niri or sway IPC | Window list and Accessibility |
+| Window list and focus | niri, sway or Hyprland IPC | Window list and Accessibility |
 | Elements by name | AT-SPI | Accessibility |
 | Takeover detection | evdev | A listen-only event tap |
 | Clipboard | `wl-clipboard` | The system clipboard |

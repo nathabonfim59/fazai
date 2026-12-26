@@ -1,9 +1,9 @@
 // Package desktop holds fazai's contracts with the desktop: what is on the screen, which windows
 // exist, the accessibility tree, and synthetic input. Implementations live in subpackages
-// (wayland, niri, atspi) and in fake for tests.
+// (wayland, niri, sway, hyprland, atspi) and in fake for tests.
 //
 // Coordinates are always desktop logical coordinates: the compositor's global layout in logical
-// pixels (what niri, sway and xdg-output report). A point belongs to the output whose logical
+// pixels (what niri, sway, Hyprland and xdg-output report). A point belongs to the output whose logical
 // rectangle contains it. Screenshots are taken per output in physical pixels; Capture reports the
 // output so callers can map between the two.
 package desktop

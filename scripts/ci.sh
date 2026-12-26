@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run a command in fazai's Arch Linux CI container (GTK 4 + gtk4-layer-shell + sway + niri), with
+# Run a command in fazai's Arch Linux CI container (GTK 4 + gtk4-layer-shell + sway + niri + Hyprland), with
 # the Go module and build caches kept in ~/.fz-go so repeated runs are warm. On an Arch host with
 # the dependencies installed, it runs the command directly.
 #   scripts/ci.sh make check
@@ -16,7 +16,7 @@ if ! "${docker[@]}" image inspect "$image" >/dev/null 2>&1; then
   "${docker[@]}" build -q -t "$image" - <<'DOCKERFILE' >/dev/null
 FROM archlinux:latest
 RUN pacman -Syu --noconfirm --needed go gtk4 gtk4-layer-shell at-spi2-core gobject-introspection sway niri wev grim \
-      base-devel git python pkgconf inter-font noto-fonts mesa xorg-server-xvfb xorg-xwayland && pacman -Scc --noconfirm
+      base-devel git python pkgconf inter-font noto-fonts mesa xorg-server-xvfb xorg-xwayland hyprland hyprland-guiutils && pacman -Scc --noconfirm
 ENV GOPATH=/fz-go GOCACHE=/fz-go/cache GOFLAGS=-buildvcs=false
 DOCKERFILE
 fi
@@ -27,6 +27,15 @@ ids="$HOME/.fz-go/ids"
 mkdir -p "$ids"
 printf 'root:x:0:0::/root:/bin/sh\nbuilder:x:%d:%d::/tmp:/bin/sh\n' "$(id -u)" "$(id -g)" >"$ids/passwd"
 printf 'root:x:0:\nbuilder:x:%d:\n' "$(id -g)" >"$ids/group"
-exec "${docker[@]}" run --rm -i -v "$PWD:/src" -v "$HOME/.fz-go:/fz-go" -w /src -e FAZAI_CI_CONTAINER=1 \
+# The live Hyprland tests need the VM's virtual graphics card, and a /run where seatd can put its
+# socket.
+dri=()
+if [[ -n "${FAZAI_CI_DRI:-}" ]]; then
+  dri+=(--tmpfs /run:mode=1777)
+  for node in /dev/dri/card* /dev/dri/renderD*; do
+    dri+=(--device "$node" --group-add "$(stat -c %g "$node")")
+  done
+fi
+exec "${docker[@]}" run --rm -i "${dri[@]}" -v "$PWD:/src" -v "$HOME/.fz-go:/fz-go" -w /src -e FAZAI_CI_CONTAINER=1 \
   -v "$ids/passwd:/etc/passwd:ro" -v "$ids/group:/etc/group:ro" \
   --user "$(id -u):$(id -g)" -e HOME=/tmp "$image" "$@"

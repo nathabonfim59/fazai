@@ -34,7 +34,7 @@ const appID = "io.github.nathabonfim59.fazai"
 
 var (
 	// ErrLayerShellUnsupported reports that the compositor does not expose wlr-layer-shell.
-	ErrLayerShellUnsupported = errors.New("compositor doesn't support wlr-layer-shell (use niri or sway, or run with --headless)")
+	ErrLayerShellUnsupported = errors.New("compositor doesn't support wlr-layer-shell (use niri, sway or Hyprland, or run with --headless)")
 	// ErrNoDisplay reports that GTK could not open a graphical display.
 	ErrNoDisplay = errors.New("no graphical display available (check WAYLAND_DISPLAY or run with --headless)")
 )

@@ -14,7 +14,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
-// Page is the Setup page of the main window: the health checks with their fixes, the niri
+// Page is the Setup page of the main window: the health checks with their fixes, the compositor's
 // shortcuts to copy, the autostart hint and the offer of the input group. It is confined to
 // the GTK main thread. The window builds it lazily, routes every event to Apply and calls
 // Open on each presentation; the page never subscribes or probes, and runs nothing but that
@@ -146,7 +146,7 @@ func (p *Page) onCopy() {
 	if p.closed {
 		return
 	}
-	p.copy.Clipboard().SetText(Binds)
+	p.copy.Clipboard().SetText(CurrentKeymap().Binds)
 	p.copied.SetVisible(true)
 	p.copy.Announce(copybook.Text(copybook.SetupBindsCopied), gtk.AccessibleAnnouncementPriorityMedium)
 }
@@ -302,10 +302,11 @@ func (p *Page) checksSection() *gtk.Box {
 
 func (p *Page) bindsSection() *gtk.Box {
 	// The trailing newline is for pasting; on screen it would be an empty last line.
-	p.binds = mono(strings.TrimSuffix(Binds, "\n"))
+	keys := CurrentKeymap()
+	p.binds = mono(strings.TrimSuffix(keys.Binds, "\n"))
 	p.copy = gtk.NewButtonWithLabel(copybook.Text(copybook.SetupBindsCopy))
 	p.copy.UpdateProperty([]gtk.AccessibleProperty{gtk.AccessiblePropertyLabel},
-		[]coreglib.Value{*coreglib.NewValue(copybook.Text(copybook.SetupA11yCopyBinds))})
+		[]coreglib.Value{*coreglib.NewValue(copybook.Text(keys.Copy))})
 	p.connect(p.copy, p.onCopy)
 	p.copied = label(copybook.Text(copybook.SetupBindsCopied), style.ClassMeta)
 	p.copied.SetVAlign(gtk.AlignCenter)
@@ -314,14 +315,17 @@ func (p *Page) bindsSection() *gtk.Box {
 	actions.SetMarginStart(style.RowInset)
 	actions.Append(p.copy)
 	actions.Append(p.copied)
-	return section(
-		heading(copybook.SetupBindsTitle),
-		note(copybook.Text(copybook.SetupBindsIntro)),
+	parts := []gtk.Widgetter{
+		heading(keys.Title),
+		note(copybook.Text(keys.Intro)),
 		codeCard(p.binds),
-		note(copybook.Text(copybook.SetupBindsTalk)),
-		note(copybook.Text(copybook.SetupBindsType)),
-		actions,
-	)
+		note(copybook.Text(keys.Talk)),
+		note(copybook.Text(keys.Type)),
+	}
+	if keys.Hold != "" {
+		parts = append(parts, note(copybook.Text(keys.Hold)))
+	}
+	return section(append(parts, actions)...)
 }
 
 // startupSection shows the autostart command as text to copy by hand: the page never runs it.

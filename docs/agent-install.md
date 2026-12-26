@@ -18,7 +18,7 @@ command -v claude codex opencode hex 2>/dev/null
 id -nG
 ```
 
-fazai needs a Wayland session on niri, sway, Hyprland, river or another wlroots-style compositor. Only niri and sway are tested: on another one, say so to the user before going on. **Stop if the desktop is GNOME or KDE**: tell the user fazai doesn't support them yet.
+fazai needs a Wayland session on niri, sway, Hyprland, river or another wlroots-style compositor. Only niri, sway and Hyprland (0.53 or newer) are tested: on another one, say so to the user before going on. **Stop if the desktop is GNOME or KDE**: tell the user fazai doesn't support them yet.
 
 Ask which agent the user wants if one isn't already set up. Claude Code is the default. Codex and OpenCode are alternatives.
 
@@ -76,7 +76,7 @@ Mod+Alt+Space hotkey-overlay-title="fazai: talk" { spawn "fazai" "ctl" "talk"; }
 Mod+Alt+Return hotkey-overlay-title="fazai: type" { spawn "fazai" "ctl" "show" "hud"; }
 ```
 
-Check the keys aren't already bound. Then `niri validate` and let niri reload. For sway, `bindsym` lines running the same commands.
+Check the keys aren't already bound. Then `niri validate` and let niri reload. For sway and Hyprland, use the lines from `/usr/share/doc/fazai/sway-binds.conf`, `hyprland-binds.lua` (Hyprland with `hyprland.lua`) or `hyprland-binds.conf` (with `hyprland.conf`). On Hyprland, run `hyprctl configerrors` after the change, and `hyprctl getoption ecosystem:enforce_permissions`: if permissions are on, fazai needs [a rule to see the screen](./troubleshooting.md#compositor).
 
 ## 6. Verify
 
