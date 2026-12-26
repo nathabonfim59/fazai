@@ -560,20 +560,21 @@ fazai.tool { name = "state", description = "d", run = function() return n .. " "
 	// A flood returns at once and is bounded.
 	send(`{"slow":true}`)
 	start := time.Now()
+	in, _, _ := r.find("page")
+	most := 0
 	for range 10000 {
 		send(`{}`)
+		in.pageMu.Lock()
+		most = max(most, in.pageCount)
+		in.pageMu.Unlock()
 	}
 	send(strings.Repeat(" ", maxPageMessage) + "1")
 	if d := time.Since(start); d > time.Second {
 		t.Errorf("a flood took %s", d)
 	}
-	in, _, _ := r.find("page")
 	eventually(t, "the queue to empty", func() bool { in.pageMu.Lock(); defer in.pageMu.Unlock(); return in.pageCount == 0 && in.pageBytes == 0 })
-	s, _ := r.call(ctx, "page_state", "{}")
-	var n int
-	fmt.Sscan(s, &n)
-	if n > 3+1+2*maxPagePending {
-		t.Errorf("%d messages were handled", n)
+	if most > maxPagePending { // how many are handled in all depends on the computer
+		t.Errorf("%d messages were waiting", most)
 	}
 	allow.Store(false)
 	r.HandleEvent(core.Event{Kind: core.EvSettings})
