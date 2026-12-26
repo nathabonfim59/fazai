@@ -546,13 +546,14 @@ func TestLiveTrayOpensTheSettingsWindow(t *testing.T) {
 		}
 	})
 	var w *winTray
-	sbWaitFor(ctx, t, "the tray", func() bool {
+	sbWaitFor(ctx, t, "the tray window", func() bool {
 		traysMu.Lock()
 		defer traysMu.Unlock()
 		for _, w = range trayByHandle {
 		}
-		return w != nil && trayIconInstalled(w) == nil
+		return w != nil
 	})
+	waitForTrayIcon(t, w)
 	var menu uintptr
 	asked := time.Time{}
 	sbWaitFor(ctx, t, "the tray menu", func() bool {
