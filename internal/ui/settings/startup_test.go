@@ -51,8 +51,9 @@ func TestStartupShowsTheSystem(t *testing.T) {
 		t.Errorf("off: %+v", v)
 	}
 	r.Set(true)
-	if r.View().Enabled {
-		t.Error("it can be changed while it changes")
+	r.Set(false) // one change at a time
+	if v := r.View(); !v.On || !v.Enabled {
+		t.Errorf("while it changes: %+v", v)
 	}
 	if v := r.settle(); !v.On || !v.Enabled {
 		t.Errorf("turned on: %+v", v)

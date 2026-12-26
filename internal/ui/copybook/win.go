@@ -17,8 +17,7 @@ const (
 	// SetupWinKeysNone is when the user removed them all.
 	SetupWinKeysNone Key = "There are none. You can choose them in the settings."
 
-	SetupWinStartHint Key = "To start fazai when you sign in, press Windows+R, open this folder and put a shortcut to fazai.exe in it."
-	SetupWinStartup   Key = "shell:startup"
+	SetupWinStartHint Key = "Turn on “Start fazai when I log in” in the settings to start fazai with Windows."
 
 	// The Prompt notices have one line in the capsule, so they are short.
 

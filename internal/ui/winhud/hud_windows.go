@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/nathabonfim59/fazai/internal/autostart"
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/desktop/win32"
 	"github.com/nathabonfim59/fazai/internal/ui/tray"
@@ -84,6 +85,9 @@ func (h *HUD) SetPlugins(p core.Plugins) {
 		h.addPlugins(p)
 	}
 }
+
+// SetStartup gives the HUD the way to start fazai at login. Call it before Run.
+func (h *HUD) SetStartup(s autostart.Host) { h.prefs.login = s }
 
 // SetVoice gives the HUD the voices for its settings window. Call it before Run.
 func (h *HUD) SetVoice(v voice.Host) { h.prefs.voices = v }

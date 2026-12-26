@@ -51,14 +51,15 @@ var formScale = scale{dpi: baseDPI}
 // technology works a control and how a program could, counts only between turns, when the agent
 // can't act, and never asks for a permission.
 type macSettings struct {
-	h      *HUD
-	ctl    core.Controller
-	model  *settings.Model
-	setup  *setup.Model
-	speech *settings.Speech   // nil without voices
-	rec    *settings.Recorder // of the shortcuts
-	perms  []Permission
-	state  []permState
+	h       *HUD
+	ctl     core.Controller
+	model   *settings.Model
+	setup   *setup.Model
+	speech  *settings.Speech   // nil without voices
+	rec     *settings.Recorder // of the shortcuts
+	startup *settings.Startup  // nil without a way to start at login
+	perms   []Permission
+	state   []permState
 
 	f    formOps
 	ref  *surfaceRef
@@ -92,6 +93,9 @@ func newMacSettings(h *HUD, ctl core.Controller, st core.Status) *macSettings {
 		m.setup.SetAgent(s.Agent)
 	})
 	m.rec = settings.NewRecorder(m.model, &h.keys, shortcut.Mac)
+	if h.login != nil {
+		m.startup = settings.NewStartup(h.login, func(fn func()) bool { return h.q.post(fn) == nil }, m.refresh)
+	}
 	if h.voices != nil {
 		m.speech = settings.NewSpeech(m.model, h.voices, func(fn func()) bool { return h.q.post(fn) == nil }, m.refresh)
 	}
@@ -189,7 +193,7 @@ var macKinds = map[ctlKind]cocoa.ControlKind{
 func mutedText(id ctlID) bool {
 	switch id {
 	case ctlApplied, ctlAgentHint, ctlEffortHint, ctlApprovalsHint, ctlTakeoverHint, ctlLanguageHint, ctlFollowUpHint,
-		ctlSpeakStepsHint, ctlSpeakRepliesHint, ctlSpeakLocalHint, ctlSpeakEngineHint, ctlVoiceENHint, ctlVoicePTHint, ctlVoicesHidden, ctlOverlayHint, ctlEdgeHint, ctlThemeHint, ctlHTMLHint, ctlTalkHint, ctlTypeHint, ctlSetupIntro, ctlPermissionHint:
+		ctlSpeakStepsHint, ctlSpeakRepliesHint, ctlSpeakLocalHint, ctlSpeakEngineHint, ctlVoiceENHint, ctlVoicePTHint, ctlVoicesHidden, ctlOverlayHint, ctlEdgeHint, ctlThemeHint, ctlHTMLHint, ctlTalkHint, ctlTypeHint, ctlStartHint, ctlSetupIntro, ctlPermissionHint:
 		return true
 	}
 	return false
@@ -209,6 +213,7 @@ func (m *macSettings) refresh() {
 	}
 	m.states[ctlHTMLMissing] = htmlState(m.html)
 	keyStates(m.states, m.rec, view.Ready)
+	startupStates(m.states, m.startup)
 	voices := speechStates(m.states, m.speech)
 	m.refuseAgents()
 	m.states[ctlPlugins] = ctlState{hidden: m.h.plugs == nil}
@@ -341,7 +346,7 @@ func (m *macSettings) click(id int, on bool, by cocoa.Action) {
 		if _, grants := voiceAct(c); grants && !by.Real {
 			return // as for a permission: only the user's own click
 		}
-		if !keyClick(m.rec, c) && !voiceClick(m.speech, c) {
+		if !keyClick(m.rec, c) && !startupClick(m.startup, c, on) && !voiceClick(m.speech, c) {
 			settingsClick(m.model, c, on)
 		}
 	})
@@ -432,6 +437,9 @@ func (m *macSettings) lookAgain() {
 		m.html = why
 		m.refresh()
 	}
+	if m.startup != nil {
+		m.startup.Look()
+	}
 	m.readPermissions()
 }
 
@@ -504,6 +512,9 @@ func (m *macSettings) close() {
 func (m *macSettings) free() {
 	if m.speech != nil {
 		m.speech.Close()
+	}
+	if m.startup != nil {
+		m.startup.Close()
 	}
 	if m.f == nil {
 		return

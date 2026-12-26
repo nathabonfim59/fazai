@@ -62,7 +62,7 @@ func TestSetupOpensFromTheSettings(t *testing.T) {
 			t.Errorf("title %q", got)
 		}
 		for key, want := range map[string]string{
-			"agent": "Claude Code", "hex/state": "Working", "a11y": "UI Automation", "start/folder": "shell:startup",
+			"agent": "Claude Code", "hex/state": "Working", "a11y": "UI Automation", "start/hint": copybook.Text(copybook.SetupWinStartHint),
 		} {
 			if got := g.shows(key); got != want {
 				t.Errorf("%s shows %q, want %q", key, got, want)

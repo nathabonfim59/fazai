@@ -25,7 +25,8 @@ type Startup struct {
 	failed string // why the last change was refused, until the next one
 	err    string // why the state can't be read
 	busy   bool
-	again  bool // look once more after the call under way
+	target *bool // what the change under way is for
+	again  bool  // look once more after the call under way
 }
 
 // NewStartup shows host's state through changed. post runs a function on the UI thread, and reports
@@ -51,7 +52,7 @@ func (s *Startup) Set(on bool) {
 	if v := s.View(); s.busy || !v.Enabled {
 		return
 	}
-	s.failed = ""
+	s.failed, s.target = "", &on
 	s.do(func(ctx context.Context) (autostart.State, error) {
 		failed := s.host.Set(ctx, on)
 		st, err := s.host.State(ctx)
@@ -73,7 +74,7 @@ func (s *Startup) do(call func(context.Context) (autostart.State, error)) {
 		defer cancel()
 		st, err := call(ctx)
 		s.post(func() {
-			s.busy = false
+			s.busy, s.target = false, nil
 			s.known, s.err = err == nil, ""
 			if err == nil {
 				s.st = st
@@ -105,7 +106,10 @@ type StartupView struct {
 func (s *Startup) View() StartupView {
 	v := StartupView{On: s.known && s.st.On, Note: s.failed}
 	fixed := s.st.Reason == autostart.Unavailable || s.st.Reason == autostart.Elsewhere
-	v.Enabled = s.known && !s.busy && !fixed
+	v.Enabled = s.known && !fixed
+	if s.target != nil {
+		v.On = *s.target
+	}
 	if v.Note == "" {
 		v.Note = s.err
 	}

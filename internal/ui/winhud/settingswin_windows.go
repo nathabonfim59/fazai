@@ -588,6 +588,7 @@ func (w *settingsWindow) refresh() {
 	for id, name := range keyNames(w.rec) {
 		v.names.set(v.ctls[id], accName, name)
 	}
+	startupStates(v.states, w.startup)
 	voices := speechStates(v.states, w.speech)
 	v.states[ctlPlugins] = ctlState{hidden: w.plugs == nil}
 	v.states[ctlSetup] = ctlState{hidden: w.setup == nil}
@@ -891,7 +892,7 @@ func (w *settingsWindow) click(id ctlID, checked bool) {
 	if acts, grants := voiceAct(id); acts && !w.access().may(w.byUser(), grants) {
 		return
 	}
-	if !keyClick(w.rec, id) && !voiceClick(w.speech, id) {
+	if !keyClick(w.rec, id) && !startupClick(w.startup, id, checked) && !voiceClick(w.speech, id) {
 		settingsClick(w.model, id, checked)
 	}
 	w.refresh()
@@ -1016,6 +1017,9 @@ func (w *settingsWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintpt
 			if why := w.host.html(); why != w.html {
 				w.html = why
 				w.refresh()
+			}
+			if w.startup != nil {
+				w.startup.Look()
 			}
 		}
 		return 0, true

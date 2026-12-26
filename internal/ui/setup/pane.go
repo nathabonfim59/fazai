@@ -166,10 +166,6 @@ func (p *Pane) Lines() []plugins.Line {
 	text := func(key string, tone plugins.Tone, s string) {
 		add(plugins.Line{Gap: 4, Items: []plugins.Control{{Key: key, Kind: plugins.KindText, Tone: tone, Text: s, Fill: true}}})
 	}
-	command := func(key string, name, k copybook.Key) {
-		add(plugins.Line{Gap: 4, Items: []plugins.Control{{Key: key, Kind: plugins.KindField, ReadOnly: true, Fill: true,
-			Name: copybook.Text(name), Text: copybook.Text(k)}}})
-	}
 	title("keys", copybook.SetupWinKeysTitle)
 	if p.o.Shortcuts != nil {
 		texts, failed := p.o.Shortcuts()
@@ -186,7 +182,6 @@ func (p *Pane) Lines() []plugins.Line {
 	}
 	title("start", copybook.SetupStartupTitle)
 	text("start/hint", plugins.TonePlain, copybook.Text(copybook.SetupWinStartHint))
-	command("start/folder", copybook.SetupWinStartHint, copybook.SetupWinStartup)
 	return out
 }
 

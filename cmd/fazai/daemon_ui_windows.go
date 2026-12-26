@@ -3,6 +3,7 @@
 package main
 
 import (
+	"github.com/nathabonfim59/fazai/internal/autostart"
 	"github.com/nathabonfim59/fazai/internal/core/fake"
 	"github.com/nathabonfim59/fazai/internal/ui/winhud"
 )
@@ -15,6 +16,7 @@ func newUI(o daemonOptions) uiPart {
 	if o.Demo {
 		h.SetPlugins(fake.NewPlugins())
 		h.SetVoice(fake.NewVoice())
+		h.SetStartup(&autostart.Fake{})
 	}
 	return h
 }

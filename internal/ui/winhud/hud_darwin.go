@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/nathabonfim59/fazai/internal/autostart"
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
 	"github.com/nathabonfim59/fazai/internal/ui/voice"
@@ -37,10 +38,11 @@ type HUD struct {
 	menu   *macTray // nil without a menu bar item
 	prompt *macPrompt
 	prefs  *macSettings
-	plugs  *macPlugins  // nil without plugins
-	source core.Plugins // what it shows
-	voices voice.Host   // for prefs; nil without voices
-	keys   userKeys     // the shortcuts to talk and to type
+	plugs  *macPlugins    // nil without plugins
+	source core.Plugins   // what it shows
+	voices voice.Host     // for prefs; nil without voices
+	login  autostart.Host // for prefs; nil without a way to start at login
+	keys   userKeys       // the shortcuts to talk and to type
 	talk   talkKey
 	views  *stageHost
 	theme  core.Theme     // the saved one, as the windows have it; see wear
@@ -94,6 +96,9 @@ func (h *HUD) Stage() core.Stage { return h.views }
 
 // SetPlugins gives the HUD the plugins for its Plugins window. Call it before Run.
 func (h *HUD) SetPlugins(p core.Plugins) { h.source = p }
+
+// SetStartup gives the HUD the way to start fazai at login. Call it before Run.
+func (h *HUD) SetStartup(s autostart.Host) { h.login = s }
 
 // SetVoice gives the HUD the voices for its settings window. Call it before Run.
 func (h *HUD) SetVoice(v voice.Host) { h.voices = v }

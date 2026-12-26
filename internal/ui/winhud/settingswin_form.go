@@ -138,6 +138,10 @@ const (
 	ctlHTML
 	ctlHTMLHint
 	ctlHTMLMissing // why pages can't be shown here
+	ctlStartHeading
+	ctlStart
+	ctlStartHint
+	ctlStartNote
 	ctlHexStatus
 	ctlPlugins // opens the plugins window; first in the body
 	ctlSetup   // opens the Setup window
@@ -311,6 +315,7 @@ func settingsControls() []ctlSpec {
 	add(ctlHTML, kindCheck, text(copybook.SettingsHTML))
 	add(ctlHTMLHint, kindText, text(copybook.SettingsHTMLHint))
 	add(ctlHTMLMissing, kindText, "")
+	addStartupControls(add)
 	add(ctlHexStatus, kindText, "")
 	return specs
 }
@@ -412,6 +417,7 @@ func settingsStates(v settings.View) map[ctlID]ctlState {
 	m[ctlOverlay] = ctlState{disabled: !v.Ready, checked: v.Form.ShowOverlay}
 	m[ctlHTML] = ctlState{disabled: !v.Ready, checked: v.Form.AllowHTML}
 	m[ctlHTMLMissing] = ctlState{hidden: true} // see htmlState
+	startupStates(m, nil)
 	m[ctlSpeakSteps] = ctlState{disabled: !v.Ready, checked: v.Form.SpeakSteps}
 	m[ctlSpeakReplies] = ctlState{disabled: !v.Ready, checked: v.Form.SpeakReplies}
 	m[ctlSearch] = ctlState{disabled: !v.Ready, text: v.Catalog.Query, setText: true}
