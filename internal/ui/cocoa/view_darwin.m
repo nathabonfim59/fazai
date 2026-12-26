@@ -2,6 +2,7 @@
 
 #import <Carbon/Carbon.h>
 #import <QuartzCore/QuartzCore.h>
+#include "clipboard.h"
 #include "native.h"
 #include "text.h"
 #include "view.h"
@@ -107,6 +108,8 @@ static FZUIView *fz_ui_view_of(NSView *v) { return (FZUIView *)v.window; }
 }
 - (void)sendEvent:(NSEvent *)e {
 	if (fz_ui_drops(self.ident, e)) return;
+	// fazai's own pointer is nothing to a page, as it is nothing to the pixels.
+	if (self.page && (e.type == NSEventTypeMouseMoved || e.type == NSEventTypeMouseEntered) && fz_ui_own_event(e.CGEvent)) return;
 	if (self.page && (e.type == NSEventTypeKeyDown || e.type == NSEventTypeKeyUp) && e.keyCode == kVK_Escape) {
 		// The way out of a page, which it never sees.
 		if (e.type == NSEventTypeKeyDown) [self.pixels keyDown:e];
@@ -154,7 +157,13 @@ static FZUIView *fz_ui_view_of(NSView *v) { return (FZUIView *)v.window; }
 	if (fz_ui_drops(self.ident, e)) return YES;
 	NSEventModifierFlags held = e.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagShift |
 						       NSEventModifierFlagOption | NSEventModifierFlagControl);
-	// The user's own copying and pasting in a page, as the other systems' engines have it.
+	// The user's own copying and pasting in a page, as the other systems' engines have it. Scripts
+	// can do neither.
+	if (self.leader && held == NSEventModifierFlagCommand) {
+		NSString *key = e.charactersIgnoringModifiers.lowercaseString;
+		if ([key isEqualToString:@"c"] || [key isEqualToString:@"x"]) fz_ui_clipboard_copying();
+		if ([key isEqualToString:@"v"]) fz_ui_clipboard_pasting();
+	}
 	if (self.leader && ![e.charactersIgnoringModifiers.lowercaseString isEqualToString:@"w"] && fz_ui_edits(self, e)) return YES;
 	if (self.framed && held == NSEventModifierFlagCommand && [e.charactersIgnoringModifiers isEqualToString:@"w"]) {
 		[self tell:fz_ui_view_close];

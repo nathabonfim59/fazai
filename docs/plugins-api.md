@@ -346,6 +346,7 @@ end)
 ```
 
 - The page has scripts, styles, canvas, WebGL, audio and video, but no network, no storage that lasts and no links out. It asks its plugin with `fazai.send`, and the plugin does the work under its own permissions and answers with `fazai.post(id, data)`. Secrets stay in the plugin.
+- A page can't write to the clipboard or read it, not even in a click. The user can copy and paste in it with the keys. Give a text the user may want to copy a place where it can be selected.
 - `assets` is a folder inside the plugin or, when it isn't there, inside its data folder. The page loads files from it with relative addresses.
 - `html` is 2 MB at most and takes the place of `layout` and `items`. A message is 1 MB at most, in either direction.
 - The keys are the page's: listen for `keydown` in the page. The plugin gets no `key` events while a page is open. Esc always closes it and never reaches the page. In a `panel` a page gets no keys at all. fazai's capsule stays above the page.

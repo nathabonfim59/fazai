@@ -42,8 +42,8 @@ func TestMacPage(t *testing.T) {
 	})
 	if err := r.h.Overlay().PassThrough(context.Background(), func() error {
 		r.main(func() {
-			if !w.held {
-				t.Error("a page's menu stays in the way of a click")
+			if !w.held || !w.muted {
+				t.Errorf("while fazai clicks: menus held %t, no pointer %t", w.held, w.muted)
 			}
 		})
 		return nil
@@ -60,7 +60,7 @@ func TestMacPage(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	r.until("the page back", func() bool { return w.shown && !w.held })
+	r.until("the page back", func() bool { return w.shown && !w.held && !w.muted })
 	if r.viewKey(v, cocoa.ViewEvent{Code: 0x35, Own: true}) {
 		t.Error("fazai's own Esc reached a page's view")
 	}

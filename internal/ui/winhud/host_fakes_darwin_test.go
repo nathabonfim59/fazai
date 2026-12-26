@@ -780,6 +780,7 @@ type fakeWeb struct {
 	radius               float64
 	got                  []string
 	shown, focused, held bool
+	muted                bool
 	closed               bool
 }
 
@@ -800,6 +801,7 @@ func (w *fakeWeb) Show(on bool)                                { w.shown = on }
 func (w *fakeWeb) Focus()                                      { w.focused = true }
 func (w *fakeWeb) Blur()                                       { w.focused = false }
 func (w *fakeWeb) HoldMenus(on bool)                           { w.held = on }
+func (w *fakeWeb) Mute(on bool)                                { w.muted = on }
 func (w *fakeWeb) Memory() (int64, error)                      { return 0, nil }
 func (w *fakeWeb) Close()                                      { w.closed = true }
 

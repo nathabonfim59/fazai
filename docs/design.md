@@ -307,7 +307,9 @@ API](plugins-api.md) says what authors can put in a view; this is how it looks a
 - **HTML pages.** With "Custom HTML screens" on, a view can be a page, drawn by WebKitGTK 6 below
   the title bar. In a panel it is 270 px high. The library is opened the first time a page is
   shown and is no dependency. A page has no network, no clipboard, no dialogs and no files but
-  its own folder. Its menus close and can't reopen while the HUD wants the keyboard. A page that
+  its own folder. Only the user's own keys for copying put something of a page on the clipboard;
+  fazai refuses what a script writes, also on Linux to the one of the middle button. fazai's own
+  use of the pointer passes a page by. Its menus close and can't reopen while the HUD wants the keyboard. A page that
   hangs, crashes or sends too much is covered or replaced by one plain sentence, and Esc closes
   it as usual. Windows draws pages with WebView2 in a window inside the view's, and macOS with its
   own WebKit, under the same rules (`webview/page`). Both change with the system, so each page

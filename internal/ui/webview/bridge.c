@@ -1,5 +1,6 @@
 //go:build linux
 
+#define _GNU_SOURCE // dladdr, RTLD_NEXT
 #include "bridge.h"
 #include "_cgo_export.h"
 
@@ -70,6 +71,54 @@
 #define DECLARE(name, result, args) static result(*p_##name) args;
 CALLS(DECLARE)
 
+// ---- The clipboard ----
+
+// WebKit lets any script write to the clipboard during a click, and copies whatever a script
+// selects to the one of the middle button. No setting of WebKit's stops that, and a script can't:
+// each empty frame brings functions of its own. But the page's process has no clipboard. WebKit
+// sets it here, in fazai's, with GDK's function, and the linker gives it this one instead, since
+// the program comes before its libraries.
+
+static gint64 copy_until; // the user pressed the keys for copying: one write may pass before then
+
+// is_webkit reports whether code belongs to WebKit's library.
+static gboolean is_webkit(void *code) {
+	Dl_info lib, caller;
+	return p_webkit_web_view_get_type && dladdr((void *)p_webkit_web_view_get_type, &lib) && dladdr(code, &caller) &&
+		lib.dli_fbase == caller.dli_fbase;
+}
+
+gboolean gdk_clipboard_set_content(GdkClipboard *clipboard, GdkContentProvider *content) {
+	static gboolean (*real)(GdkClipboard *, GdkContentProvider *);
+	if (!real) {
+		real = (gboolean(*)(GdkClipboard *, GdkContentProvider *))dlsym(RTLD_NEXT, "gdk_clipboard_set_content");
+	}
+	if (is_webkit(__builtin_return_address(0))) {
+		GdkDisplay *d = gdk_clipboard_get_display(clipboard);
+		if (!content || clipboard != gdk_display_get_clipboard(d) || g_get_monotonic_time() > copy_until) {
+			return FALSE;
+		}
+		copy_until = 0;
+	}
+	return real ? real(clipboard, content) : FALSE;
+}
+
+// holds_clipboard makes sure that a library opened now finds the function above first.
+static gboolean holds_clipboard(void) {
+	return dlsym(RTLD_DEFAULT, "gdk_clipboard_set_content") == (void *)gdk_clipboard_set_content &&
+		dlsym(RTLD_NEXT, "gdk_clipboard_set_content") != NULL;
+}
+
+static gboolean on_key(GtkEventControllerKey *keys, guint key, guint code, GdkModifierType held, gpointer data) {
+	gboolean ctrl = (held & GDK_CONTROL_MASK) != 0, shift = (held & GDK_SHIFT_MASK) != 0;
+	guint k = gdk_keyval_to_lower(key);
+	if ((ctrl && (k == GDK_KEY_c || k == GDK_KEY_x || k == GDK_KEY_Insert || k == GDK_KEY_KP_Insert)) ||
+		(shift && (k == GDK_KEY_Delete || k == GDK_KEY_KP_Delete)) || k == GDK_KEY_Copy || k == GDK_KEY_Cut) {
+		copy_until = g_get_monotonic_time() + G_USEC_PER_SEC;
+	}
+	return FALSE;
+}
+
 const char *fz_wv_open(void) {
 	static gsize once;
 	static const char *failed;
@@ -83,6 +132,9 @@ const char *fz_wv_open(void) {
 		failed = "it has no " #name; \
 	}
 		CALLS(FIND)
+		if (!failed && !holds_clipboard()) {
+			failed = "the clipboard can't be kept from it";
+		}
 		g_once_init_leave(&once, 1);
 	}
 	return failed;
@@ -363,6 +415,10 @@ fz_wv *fz_wv_new(uint64_t id, const char *scheme, const char *csp, const char *s
 	for (gsize i = 0; i < G_N_ELEMENTS(on); i++) {
 		g_signal_connect(w->view, on[i].name, on[i].fn, w);
 	}
+	GtkEventController *keys = gtk_event_controller_key_new();
+	gtk_event_controller_set_propagation_phase(keys, GTK_PHASE_CAPTURE); // before WebKit has it
+	g_signal_connect(keys, "key-pressed", G_CALLBACK(on_key), NULL);
+	gtk_widget_add_controller(w->view, keys);
 	fz_wv_signals();
 	return w;
 }

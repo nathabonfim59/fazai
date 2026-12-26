@@ -226,6 +226,7 @@ If something goes wrong, please open an issue with your macOS version, your Mac'
 ```bash
 go build ./cmd/fazai           # a quick build without the app around it
 scripts/macos/build.test.sh    # tests the build script; signs nothing with a certificate
+go run ./scripts/macos/typecheck  # on Linux: type-checks the Go code that only a Mac compiles
 
 # shows test pages in a corner of the screen for a few minutes, one of which tries every way out
 FAZAI_LIVE_MACOS_WEBKIT=1 go test -run TestLiveWebKit -v ./internal/ui/cocoa

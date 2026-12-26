@@ -4,6 +4,7 @@
 #import <WebKit/WebKit.h>
 #include <libproc.h>
 #include <sys/resource.h>
+#include "clipboard.h"
 #include "native.h"
 #include "view_native.h"
 #include "web.h"
@@ -236,6 +237,8 @@ void fz_ui_web_rules(uint64_t id, const char *json, const char *folder) {
 
 @interface FZUIWeb ()
 @property(nonatomic) FZUIWebGuard *guard;
+@property(nonatomic) NSMutableArray<NSTrackingArea *> *muted; // taken out for now, else nil
+@property(nonatomic) BOOL kept;
 @end
 
 @implementation FZUIWeb
@@ -251,6 +254,53 @@ void fz_ui_web_rules(uint64_t id, const char *json, const char *folder) {
 // A tooltip is a window that could lie over the HUD with the page's words.
 - (NSToolTipTag)addToolTipRect:(NSRect)r owner:(id)owner userData:(void *)data {
 	return 0;
+}
+// The clipboard is kept until WebKit can't come back for anything of this page's.
+- (void)dealloc {
+	if (!self.kept) return;
+	dispatch_async(dispatch_get_main_queue(), ^{
+		fz_ui_clipboard_drop();
+	});
+}
+// WebKit hears of the pointer through tracking areas, which needn't care that the window lets
+// clicks through. They must come back as they were: WebKit compares them.
+- (void)addTrackingArea:(NSTrackingArea *)a {
+	if (self.muted)
+		[self.muted addObject:a];
+	else
+		[super addTrackingArea:a];
+}
+- (void)removeTrackingArea:(NSTrackingArea *)a {
+	if (self.muted && [self.muted indexOfObjectIdenticalTo:a] != NSNotFound)
+		[self.muted removeObjectIdenticalTo:a];
+	else
+		[super removeTrackingArea:a];
+}
+- (void)mute:(BOOL)on {
+	if (on == (self.muted != nil)) return;
+	NSArray<NSTrackingArea *> *areas = on ? [self.trackingAreas copy] : self.muted;
+	self.muted = nil;
+	if (!on) {
+		for (NSTrackingArea *a in areas) [super addTrackingArea:a];
+		return;
+	}
+	for (NSTrackingArea *a in areas) [super removeTrackingArea:a];
+	self.muted = [areas mutableCopy];
+	// A last move to a place outside of the page, so that nothing in it stays lit.
+	NSEvent *e = [NSEvent mouseEventWithType:NSEventTypeMouseMoved
+					location:NSMakePoint(-10, -10)
+				   modifierFlags:0
+				       timestamp:NSProcessInfo.processInfo.systemUptime
+				    windowNumber:self.window.windowNumber
+					 context:nil
+				     eventNumber:0
+				      clickCount:0
+					pressure:0];
+	for (NSTrackingArea *a in areas) {
+		if (!(a.options & NSTrackingMouseMoved) || ![a.owner respondsToSelector:@selector(mouseMoved:)]) continue;
+		[(NSResponder *)a.owner mouseMoved:e];
+		break;
+	}
 }
 // Look Up opens a window with what it found on the network.
 - (void)quickLookWithEvent:(NSEvent *)e {
@@ -327,8 +377,15 @@ char *fz_ui_web_new(uint64_t id, void *view, const fz_ui_web_settings *s, void *
 						     forMainFrameOnly:NO
 						       inContentWorld:WKContentWorld.pageWorld]];
 
-		FZUIWeb *w = [[FZUIWeb alloc] initWithFrame:NSZeroRect configuration:c];
+		if (!fz_ui_clipboard_keep()) return fz_ui_error(@"the clipboard can't be kept from it");
+		FZUIWeb *w = nil;
+		@try {
+			w = [[FZUIWeb alloc] initWithFrame:NSZeroRect configuration:c];
+		} @finally {
+			if (!w) fz_ui_clipboard_drop();
+		}
 		if (!w) return fz_ui_error(@"no web view");
+		w.kept = YES;
 		w.guard = g;
 		g.web = w;
 		g.ident = id;
@@ -423,6 +480,12 @@ void fz_ui_web_menus(void *web, int hold) {
 			[v removeChildWindow:c];
 			[c orderOut:nil];
 		}
+	FZ_UI_QUIET
+}
+
+void fz_ui_web_mute(void *web, int on) {
+	@autoreleasepool { @try {
+		[fz_ui_web_of(web) mute:on != 0];
 	FZ_UI_QUIET
 }
 
@@ -528,3 +591,38 @@ void fz_ui_web_run(double seconds) {
 		[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];
 	FZ_UI_QUIET
 }
+
+void fz_ui_web_click(void *web, double x, double y) {
+	@autoreleasepool { @try {
+		FZUIWeb *w = fz_ui_web_of(web);
+		NSPoint at = [w convertPoint:NSMakePoint(x, y) toView:nil];
+		for (NSNumber *type in @[ @(NSEventTypeLeftMouseDown), @(NSEventTypeLeftMouseUp) ])
+			[w.window sendEvent:[NSEvent mouseEventWithType:type.unsignedIntegerValue
+							       location:at
+							  modifierFlags:0
+							      timestamp:NSProcessInfo.processInfo.systemUptime
+							   windowNumber:w.window.windowNumber
+								context:nil
+							    eventNumber:0
+							     clickCount:1
+							       pressure:1]];
+	FZ_UI_QUIET
+}
+
+void fz_ui_web_press(void *web, const char *key, int code) {
+	@autoreleasepool { @try {
+		FZUIWeb *w = fz_ui_web_of(web);
+		[w.window performKeyEquivalent:[NSEvent keyEventWithType:NSEventTypeKeyDown
+								location:NSZeroPoint
+							   modifierFlags:NSEventModifierFlagCommand
+							       timestamp:NSProcessInfo.processInfo.systemUptime
+							    windowNumber:w.window.windowNumber
+								 context:nil
+							      characters:@(key)
+					     charactersIgnoringModifiers:@(key)
+							       isARepeat:NO
+								 keyCode:(unsigned short)code]];
+	FZ_UI_QUIET
+}
+
+int fz_ui_web_areas(void *web) { return (int)fz_ui_web_of(web).trackingAreas.count; }
