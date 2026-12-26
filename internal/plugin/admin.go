@@ -64,7 +64,7 @@ func (m *Manager) showPlaces(info *core.PluginInfo) {
 		m.mu.Unlock()
 		return
 	}
-	mf, you, hash := r.b.manifest, r.you, r.b.hash
+	mf, you, hash, builtIn := r.b.manifest, r.you, r.b.hash, r.builtIn
 	ask := !r.enabled || r.agreed() != nil
 	m.mu.Unlock()
 	var asked *[]agreedPlace
@@ -81,7 +81,9 @@ func (m *Manager) showPlaces(info *core.PluginInfo) {
 		f := &info.Folders[i]
 		full, _ := expandHome(m.opt.Home, f.Path)
 		if g := a.at(fromPermissions, full); f.On && !ask && !f.Added && g != nil && a.at(fromUser, full) == nil {
-			f.On = g.moved() == nil // it gives nothing until it is switched on again
+			// It gives nothing until it is switched on again. fazai looks at those of its own plugins when
+			// it starts, which may not have been yet.
+			f.On = g.real == "" && builtIn || g.moved(realPath(g.path)) == nil
 		}
 	}
 	m.mu.Lock()

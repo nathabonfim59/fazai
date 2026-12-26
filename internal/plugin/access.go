@@ -232,7 +232,7 @@ func (a *access) folderList() []core.PluginFolder {
 			continue
 		}
 		g = a.at(fromPermissions, g.path) // the one that may write, when there are two
-		f := core.PluginFolder{Path: g.shown, On: a.works(g) && g.real != "", Write: g.write}
+		f := core.PluginFolder{Path: g.shown, On: a.works(g), Write: g.write}
 		if u := a.at(fromUser, g.path); u != nil {
 			f.Write = u.write || f.On && g.write
 			f.On = true
@@ -491,7 +491,7 @@ func (m *Manager) setFolder(id, path string, on, write bool, asked *agreedPlace)
 		now := accessOf(mf, m.opt.Home, st.choices(id), false)
 		listed := now.at(fromSetting, full)
 		if on {
-			if listed != nil && now.works(listed) && (listed.write || !write) && listed.moved() == nil {
+			if listed != nil && now.works(listed) && (listed.write || !write) && listed.moved(realPath(listed.path)) == nil {
 				return nil, nil
 			}
 			return nil, m.turnOnFolder(st, id, mf, full, write, asked, func() (userFolder, error) { return m.checkUserPath(full, false, write) })

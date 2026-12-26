@@ -152,7 +152,12 @@ func TestExchangedWhileRead(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		rounds = 1000
 	}
-	for range rounds {
+	for i := range rounds {
+		if i == rounds/2 { // and on a disk that doesn't tell folders apart
+			for i := range a.now.Load().grants {
+				a.now.Load().grants[i].id = ""
+			}
+		}
 		if b, err := a.readFile(filepath.Join(work, "id"), 100); err == nil {
 			t.Errorf("read %q", b)
 			break

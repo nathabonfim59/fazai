@@ -193,7 +193,7 @@ func (a *fileAccess) try(now *access, g *grant, path, full string, write bool) (
 			return s, off(o)
 		}
 		s.dir = realPath(g.path)
-		if err := g.moved(); err != nil { // it has to be the same place still
+		if err := g.moved(s.dir); err != nil { // it has to be the same place still
 			return s, fmt.Errorf("%w: %s %w", errDenied, g.path, err)
 		}
 		if g.user {

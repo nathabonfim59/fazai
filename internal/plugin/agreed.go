@@ -139,12 +139,12 @@ func (st *diskState) setPlaces(id string, list []agreedPlace) {
 }
 
 // moved reports whether g leads to another place now than the user agreed to. A folder that isn't
-// there can still be made.
-func (g *grant) moved() error {
+// there can still be made. real is where it leads, as the caller found it and goes on to use it: looked
+// up twice, a link could answer differently each time.
+func (g *grant) moved(real string) error {
 	if g.real == "" {
 		return errors.New("you haven't agreed yet to where it leads")
 	}
-	real := realPath(g.path)
 	if !samePath(g.real, real) {
 		return errors.New("leads somewhere else since you allowed it")
 	}
