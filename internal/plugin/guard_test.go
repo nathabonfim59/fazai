@@ -62,6 +62,7 @@ func TestSocketHelper(t *testing.T) {
 type guardRig struct {
 	*controlled
 	socket, dir string
+	caller      string // the test binary
 	n           int
 }
 
@@ -74,7 +75,7 @@ func newGuardRig(t *testing.T, mode core.ApprovalMode) *guardRig {
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	srv := &ipc.Server{}
 	c.Register(srv)
-	g := &guardRig{controlled: c, socket: filepath.Join(dir, "run", "s"), dir: dir}
+	g := &guardRig{controlled: c, socket: filepath.Join(dir, "run", "s"), dir: dir, caller: callerIn(t, dir)}
 	if err := srv.Listen(g.socket); err != nil {
 		if strings.Contains(err.Error(), "10047") {
 			t.Skip("Wine has no such sockets: ", err)
@@ -91,6 +92,32 @@ fazai.phrase { match = "run {line}", run = function(c)
   return tostring(ok)
 end }`)
 	return g
+}
+
+// callerIn puts the test binary in dir under another name. Its own is plugin.test, and a line with
+// "plugin" that also has "fazai", as in the user's name or the temp folder's, is asked about by itself.
+func callerIn(t *testing.T, dir string) string {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" {
+		at := filepath.Join(dir, "caller")
+		if err := os.Symlink(self, at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	at := filepath.Join(dir, "caller.exe") // a copy: not every account can make links to files
+	program, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(at, program, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return at
 }
 
 // line is a command line that makes the call, and out where its answer will be.
@@ -110,7 +137,7 @@ func (g *guardRig) line(method string, params any, sleep time.Duration) (line, o
 	if err := os.WriteFile(file, req, 0o600); err != nil {
 		g.t.Fatal(err)
 	}
-	return fmt.Sprintf("%s -test.run=TestSocketHelper socket-call %s", os.Args[0], file), out
+	return fmt.Sprintf("%s -test.run=TestSocketHelper socket-call %s", g.caller, file), out
 }
 
 func (g *guardRig) answer(out string) string {

@@ -190,7 +190,7 @@ func TestProgramThroughJunction(t *testing.T) {
 	if err := r.checkProgram("mine", filepath.Join(j, "mine.exe")); !errors.Is(err, errDenied) {
 		t.Errorf("a program the plugin could have written: %v", err)
 	}
-	if real, err := realProgram(filepath.Join(j, "mine.exe")); !samePath(real, filepath.Join(home, "out", "mine.exe")) {
+	if real, err := realProgram(filepath.Join(j, "mine.exe")); !samePath(real, realPath(filepath.Join(home, "out", "mine.exe"))) { // the temp folder can have a short name
 		t.Errorf("%q %v", real, err)
 	}
 }
