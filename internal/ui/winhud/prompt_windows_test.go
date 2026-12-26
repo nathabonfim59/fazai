@@ -154,6 +154,9 @@ func TestPromptSendsWhatIsTyped(t *testing.T) {
 func TestPromptKeepsADraft(t *testing.T) {
 	g := newPromptRig(t)
 	g.show(t)
+	for len(g.said) > 0 {
+		<-g.said // another program on this desktop has the shortcut
+	}
 	g.types(t, "rascunho\x1b")
 	prefsReceive(t, g.closed, "Esc to close it")
 	g.show(t)
@@ -205,9 +208,12 @@ func TestPromptIsTheUsers(t *testing.T) {
 	g.on(t, func() {
 		for _, m := range []msg{{hwnd: g.p.edit, message: wmRDown}, {hwnd: g.p.edit, message: wmKeyDown, wParam: vkApps}} {
 			m.time = uint32(bootMillis())
-			if !g.p.filter(&m) {
+			if !g.p.refuses(&m) {
 				t.Errorf("message %#x got through", m.message)
 			}
+		}
+		if g.p.refuses(&msg{hwnd: g.p.edit, message: wmKeyDown, wParam: vkA, time: uint32(bootMillis())}) {
+			t.Error("the user's own key is refused")
 		}
 	})
 	s := settingsSurface{hwnd}
@@ -336,8 +342,12 @@ func TestPromptSurfaceTakesTheKeyboard(t *testing.T) {
 	hwnd := g.show(t)
 	taken := 0
 	s := &promptSurface{settingsSurface: settingsSurface{hwnd}, take: func() { taken++ }}
+	s.keys.want()
 	if err := s.setPassThrough(true); !errors.Is(err, errWindowTakesInput) {
 		t.Errorf("pass-through: %v", err)
+	}
+	if !s.keys.yield {
+		t.Error("the prompt would take the keyboard back from the app fazai typed in")
 	}
 	if err := s.setVisible(false); err != nil {
 		t.Fatal(err)

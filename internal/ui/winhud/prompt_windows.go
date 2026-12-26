@@ -470,25 +470,24 @@ func (p *promptWindow) filter(m *msg) bool {
 	if p.hwnd == 0 || (m.hwnd != p.hwnd && m.hwnd != p.edit) {
 		return false
 	}
-	if isInput(m.message) {
-		if !p.up || p.on.host.guarded() || stampTime(bootMillis(), m.time) <= p.since.Load() {
-			return true
-		}
-		switch {
-		// No popup menus: a menu is a window of its own, outside every guard.
-		case (m.message >= wmRDown && m.message <= wmRDbl) || (m.message >= wmNCRDown && m.message <= wmNCRDbl):
-			return true
-		case (m.message == wmKeyDown || m.message == wmSysKeyDown) && (m.wParam == vkApps || m.wParam == vkF10):
-			return true
-		case m.message == wmKeyDown && p.key(m.wParam, m.lParam&keyRepeated != 0):
-			return true
-		}
+	if isInput(m.message) && (p.refuses(m) || m.message == wmKeyDown && p.key(m.wParam, m.lParam&keyRepeated != 0)) {
+		return true
 	}
 	// ABI: TranslateMessage(const MSG*) queues the characters a key types, dead keys included.
 	call(procTranslateMessage, uintptr(unsafe.Pointer(m)))
 	call(procDispatchMessageW, uintptr(unsafe.Pointer(m)))
 	runtime.KeepAlive(m)
 	return true
+}
+
+// refuses reports input that must not reach the field: any that may not be the user's, and what
+// would open a popup menu, which is a window of its own, outside every guard.
+func (p *promptWindow) refuses(m *msg) bool {
+	if !p.up || p.on.host.guarded() || stampTime(bootMillis(), m.time) <= p.since.Load() {
+		return true
+	}
+	return (m.message >= wmRDown && m.message <= wmRDbl) || (m.message >= wmNCRDown && m.message <= wmNCRDbl) ||
+		(m.message == wmKeyDown || m.message == wmSysKeyDown) && (m.wParam == vkApps || m.wParam == vkF10)
 }
 
 // key handles the keys that aren't text. An input method gets its Enter and Esc first: those come
