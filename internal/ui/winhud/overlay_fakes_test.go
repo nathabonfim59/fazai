@@ -251,6 +251,7 @@ func newRig(t *testing.T) *testRig {
 		},
 		Now:     r.clock.now,
 		Reduced: func() bool { return r.reduced },
+		Linger:  time.Millisecond,
 	})
 	if err != nil {
 		t.Fatal(err)

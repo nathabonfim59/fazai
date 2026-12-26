@@ -263,7 +263,7 @@ To unregister, delete the `com.fazai.browser` keys above and the manifest.
 
 **Coordinates.** fazai works in physical pixels across all monitors, including ones left of or above the primary. It asks Windows for coordinates that account for each monitor's scaling. A point outside every monitor is an error and nothing is clicked.
 
-**Capture.** fazai asks Windows to leave the capsule and markers out of screenshots. Where Windows can't, fazai hides them first. If it can't confirm either, it takes no screenshot. During fazai's own clicks, typing and key presses, the capsule's buttons are switched off and the pointer passes through.
+**Capture.** fazai asks Windows to leave the capsule and markers out of screenshots. Where Windows can't, fazai hides them first. If it can't confirm either, it takes no screenshot. During fazai's own clicks, typing and key presses, the capsule's buttons are switched off and the pointer passes through. They stay off for 0.15 seconds more, because Windows gives a click to the window that is there when the program under it reads the click. A program that takes longer than that may miss a click made under the capsule; the capsule itself never acts on it.
 
 **Typing.** Text is entered as Unicode, whatever your keyboard layout.
 

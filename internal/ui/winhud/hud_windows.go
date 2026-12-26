@@ -59,6 +59,7 @@ func New() *HUD {
 		NewText:    newText,
 		Now:        time.Now,
 		Reduced:    animationsOff,
+		Linger:     pointerLinger,
 	})
 	if h.ovErr != nil {
 		h.ov = nil

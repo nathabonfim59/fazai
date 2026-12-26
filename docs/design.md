@@ -28,6 +28,8 @@ system and goldens (MIT); part B owns this file and may refine it.
   and main window ignore pointer input. The overlay canvas already does. The surfaces stay
   visible. Any already-mapped GTK popups are dismissed once at the start, and the action waits
   for their unmap. Normal hit testing returns after the last simultaneous pass ends.
+  On Windows and macOS each pass lasts 150 ms longer, since input that was sent may not have
+  arrived yet.
 - **Screenshot hiding**. Every fazai surface unmaps before a screenshot is taken.
 
 ## Color
