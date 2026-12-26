@@ -288,3 +288,51 @@ func TestEndBehind(t *testing.T) {
 		}
 	}
 }
+
+// The small keeper is preferred where it is installed, and fazai itself does it when that is
+// missing, broken or of another version; the command still runs once only.
+func TestWhichKeeper(t *testing.T) {
+	root := t.TempDir()
+	bin, lib := filepath.Join(root, "bin"), filepath.Join(root, "lib", "fazai")
+	for _, d := range []string{bin, lib} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put := func(dir, body string, mode os.FileMode) string {
+		p := filepath.Join(dir, proctree.KeeperName)
+		if err := os.WriteFile(p, []byte(body), mode); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	exe := filepath.Join(bin, "fazai")
+	if got := keepersFor(exe); len(got) != 1 || got[0] != self {
+		t.Errorf("none installed: %q", got)
+	}
+	packaged := put(lib, "not a program", 0o755)
+	if got := keepersFor(exe); len(got) != 2 || got[0] != packaged || got[1] != self {
+		t.Errorf("packaged: %q", got)
+	}
+	beside := put(bin, "#!/bin/sh\necho '{\"Refused\":true}' >&4\n", 0o644)
+	if got := keepersFor(exe); got[0] != packaged {
+		t.Errorf("one that can't run was taken: %q", got)
+	}
+	if err := os.Chmod(beside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := keepersFor(exe); got[0] != beside {
+		t.Errorf("beside: %q", got)
+	}
+	for _, k := range []string{packaged, beside, filepath.Join(root, "missing")} {
+		c := sh(root, "echo ran >> count; cat")
+		c.Lifetime, c.Stdin = ReapAll, []byte("in")
+		res, err := runKept(boundedCtx(t), c, "/bin/sh", []string{k, self})
+		if err != nil || string(res.Stdout) != "in" {
+			t.Errorf("%s: %+v, %v", k, res, err)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "count")); string(b) != "ran\nran\nran\n" {
+		t.Errorf("the commands ran: %q", b)
+	}
+}
