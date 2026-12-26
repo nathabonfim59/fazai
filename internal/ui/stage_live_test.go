@@ -32,6 +32,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/desktop"
 	"github.com/nathabonfim59/fazai/internal/desktop/wayland"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
+	"github.com/nathabonfim59/fazai/internal/ui/plugins"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 	"github.com/nathabonfim59/fazai/internal/ui/uitest"
 )
@@ -51,6 +52,8 @@ type liveStage struct {
 	app     *App
 	st      core.Stage
 	plugins *fake.Plugins
+	counted *countedPlugins // the same, as the App has it
+	choose  plugins.Chooser // GTK thread only
 	dir     string
 	extra   bool // every scene, for looking at the design
 
@@ -91,7 +94,9 @@ func TestLiveStage(t *testing.T) {
 	})
 	ctl := fake.New()
 	l.plugins = fake.NewPlugins()
-	l.app = NewApp(WithPlugins(l.plugins))
+	l.counted = &countedPlugins{Plugins: l.plugins}
+	l.app = NewApp(WithPlugins(l.counted))
+	l.app.choosePaths = func(parent *gtk.Window, what plugins.Pick, done func([]string, error)) { l.choose(parent, what, done) }
 	l.st = l.app.Stage()
 	l.st.SetViewEvents(func(ev core.ViewEvent) {
 		l.mu.Lock()
@@ -613,11 +618,7 @@ func (l *liveStage) pluginsPage(ctl *fake.Controller) {
 	}
 	toggles := func(w *gtk.Widget) bool { return w.CSSName() == "switch" }
 
-	// The switch for plugins' own pages, off until someone wants them.
-	htmlSwitch := func() {
-		click("Settings", text("Settings"), 0)
-		l.settled("the settings")
-		title := copybook.Text(copybook.SettingsHTML)
+	sight := func(title string) {
 		l.gtk(func() {
 			row := l.mainWidgets(text(title))[0]
 			for _, w := range l.mainWidgets(func(w *gtk.Widget) bool { return w.CSSName() == "scrolledwindow" }) {
@@ -627,6 +628,14 @@ func (l *liveStage) pluginsPage(ctl *fake.Controller) {
 				}
 			}
 		})
+	}
+
+	// The switch for plugins' own pages, off until someone wants them.
+	htmlSwitch := func() {
+		click("Settings", text("Settings"), 0)
+		l.settled("the settings")
+		title := copybook.Text(copybook.SettingsHTML)
+		sight(title)
 		l.settled("the switch in sight")
 		click(title, func(w *gtk.Widget) bool {
 			return toggles(w) && besides(w, title)
@@ -651,13 +660,28 @@ func (l *liveStage) pluginsPage(ctl *fake.Controller) {
 		click("the page's button", text("Plugins"), 0)
 		l.scene("plugins-"+string(theme), l.settled("the page"))
 		if theme == core.ThemeLight {
+			click("Clip maker", text("Clip maker"), 0)
+			l.scene("plugins-settings-light", l.settled("its settings"))
+			// The menu of choices with a long label chosen, closed and open.
+			if err := l.plugins.SetSetting("clips", "style", "pixels"); err != nil {
+				l.t.Fatal(err)
+			}
+			time.Sleep(2500 * time.Millisecond)
+			sight("Style")
+			l.scene("plugins-menu-light", l.settled("the menu closed"))
+			click("Style", func(w *gtk.Widget) bool { return w.CSSName() == "dropdown" }, 0)
+			l.scene("plugins-menu-open-light", l.settled("the menu open"))
+			l.key("esc")
+			if err := l.plugins.SetSetting("clips", "style", nil); err != nil {
+				l.t.Fatal(err)
+			}
+			sight("Clip maker")
+			l.settled("the menu closed again")
+			click("Clip maker again", text("Clip maker"), 0)
 			htmlSwitch()
 			continue
 		}
-		click("Gallery", text("Gallery"), 0)
-		l.scene("plugins-open", l.settled("its details"))
-		click("Gallery again", text("Gallery"), 0)
-		l.settled("closed again")
+		l.pluginOptions(at)
 		// Steps asks before it is on.
 		click("the switch of Steps", toggles, 1)
 		l.scene("plugins-ask", l.settled("the question"))
@@ -743,6 +767,14 @@ func (l *liveStage) mainWidgets(pick func(*gtk.Widget) bool) []*gtk.Widget {
 		}
 	}
 	return out
+}
+
+// mainLabels lists the main window's labels on screen with the text s.
+func (l *liveStage) mainLabels(s string) (found []*gtk.Widget) {
+	l.gtk(func() {
+		found = l.mainWidgets(func(w *gtk.Widget) bool { lb, ok := w.Cast().(*gtk.Label); return ok && lb.Text() == s })
+	})
+	return found
 }
 
 // ---- what is shown ----

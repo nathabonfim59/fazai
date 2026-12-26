@@ -24,13 +24,17 @@ const pollMS = 2000
 type Page struct {
 	plugins core.Plugins
 	post    func(func()) bool
+	choose  Chooser
 	work    sync.Mutex // held around calls into plugins
+	queue   []func()   // changes that wait for the one before them
 
 	model   model
 	reading bool
 	acting  int // changes under way
 	changes int // changes ever started: a list read before one is old news
 	closed  bool
+	showing bool // show is at work
+	again   bool // and was asked for once more meanwhile
 	poll    coreglib.SourceHandle
 
 	root    *gtk.Box
@@ -43,9 +47,13 @@ type Page struct {
 	command *gtk.Label
 }
 
-// New builds the page. post is the window's main-loop dispatch.
-func New(p core.Plugins, post func(func()) bool) *Page {
-	pg := &Page{plugins: p, post: post, byID: make(map[string]*card)}
+// New builds the page. post is the window's main-loop dispatch. choose lets the user pick paths;
+// nil is the desktop's own dialog.
+func New(p core.Plugins, post func(func()) bool, choose Chooser) *Page {
+	if choose == nil {
+		choose = DesktopChooser
+	}
+	pg := &Page{plugins: p, post: post, choose: choose, byID: make(map[string]*card)}
 	pg.build()
 	return pg
 }
@@ -104,26 +112,74 @@ func (p *Page) refresh() {
 	}()
 }
 
-func (p *Page) change(id string, q question, on bool, shown []string) {
+// start runs do off the GTK thread once every change before it has ended, and then done with what
+// it left behind. In order, because of two values of one slider the last has to win.
+func (p *Page) start(do func() result, done func(result)) {
 	p.acting++
 	p.changes++
-	p.show()
-	go func() {
-		p.work.Lock()
-		r := change(p.plugins, id, q, on, shown)
-		p.work.Unlock()
-		p.post(func() {
-			p.acting--
-			if p.closed {
-				return
-			}
-			p.model.done(id, r)
+	run := func() {
+		go func() {
+			p.work.Lock()
+			r := do()
+			p.work.Unlock()
+			p.post(func() {
+				p.acting--
+				p.queue = p.queue[1:]
+				if p.closed {
+					return
+				}
+				if len(p.queue) > 0 {
+					p.queue[0]()
+				}
+				done(r)
+			})
+		}()
+	}
+	p.queue = append(p.queue, run)
+	if len(p.queue) == 1 {
+		run()
+	}
+}
+
+// alter changes a setting or folder when act says that there is something to change. The control
+// shows the truth again either way.
+func (p *Page) alter(id, opt string, act bool, do func(core.Plugins) error) {
+	if p.closed {
+		return
+	}
+	if act {
+		p.start(func() result { return apply(p.plugins, do) }, func(r result) {
+			p.model.settled(id, opt, r)
 			p.show()
-			if c := p.byID[id]; c != nil && r.stale {
-				c.cancel.GrabFocus()
-			}
 		})
-	}()
+	}
+	p.show()
+}
+
+// window is the one the page is in, nil when it is in none.
+func (p *Page) window() *gtk.Window {
+	root := p.root.Root()
+	if root == nil {
+		return nil
+	}
+	switch w := root.Cast().(type) {
+	case *gtk.ApplicationWindow:
+		return &w.Window
+	case *gtk.Window:
+		return w
+	}
+	return nil
+}
+
+func (p *Page) change(id string, q question, on bool, shown []string) {
+	p.start(func() result { return change(p.plugins, id, q, on, shown) }, func(r result) {
+		p.model.done(id, r)
+		p.show()
+		if c := p.byID[id]; c != nil && r.stale {
+			c.cancel.GrabFocus()
+		}
+	})
+	p.show()
 }
 
 func (p *Page) flip(id string, on bool) {
@@ -187,8 +243,22 @@ func (p *Page) confirm(id string) {
 	p.change(id, q, q == askTurnOn, shown)
 }
 
-// show brings the cards in line with the model.
+// show brings the cards in line with the model. Taking away a field that is being typed in sends
+// what was typed, which comes back here.
 func (p *Page) show() {
+	if p.showing {
+		p.again = true
+		return
+	}
+	p.showing = true
+	for p.again = true; p.again; {
+		p.again = false
+		p.showOnce()
+	}
+	p.showing = false
+}
+
+func (p *Page) showOnce() {
 	order := make([]string, len(p.model.entries))
 	live := make(map[string]bool, len(order))
 	for i, e := range p.model.entries {
@@ -197,7 +267,7 @@ func (p *Page) show() {
 	}
 	for id, c := range p.byID {
 		if !live[id] {
-			if c.root.FocusChild() != nil {
+			if holdsFocus(c.root) {
 				p.command.GrabFocus()
 			}
 			p.cards.Remove(c.root)
@@ -216,6 +286,13 @@ func (p *Page) show() {
 			p.cards.ReorderChildAfter(c.root, before)
 		}
 		c.show(e.view())
+		if e.open {
+			if c.options == nil {
+				c.options = newOptionBox(p, id)
+				c.details.Prepend(c.options.box)
+			}
+			c.options.show(e.optionsView())
+		}
 		before = c.root
 	}
 	p.order = order
@@ -316,6 +393,7 @@ type card struct {
 	row                   *gtk.Button
 	closed, opened        *icon.Widget
 	details               *gtk.Box
+	options               *optionBox // nil until the row opens
 	name, about           *gtk.Label
 	description           *gtk.Label
 	toggle                *gtk.Switch
@@ -478,11 +556,12 @@ func (c *card) paint(v cardView) {
 	c.closed.SetVisible(!v.open)
 	c.opened.SetVisible(v.open)
 	c.details.SetVisible(v.open)
-	lines := 1
+	// An ellipsized label shows one line however many it may have.
 	if v.open {
-		lines = -1
+		c.description.SetEllipsize(pango.EllipsizeNone)
+	} else {
+		c.description.SetEllipsize(pango.EllipsizeEnd)
 	}
-	c.description.SetLines(lines)
 
 	asking := v.ask != askNothing
 	c.below.SetVisible(v.open || asking || v.problem != "")
@@ -498,8 +577,8 @@ func (c *card) paint(v cardView) {
 		c.yes.SetLabel(copybook.Text(yes))
 	}
 	c.remove.SetVisible(v.removable)
-	c.remove.SetSensitive(!v.busy && v.ask != askRemove)
-	c.toggle.SetSensitive(!v.busy)
+	// Both stay sensitive while busy, when the model ignores them: GTK takes the focus off an
+	// insensitive widget, and the next key would act somewhere else.
 	c.setSwitch(v)
 }
 
@@ -516,7 +595,6 @@ func (c *card) leaveQuestion(q question) {
 		return
 	}
 	if q == askRemove {
-		c.remove.SetSensitive(true)
 		c.remove.GrabFocus()
 		return
 	}

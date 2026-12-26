@@ -210,13 +210,38 @@ Open it with `fazai ctl show window`.
   cancels a busy turn, or closes the resting HUD. Key repeats do nothing. Closing the resting
   HUD leaves the Yolo idle marker while Yolo is on.
 - **Plugins.** Between Settings and Setup, and absent when fazai runs without plugins. One row
-  per plugin: name, a line about it and the switch. Pressing the row opens what it may do, what one
-  can say, its version and author ("Comes with fazai" for the built-in ones) and Remove. Turning on a plugin that asks for anything
-  opens a question under its row with the full list, and only "Turn on" there does it. If the list
-  changed meanwhile, the row asks again. Turning off never asks. Remove asks once, and built-in
-  plugins have no Remove. A plugin that is on but failed shows its error, open or not. With none installed the
-  page shows `fazai plugin install file.zip`. Every call to the plugin host runs off the main
-  thread, and text from a plugin has its hidden characters made visible.
+  per plugin: name, a line about it and the switch. Pressing the row opens, in this order, its
+  settings, its folders, what it may do, what one can say, its version and author ("Comes with
+  fazai" for the built-in ones) and Remove: what one uses comes before what one reads. Turning on a
+  plugin that asks for anything opens a question under its row with the full list, and only
+  "Turn on" there does it. If the list changed meanwhile, the row asks again. Turning off never
+  asks. Remove asks once, and built-in plugins have no Remove. A plugin that is on but failed shows
+  its error, open or not. With none installed the page shows `fazai plugin install file.zip`. Every
+  call to the plugin host runs off the main thread, and text from a plugin has its hidden characters
+  made visible.
+- **A plugin's settings.** The plugin declares them. A toggle is a switch, a number an entry with
+  its unit, a slider a slider with its value beside it, a text an entry, and a choice a segmented
+  control. When its labels don't fit side by side it is a menu instead: one line high like the other
+  controls, long labels cut with "…" and whole in the tooltip, a check mark on the chosen line of the
+  open list. Changes apply at once,
+  without Save: an entry sends on Enter or when the focus leaves, a slider when it has rested for
+  300 ms. A refusal shows under its control in the host's words, and the control goes back to the
+  true value. "Reset" is there only while a value differs from its default. The list is read again
+  every two seconds, which never touches a slider being held, text being typed or an open menu; a menu
+  shows what changed meanwhile once it closes. A control that waits for the host stays sensitive and
+  ignores presses, because GTK takes the focus off an insensitive one. The mouse wheel
+  scrolls the page and never turns a slider.
+- **Lists of paths.** A plugin's folders and its settings of paths look the same: a line that says
+  what being in the list allows, one line per path, and "Add folder…" or "Add file…". That line is a
+  warning when the plugin can also change and delete, and the chooser's title says it again, since
+  adding is the user's yes. Folders the plugin asks for have a switch, paths the user added have
+  Remove. Folders are added for reading only. Paths that aren't on this computer are still allowed,
+  so one quiet line always counts them, and opens to show them with their Remove. A list with more
+  than 6 others shows 5 and "Show all 9". A path the user just added and one with a warning or an
+  error never fold away, and folding changes nothing about what is stored. A long path loses its
+  start, not its end, and shows whole in its tooltip. Each change is applied to the list as it is
+  then, so of several quick ones a refused one takes nothing else with it. When the desktop's
+  chooser can't open, an entry takes its place.
 - **Setup.** A card on top says whether anything needs fixing. Then eight checks in fixed order,
   each with a mark: a circled check, a circled exclamation, a triangle for an optional check that
   fails, or a small ring while unchecked. The first six match `fazai doctor`. They are the saved

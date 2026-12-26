@@ -43,7 +43,7 @@ func (a *App) gtkWindow(ctl core.Controller, hooks windowHooks) (mainWindow, err
 	post := a.dispatch.Post
 	var pluginsPage window.Factory
 	if a.plugins != nil {
-		pluginsPage = func() window.Page { return plugins.New(a.plugins, post) }
+		pluginsPage = func() window.Page { return plugins.New(a.plugins, post, a.choosePaths) }
 	}
 	w, err := window.New(a.gtkApp, a.surfaces.Coordinator(), window.Factories{
 		Conversations: func() window.Page { return conversations.New(ctl, post) },

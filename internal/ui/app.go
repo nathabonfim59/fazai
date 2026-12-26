@@ -23,6 +23,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/ui/hud"
 	"github.com/nathabonfim59/fazai/internal/ui/hudmodel"
 	"github.com/nathabonfim59/fazai/internal/ui/layershell"
+	"github.com/nathabonfim59/fazai/internal/ui/plugins"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 	"github.com/nathabonfim59/fazai/internal/ui/tray"
 	"github.com/nathabonfim59/fazai/internal/ui/voice"
@@ -72,6 +73,8 @@ type App struct {
 
 	version string       // shown in the main window; empty when the host didn't say
 	plugins core.Plugins // what the Plugins page shows; nil leaves the page out
+
+	choosePaths plugins.Chooser // set by tests; nil is the desktop's dialog
 
 	voices voice.Host // what the Settings page's Voice group shows; nil leaves the group out
 

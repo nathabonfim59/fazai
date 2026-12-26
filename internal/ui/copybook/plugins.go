@@ -17,6 +17,28 @@ const (
 	PluginsMayNothing Key = "Needs no permissions"
 	PluginsSay        Key = "Say"
 
+	PluginsSettings    Key = "Settings"
+	PluginsReset       Key = "Reset"
+	PluginsNotNumber   Key = "That isn't a number."
+	PluginsSettingGone Key = "The plugin no longer has this setting."
+	PluginsFolders     Key = "Folders"
+
+	// Lists of paths. Adding one is the user's yes to what the line above the list says.
+	PluginsCanRead        Key = "It can read these."
+	PluginsCanWrite       Key = "It can read, change and delete these."
+	PluginsAlsoWrites     Key = "It can also change and delete what is in it."
+	PluginsNoFolders      Key = "No folders"
+	PluginsNoFiles        Key = "No files"
+	PluginsAddFolder      Key = "Add folder…"
+	PluginsAddFile        Key = "Add file…"
+	PluginsShowFewer      Key = "Show fewer"
+	PluginsPickReadable   Key = "Choose what the plugin can read"
+	PluginsPickWritable   Key = "Choose what the plugin can read, change and delete"
+	PluginsChooserMissing Key = "The file chooser didn't open. Type the whole path instead."
+	PluginsPathExample    Key = "~/Pictures"
+	PluginsPath           Key = "Path"
+	PluginsAdd            Key = "Add"
+
 	PluginsCancel Key = "Cancel"
 	PluginsTurnOn Key = "Turn on"
 	PluginsRemove Key = "Remove"
@@ -36,7 +58,12 @@ const (
 	pluginsAskRemove  = "Remove %s? This deletes its files and settings."
 	pluginsNotRunning = "Not running: %s"
 	pluginsA11ySwitch = "%s, on or off"
+	pluginsA11yReset  = "Reset %s to its default"
+	pluginsA11yFolder = "Use of %s"
 	pluginsA11yRemove = "Remove %s"
+	pluginsShowAll    = "Show all %d"
+	pluginsA11yOpen   = "Show %s"
+	pluginsA11yClose  = "Hide %s"
 	pluginsA11yShow   = "Show details of %s"
 	pluginsA11yHide   = "Hide details of %s"
 )
@@ -64,5 +91,35 @@ func PluginsA11yDetails(name string, open bool) string {
 	return fmt.Sprintf(pluginsA11yShow, name)
 }
 
-// PluginsA11yRemove names a plugin's Remove button for assistive technology.
+// PluginsShowAll opens a long list of paths.
+func PluginsShowAll(n int) string { return fmt.Sprintf(pluginsShowAll, n) }
+
+// PluginsMissing says how many paths of a list aren't on this computer. others is whether the list
+// has more than those.
+func PluginsMissing(n int, others bool) string {
+	what := "that aren't on this computer"
+	if n == 1 {
+		what = "that isn't on this computer"
+	}
+	if others {
+		what = "more " + what
+	}
+	return fmt.Sprintf("%d %s", n, what)
+}
+
+// PluginsA11yMissing names the line that shows or hides those paths, for assistive technology.
+func PluginsA11yMissing(line string, open bool) string {
+	if open {
+		return fmt.Sprintf(pluginsA11yClose, line)
+	}
+	return fmt.Sprintf(pluginsA11yOpen, line)
+}
+
+// PluginsA11yReset names the button that puts a plugin's setting back.
+func PluginsA11yReset(setting string) string { return fmt.Sprintf(pluginsA11yReset, setting) }
+
+// PluginsA11yFolder names the switch of a folder a plugin asks for.
+func PluginsA11yFolder(path string) string { return fmt.Sprintf(pluginsA11yFolder, path) }
+
+// PluginsA11yRemove names the Remove button of a plugin or a path for assistive technology.
 func PluginsA11yRemove(name string) string { return fmt.Sprintf(pluginsA11yRemove, name) }

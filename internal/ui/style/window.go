@@ -39,6 +39,7 @@ const (
 	ClassSelected    = "fz-selected" // the current nav item or the selected list row
 	ClassPrimary     = "fz-primary"  // on a button: the one primary action per page
 	ClassSegment     = "fz-segment"  // on a button: one segment of a segmented control
+	ClassQuiet       = "fz-quiet"    // on a button: a side action, bare until the pointer is on it
 	ClassFocus       = "fz-focus"    // a custom focusable box that shows the keyboard ring
 	ClassHairline    = "fz-hairline" // decorative separator
 	ClassFooter      = "fz-footer"   // the sidebar's foot: version and agent

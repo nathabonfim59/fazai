@@ -355,8 +355,8 @@ run_test() {
 		cd "$pkg"
 		FAZAI_LIVE_UI=1 FAZAI_LIVE_PRIVATE=1 FAZAI_LIVE_DIR="$caps" FAZAI_TEST_CAPTURE_DIR="$caps" \
 			FAZAI_LIVE_LAYOUT="$layout" FAZAI_LIVE_OUTPUT="$FOCUS" GSK_RENDERER=cairo \
-			exec timeout --signal=TERM --kill-after=10s 150s \
-			"$build/$name.test" -test.v -test.count=1 -test.timeout=120s \
+			exec timeout --signal=TERM --kill-after=10s 270s \
+			"$build/$name.test" -test.v -test.count=1 -test.timeout=240s \
 			-test.run "^$test\$" -test.coverprofile="$prof"
 	) >"$log" 2>&1 &
 	local pid=$!

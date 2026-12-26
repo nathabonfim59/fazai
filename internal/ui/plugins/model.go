@@ -29,6 +29,7 @@ type entry struct {
 	busy    bool   // a change is under way
 	want    bool   // while busy: what the switch was set to
 	failure string // why the last change didn't happen
+	options map[string]*option
 }
 
 // model is the page's state, apart from GTK. The page calls it on the GTK main thread only.
@@ -68,6 +69,7 @@ func (m *model) setInfos(infos []core.PluginInfo) {
 			e.failure = ""
 		}
 		e.info = info
+		e.prune()
 		next = append(next, e)
 	}
 	m.entries = next
