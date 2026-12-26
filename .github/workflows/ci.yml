@@ -47,7 +47,7 @@ jobs:
 
   voice:
     # fazai-voice, the Rust program behind the local voice model. No model is downloaded and nothing
-    # is played. Only the Linux package ships it so far; the others show that it still compiles.
+    # is played. The Windows and macOS jobs below build it once more, into the finished fazai.
     strategy:
       fail-fast: false
       matrix:
@@ -65,6 +65,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - name: Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      # For the check of what the program imports.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
       - name: Check
         if: runner.os != 'Windows'
         run: make voice-check
@@ -130,13 +134,15 @@ jobs:
           go test -race -count=1 -timeout 15m $pkgs
       - name: Build script tests
         run: ./scripts/windows/build.test.ps1
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: Release build embeds no local paths
-        run: ./scripts/windows/build.ps1 -Check -Out "$env:RUNNER_TEMP\fazai.exe"
+        run: ./scripts/windows/build.ps1 -Check -Out "$env:RUNNER_TEMP\fazai\fazai.exe"
       - name: Upload Windows binary
         uses: actions/upload-artifact@v7
         with:
           name: fazai-windows-amd64
-          path: ${{ runner.temp }}/fazai.exe
+          path: ${{ runner.temp }}/fazai/
           if-no-files-found: error
           retention-days: 14
 
@@ -168,6 +174,10 @@ jobs:
         run: >-
           go test -race -count=1 -timeout 15m ./internal/macsys/... ./internal/ipc/... ./internal/tools/...
           ./internal/takeover/... ./internal/desktop/ax/... ./internal/desktop/macos/... ./internal/ui/winhud/...
+      - name: Rust
+        run: >-
+          rustup toolchain install stable --profile minimal
+          --target x86_64-apple-darwin --target aarch64-apple-darwin && rustup default stable
       # Ad-hoc signature: no certificate and no secret. The script checks both processors' binaries.
       - name: App
         run: |

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests for build.sh with go, git and codesign replaced by stand-ins: fazai isn't compiled and no
+# Tests for build.sh with go, cargo, git and codesign replaced by stand-ins: fazai isn't compiled and no
 # certificate or keychain is looked up. The other tools are the real ones. Everything happens in a
 # temporary checkout whose path has spaces. Exits 1 when a case fails.
 #
@@ -14,14 +14,16 @@ trap 'rm -rf "$tmp"' EXIT
 root="$tmp/check out"
 fakes="$tmp/fakes"
 export FAKE_LOG="$tmp/log" FAKE_MODCACHE="$tmp/mod cache" FAKE_VERSION FAKE_LEAK
+export FAKE_VOICE_LEAK= FAKE_VOICE_FAIL= FAKE_CHECK_FAIL= CARGO_HOME="$tmp/cargo home" RUSTFLAGS="-C debuginfo=2"
 unset FAZAI_SIGN_IDENTITY
 
-mkdir -p "$fakes" "$root/scripts/macos" "$root/packaging/macos" "$root/docs/public" "$root/extension"
+mkdir -p "$fakes" "$root/scripts/macos" "$root/packaging/macos" "$root/docs/public" "$root/extension" "$root/voice"
 cp "$source_root/scripts/macos/build.sh" "$root/scripts/macos/"
 cp "$source_root/packaging/macos/Info.plist" "$root/packaging/macos/"
 cp "$source_root/docs/public/mark.svg" "$root/docs/public/"
 cp "$source_root/extension/"*.js* "$root/extension/"
 cp "$source_root/LICENSE" "$root/"
+cp "$source_root/voice/THIRD-PARTY-NOTICES.txt" "$root/voice/"
 
 cat >"$fakes/git" <<'FAKE'
 #!/bin/bash
@@ -31,12 +33,28 @@ FAKE
 cat >"$fakes/go" <<'FAKE'
 #!/bin/bash
 if [ "$1" = env ]; then echo "$FAKE_MODCACHE"; exit; fi
+if [ "$1" = run ]; then
+  echo "go $*" >>"$FAKE_LOG"
+  [ -z "$FAKE_CHECK_FAIL" ]
+  exit
+fi
 echo "go GOOS=$GOOS GOARCH=$GOARCH CGO_ENABLED=$CGO_ENABLED $*" >>"$FAKE_LOG"
 while [ "$1" != -o ]; do shift; done
 arch=$GOARCH
 [ "$arch" = amd64 ] && arch=x86_64
 printf 'const char leak[] = "%s"; int main(void) { return leak[0] == 1; }\n' "$FAKE_LEAK" |
   /usr/bin/clang -arch "$arch" -x c - -o "$2"
+FAKE
+cat >"$fakes/cargo" <<'FAKE'
+#!/bin/bash
+echo "cargo in ${PWD##*/} for macOS $MACOSX_DEPLOYMENT_TARGET flags=${RUSTFLAGS-none} $*" >>"$FAKE_LOG"
+[ -z "$FAKE_VOICE_FAIL" ] || exit 101
+while [ "$1" != --target ]; do shift; done
+arch=${2%%-*}
+[ "$arch" = aarch64 ] && arch=arm64
+mkdir -p "target/$2/release"
+printf 'const char leak[] = "%s"; int main(void) { return leak[0] == 1; }\n' "$FAKE_VOICE_LEAK" |
+  /usr/bin/clang -arch "$arch" -x c - -o "target/$2/release/fazai-voice"
 FAKE
 # Only an ad-hoc signature is really made.
 cat >"$fakes/codesign" <<'FAKE'
@@ -87,6 +105,16 @@ check "executable name" plist CFBundleExecutable fazai
 check "identifier" plist CFBundleIdentifier io.github.nathabonfim59.fazai
 check "folder usage text" plutil -extract NSDocumentsFolderUsageDescription raw "$app/Contents/Info.plist"
 check "no microphone request" refuse plutil -extract NSMicrophoneUsageDescription raw "$app/Contents/Info.plist"
+voice="$app/Contents/MacOS/fazai-voice"
+check "fazai-voice for both architectures" lipo "$voice" -verify_arch x86_64 arm64
+for target in x86_64-apple-darwin aarch64-apple-darwin; do
+  check "$target settings of fazai-voice" logged "cargo in voice for macOS 14.0 flags=none build --release --locked --target $target "
+done
+check "fazai-voice's remapped paths" logged "['--remap-path-prefix=$CARGO_HOME=cargo', '--remap-path-prefix=$root=fazai']"
+check "fazai-voice is checked" logged "go run ./internal/voicecheck "
+check "fazai-voice's notices" test -s "$app/Contents/Resources/THIRD-PARTY-NOTICES-fazai-voice.txt"
+check "fazai-voice is signed by itself" logged "--timestamp=none --identifier io.github.nathabonfim59.fazai.voice --sign - "
+check "fazai-voice has the hardened runtime" bash -c '/usr/bin/codesign -dv "$1" 2>&1 | grep -q "flags=.*adhoc,runtime"' _ "$voice"
 check "icon" test -s "$app/Contents/Resources/fazai.icns"
 check "extension" test -f "$app/Contents/Resources/extension/manifest.json"
 check "no extension tests" refuse ls "$app/Contents/Resources/extension/"*.test.js
@@ -101,6 +129,7 @@ check "nothing else is left" test "$(ls -A "$out" | wc -l)" -eq 2
 export FAZAI_SIGN_IDENTITY="My certificate"
 check "a build with an identity works" build
 check "signs with the named identity" logged "--options runtime --timestamp=none --sign My certificate "
+check "signs fazai-voice with it too" logged "fazai.voice --sign My certificate "
 check "never runs security" refuse logged "security"
 unset FAZAI_SIGN_IDENTITY
 
@@ -119,8 +148,32 @@ for leak in "$root/cmd" "$FAKE_MODCACHE/x"; do
   check "names the path" said "still contains a local path"
 done
 FAKE_LEAK=
+for leak in "$root/voice" "$CARGO_HOME/registry" "$HOME/x"; do
+  FAKE_VOICE_LEAK=$leak
+  check "refuses a local path in fazai-voice" refuse build --out "my apps"
+  check "names that path" said "fazai-voice still contains a local path"
+done
+FAKE_VOICE_LEAK=
+FAKE_VOICE_FAIL=1
+check "refuses a failed cargo" refuse build --out "my apps"
+check "names the missing target" said "rustup target add x86_64-apple-darwin"
+FAKE_VOICE_FAIL=
+FAKE_CHECK_FAIL=1
+check "refuses a fazai-voice that fails its check" refuse build --out "my apps"
+FAKE_CHECK_FAIL=
 check "a failed build keeps the last app" test "$before" = "$(/usr/bin/codesign -dvvv "$app" 2>&1 | grep '^CDHash=')"
 check "a failed build cleans up" test "$(ls -A "my apps" | wc -l)" -eq 2
+
+mv "$fakes/cargo" "$tmp/cargo"
+norust() { : >"$FAKE_LOG"; PATH="$fakes:/usr/bin:/bin:/usr/sbin:/sbin" "$root/scripts/macos/build.sh" "$@" >"$tmp/output" 2>&1; }
+check "refuses to build without Rust" refuse norust --out "no voice"
+check "says how to go on" said "pass --no-voice"
+check "builds nothing then" refuse logged "go "
+check "--no-voice needs no Rust" norust --no-voice --out "no voice"
+check "says that the voice is missing" said "built without fazai-voice"
+check "has no fazai-voice then" refuse ls "no voice/Fazai.app/Contents/MacOS/fazai-voice"
+check "is signed all the same" /usr/bin/codesign --verify --strict --deep "no voice/Fazai.app"
+mv "$tmp/cargo" "$fakes/cargo"
 
 FAKE_VERSION='v1 -extld=/tmp/x'
 check "refuses an odd version" refuse build --out "my apps"

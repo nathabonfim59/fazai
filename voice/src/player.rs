@@ -15,6 +15,16 @@ const SLOWEST: Duration = Duration::from_millis(500);
 /// How long an output may ask for nothing before it counts as broken.
 const STUCK: Duration = Duration::from_secs(3);
 
+/// cpal has this call in the cleanup of every stream, for recordings of what the computer plays, which
+/// fazai-voice never makes. macOS has the function only since 14.2, and an older one wouldn't start a
+/// program that asks for it. The program's own comes first.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+#[allow(non_snake_case)]
+extern "C" fn AudioHardwareDestroyProcessTap(_tap: u32) -> i32 {
+    0
+}
+
 #[derive(Default)]
 struct Queue {
     samples: VecDeque<f32>,

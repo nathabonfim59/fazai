@@ -195,7 +195,7 @@ func TestVoicesAskNothingBeforeTheyAreWanted(t *testing.T) {
 	}
 	f.use(ctlSpeakSteps)
 	st := f.states()
-	if hint := st[ctlSpeakLocalHint]; hint.hidden || !strings.Contains(hint.text, "65 MB") || !strings.Contains(hint.text, "fazai-voice") {
+	if hint := st[ctlSpeakLocalHint]; hint.hidden || !strings.Contains(hint.text, "65 MB") || strings.Contains(hint.text, "fazai-voice") {
 		t.Errorf("before it is chosen the local model reads %+v", hint)
 	}
 	if len(f.host.all()) != 0 {

@@ -1,17 +1,20 @@
 # fazai on Windows
 
-The Windows build runs the same agent, tools and approvals as the Linux build, with native Windows code for the screen, input, windows and capsule. It is pure Go and needs no GTK, MSYS2 or Linux layer.
+The Windows build runs the same agent, tools and approvals as the Linux build, with native Windows code for the screen, input, windows and capsule. fazai itself is pure Go and needs no GTK, MSYS2 or Linux layer. The local voice runs in a small Rust program beside it.
+
+A release has a zip for x64. Unpack it and keep its files together: `fazai.exe` looks for `fazai-voice.exe` in its own folder.
 
 ## Build
 
-You need Go 1.27.4 or newer, and PowerShell 7 (`pwsh`) for the release script. The script runs code from your local checkout, so use one you trust. Run these commands from the root of the checkout.
+You need Go 1.27.4 or newer, and PowerShell 7 (`pwsh`) for the release script. The local voice also needs [Rust](https://rustup.rs) and the C++ tools of the Visual Studio Build Tools, which Rust's installer offers. The script runs code from your local checkout, so use one you trust. Run these commands from the root of the checkout.
 
 ```powershell
-pwsh scripts/windows/build.ps1           # writes bin\fazai.exe
-pwsh scripts/windows/build.ps1 -Check    # also fails if the checkout or module cache path is in the binary
+pwsh scripts/windows/build.ps1           # writes bin\fazai.exe and bin\fazai-voice.exe
+pwsh scripts/windows/build.ps1 -Check    # also fails if a path of your computer is in the programs
+pwsh scripts/windows/build.ps1 -NoVoice  # without the local voice, needs no Rust
 ```
 
-`-Out <file.exe>` picks another place for the binary, relative to your current folder. For a quick development build, run `go build ./cmd/fazai` with `CGO_ENABLED=0`. That one has no icon or version details in Explorer, which only the script adds.
+`-Out <file.exe>` picks another place for the binary, relative to your current folder. `fazai-voice.exe` and its licence notices go beside it. Without Rust the script stops and says so, unless you pass `-NoVoice`. For a quick development build, run `go build ./cmd/fazai` with `CGO_ENABLED=0`. That one has no local voice, and no icon or version details in Explorer, which only the script adds.
 
 The examples on this page call `fazai` by name. Put the `bin` folder on your `PATH` for the current PowerShell window first.
 
@@ -121,7 +124,7 @@ The tray entry and `fazai ctl yolo on|off|toggle` change the same setting. Turni
 
 Use Tab, the arrow keys and the Alt shortcuts to move around. The list of models scrolls, and **Search models** filters it by name or ID. The window uses the light system colours; it has no dark theme.
 
-Under **Voice** you choose what reads aloud, and what you see depends on it. The system voice lists the English and Portuguese voices fazai knows to work offline, each language with a button to test its voice, and counts the ones it leaves out. The local model needs the program `fazai-voice`, which fazai for Windows doesn't include. Without it the window says so and offers no download. If you [built it](./development.md#voice), the window shows the size and source of the model, then **Download**, its progress and **Cancel the download**. Only your own click or key starts a download. Testing, downloading and removing happen at once; the choices wait for **Save**. Closing the window silences a test, and a download goes on.
+Under **Voice** you choose what reads aloud, and what you see depends on it. The system voice lists the English and Portuguese voices fazai knows to work offline, each language with a button to test its voice, and counts the ones it leaves out. For the local model the window shows its size and source, then **Download**, its progress and **Cancel the download**. The model runs in the program `fazai-voice`, which has to stay in the same folder as `fazai.exe`. Without it the window says so and offers no download. Only your own click or key starts a download. Testing, downloading and removing happen at once; the choices wait for **Save**. Closing the window silences a test, and a download goes on.
 
 The agent can't use this window. It is left out of screenshots and of the window list, so the window and element tools can't reach it. While fazai clicks or types, the window is hidden, and it ignores input until that ends. When it comes back it doesn't take the keyboard focus, so it may be behind the window the agent was working in. It has no right-click menus.
 

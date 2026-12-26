@@ -14,7 +14,7 @@ const (
 	SettingsSpeakStopDownload Key = "Cancel the download"
 )
 
-// SettingsSpeakLocalNative says what the local model brings and needs, before it is chosen.
+// SettingsSpeakLocalNative says what the local model brings, before it is chosen.
 func SettingsSpeakLocalNative(size int64, source string) string {
-	return fmt.Sprintf("Local model: English only, %d MB, downloaded once from %s. It also needs the program fazai-voice, which fazai for Windows and macOS doesn't include.", megabytes(size), source)
+	return fmt.Sprintf("Local model: English only, %d MB, downloaded once from %s.", megabytes(size), source)
 }

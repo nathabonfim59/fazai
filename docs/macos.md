@@ -9,12 +9,15 @@ Two parts depend on your Mac.
 
 ## Build
 
-You need Go 1.27.4 or newer and Apple's Command Line Tools (`xcode-select --install`). Xcode isn't needed. The script runs code from your local checkout, so use one you trust.
+You need Go 1.27.4 or newer, [Rust](https://rustup.rs) and Apple's Command Line Tools (`xcode-select --install`). Rust builds the local voice, for both processors: `rustup target add x86_64-apple-darwin aarch64-apple-darwin`. Xcode isn't needed. The script runs code from your local checkout, so use one you trust.
 
 ```bash
 scripts/macos/build.sh                  # writes dist/macos/Fazai.app and a zip of it
 scripts/macos/build.sh --out <folder>   # another place, relative to your current folder
+scripts/macos/build.sh --no-voice       # without the local voice, needs no Rust
 ```
+
+Without Rust the script stops and says so, unless you pass `--no-voice`.
 
 The app runs on both processors. Move `Fazai.app` to your Applications folder before you open it, and keep it there. macOS doesn't list an app in a temporary folder such as `/tmp` under **Privacy & Security**, so you couldn't give it permissions.
 
@@ -96,7 +99,7 @@ Move the mouse or press a key while fazai is working and it pauses at once. Pres
 
 ## Voices in the settings window
 
-Under **Voice** you choose what reads aloud, and what you see depends on it. The system voice lists the English and Portuguese voices fazai knows to work offline, each language with a button to test its voice, and counts the ones it leaves out. The local model needs the program `fazai-voice`, which fazai for macOS doesn't include. Without it the window says so and offers no download. If you [built it](./development.md#voice), the window shows the size and source of the model, then **Download**, its progress and **Cancel the download**. Only your own click or key starts a download. Testing, downloading and removing happen at once; the choices wait for **Save**. Closing the window silences a test, and a download goes on.
+Under **Voice** you choose what reads aloud, and what you see depends on it. The system voice lists the English and Portuguese voices fazai knows to work offline, each language with a button to test its voice, and counts the ones it leaves out. For the local model the window shows its size and source, then **Download**, its progress and **Cancel the download**. The model runs in the program `fazai-voice`, which is inside the app. Without it the window says so and offers no download. Only your own click or key starts a download. Testing, downloading and removing happen at once; the choices wait for **Save**. Closing the window silences a test, and a download goes on.
 
 ## The plugins window
 
@@ -187,6 +190,7 @@ To uninstall, quit fazai and delete the app and the folders above that belong to
 The macOS build was written on one Intel Mac with macOS 26 and a single screen. Its automatic tests use stand-ins for the parts that see or control the screen. The beta was built and tested on that Mac, and its demo was tried by hand there. The real sessions below ran on a slightly older build. These still need a check on a real desktop.
 
 - The voices in the settings window. That code was written without a Mac and has not been compiled or run on one yet.
+- The local voice, `fazai-voice`. Its code was only checked and linked on Linux, against stand-ins for Apple's libraries.
 - The plugins window and its file chooser. Their code was written without a Mac: it has not been compiled or run on one yet.
 - Plugin screens. Their code was written without a Mac: it has not been compiled or run on one yet.
 - Everything on Apple silicon. The app is built for it, and no one has run it there.

@@ -2,3 +2,7 @@
 # before it starts this program (internal/speech/local), so an older one gets a plain message.
 [target.'cfg(target_arch = "x86_64")']
 rustflags = ["-C", "target-feature=+avx2,+fma,+f16c,+bmi2"]
+
+# Else the program needs the Visual C++ runtime, which Windows doesn't include.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
