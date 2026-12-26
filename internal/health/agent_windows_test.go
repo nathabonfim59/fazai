@@ -321,6 +321,8 @@ func TestWindowsErrDetailIsFixedPhrases(t *testing.T) {
 		{fmt.Errorf("agent: remove private directory %s: %w", sentinel, errors.Join(
 			&os.PathError{Op: "unlink", Path: sentinel + `\a`, Err: windows.ERROR_ACCESS_DENIED},
 			fmt.Errorf("verify %s: %w", sentinel, winsys.ErrReparse))), []string{"permission denied", "is a link or junction"}},
+		{fmt.Errorf("end the processes of %s: %w", sentinel, errors.Join(winsys.ErrJobNotDrained, windows.ERROR_ACCESS_DENIED)),
+			[]string{"one of its programs may still be running", "permission denied"}},
 		{errors.New("agent: something about " + sentinel), []string{"failed"}},
 	}
 	for _, c := range cases {
@@ -494,6 +496,17 @@ func codexSource(t *testing.T, profile string, data []byte) string {
 	return filepath.Join(home, "auth.json")
 }
 
+// loggedCapture runs the program for real and logs an error in full, which a Result never shows.
+func loggedCapture(t *testing.T) CaptureExecFunc {
+	return func(ctx context.Context, exe string, args, env []string, dir string) (stdout, stderr []byte, err error) {
+		stdout, stderr, err = runCapture(ctx, exe, args, env, dir)
+		if err != nil {
+			t.Logf("%q: %v", args, err)
+		}
+		return stdout, stderr, err
+	}
+}
+
 // The Codex check sees a private copy of the login, never the user's Codex home, and a login
 // Codex refreshed during the check is written back to the user's file before the copy is removed.
 func TestWindowsCodexRefreshedLoginIsHandedBack(t *testing.T) {
@@ -502,7 +515,7 @@ func TestWindowsCodexRefreshedLoginIsHandedBack(t *testing.T) {
 	profile := privateFixture(t, "profile")
 	src := codexSource(t, profile, []byte(`{"tokens":{"refresh_token":"refresh-secret-1"}}`))
 	env := append(strictEnv(t, bin, profile), "CLAUDE_CODE_OAUTH_TOKEN=claude-secret-token")
-	r := checkCodex(context.Background(), CodexOptions{Env: env, MkdirTemp: injectedRoot(t)})
+	r := checkCodex(context.Background(), CodexOptions{Env: env, MkdirTemp: injectedRoot(t), Exec: loggedCapture(t)})
 	if r.Status != OK || !strings.Contains(r.Summary, "Logged in using ChatGPT") {
 		t.Fatalf("%+v", r)
 	}
