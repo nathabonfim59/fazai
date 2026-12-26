@@ -254,7 +254,7 @@ func (c *pluginCmd) section(title string, items []string) {
 	}
 	c.printf("%s:\n", title)
 	for _, s := range items {
-		c.printf("  %s\n", s)
+		c.printf("  %s\n", strings.ReplaceAll(s, "\n", "\n  ")) // a list of folders has a line for each
 	}
 }
 

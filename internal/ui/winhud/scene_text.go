@@ -172,7 +172,7 @@ type line struct {
 }
 
 // fitPrefix takes the first drawn line of rs, no wider than w, cut between clusters: the text
-// to draw and how many runes it uses up. Prose (words) breaks at the last space; the spaces
+// to draw and how many runes it uses up. Prose (words) breaks where wordCut says; the spaces
 // at the break are left for the caller to skip. more says the source goes on after rs, whose
 // last cluster may then be incomplete. ok is false when one cluster alone is wider than w: it
 // is drawn as "…" (or nothing when even that is too wide) and used up.
@@ -193,9 +193,7 @@ func fitPrefix(rs []rune, f Font, w int, words, more bool, m Measurer) (piece st
 		}
 		return fitEnd(ellipsis, f, w, m), n, false
 	case words && n < len(rs):
-		if sp := lastSpace(rs[:n]); sp > 0 && rs[n] != ' ' {
-			n = sp
-		}
+		n = wordCut(rs, n)
 		return strings.TrimRight(string(rs[:n]), " "), n, true
 	}
 	return string(rs[:n]), n, true
@@ -229,11 +227,68 @@ func wrapLine(s string, f Font, w, maxLines int, words bool, m Measurer) (out []
 	return out, ok
 }
 
-func lastSpace(rs []rune) int {
-	for i := len(rs) - 1; i > 0; i-- {
-		if rs[i] == ' ' {
+// wordCut is where prose that fits up to n breaks: after the last word, or after the last slash of a
+// path, whose names are words too. A line of one long word breaks at n. The ~ or drive that a path
+// starts with stays with what follows it.
+func wordCut(rs []rune, n int) int {
+	start := 0
+	for start < len(rs) && rs[start] == ' ' {
+		start++ // an indent is no word
+	}
+	for i := n; i > start; i-- {
+		if rs[i] == ' ' || rs[i-1] == ' ' || isSlash(rs[i-1]) && !isSlash(rs[i]) && !startsPath(rs, i) {
 			return i
 		}
 	}
-	return 0
+	for i := n; i > start+1; i-- {
+		if clusterCut(rs, i) && !(isSlash(rs[i]) && startsPath(rs, i+1)) {
+			return i
+		}
+	}
+	return n
+}
+
+func isSlash(r rune) bool { return r == '/' || r == '\\' }
+
+// startsPath reports that a path's ~ or drive letter with its slash ends before i.
+func startsPath(rs []rune, i int) bool {
+	return i > 1 && isSlash(rs[i-1]) && (rs[i-2] == '~' || rs[i-2] == ':')
+}
+
+// wrapPaths breaks the lines of s that hold a path or are indented, as wordCut says, and leaves the
+// others to the system, which may part a ~ from its slash. What goes on from an indented line is
+// indented too.
+func wrapPaths(s string, w int, width func(string) int) string {
+	var out []string
+	for l := range strings.SplitSeq(s, "\n") {
+		indent := l[:len(l)-len(strings.TrimLeft(l, " "))]
+		if indent == "" && !strings.ContainsAny(l, `/\`) || width(l) <= w {
+			out = append(out, l)
+			continue
+		}
+		rs := []rune(l)
+		for len(rs) > 0 {
+			n := largest(len(rs), func(k int) bool { return width(string(rs[:k])) <= w })
+			for n > 0 && !clusterCut(rs, n) {
+				n--
+			}
+			if n <= len(indent) {
+				break // no room: the system does what it can
+			}
+			if n < len(rs) {
+				n = wordCut(rs, n)
+			}
+			out = append(out, strings.TrimRight(string(rs[:n]), " "))
+			for n < len(rs) && rs[n] == ' ' {
+				n++
+			}
+			if rs = rs[n:]; len(rs) > 0 && len(indent) > 0 {
+				rs = append([]rune(indent), rs...)
+			}
+		}
+		if len(rs) > 0 {
+			out = append(out, string(rs))
+		}
+	}
+	return strings.Join(out, "\n")
 }

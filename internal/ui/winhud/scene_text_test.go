@@ -155,3 +155,39 @@ func TestFormatCharactersAreVisible(t *testing.T) {
 		t.Errorf("the emoji joiner was replaced: %q", got)
 	}
 }
+
+func TestPathsBreakWhereTheyMay(t *testing.T) {
+	m := &mono{}
+	texts := []string{`Read files in ~\Work\clients\north, ~\Music\Recordings (which leads to D:\Music)`, "• Read ~/Work/clients and ~/averyveryverylongname",
+		"   ~/Pictures/Family/2019", `   ~\Pictures\Family\2019 (which leads to C:\x)`, "~/a"}
+	for _, s := range texts {
+		for w := m.Advance("abcdef", FontMono); w < m.Advance(s, FontMono)+10; w++ {
+			ls, _ := wrapLine(s, FontMono, w, 1000, true, m)
+			var a []string
+			for _, l := range ls {
+				a = append(a, l.s)
+			}
+			b := strings.Split(wrapPaths(s, w, func(s string) int { return m.Advance(s, FontMono) }), "\n")
+			for name, lines := range map[string][]string{"capsule": a, "window": b} {
+				for i, l := range lines {
+					if m.Advance(l, FontMono) > w {
+						t.Errorf("%s at %d: %q is too long", name, w, l)
+					}
+					if i > 0 && strings.HasSuffix(lines[i-1], "~") {
+						t.Errorf("%s at %d: %q is parted from its slash", name, w, l)
+					}
+				}
+				if got := strings.Join(strings.Fields(strings.Join(lines, "")), ""); got != strings.Join(strings.Fields(s), "") {
+					t.Errorf("%s at %d: %q reads %q", name, w, s, got)
+				}
+			}
+		}
+	}
+	wide := m.Advance("Read files in ~/Work/clie", FontMono)
+	if ls, _ := wrapLine("Read files in ~/Work/clients", FontMono, wide, 9, true, m); len(ls) != 2 || ls[1].s != "clients" {
+		t.Errorf("%+v", ls)
+	}
+	if got := wrapPaths("   ~/Work/clients", m.Advance("   ~/Work/cl", FontMono), func(s string) int { return m.Advance(s, FontMono) }); got != "   ~/Work/\n   clients" {
+		t.Errorf("%q", got)
+	}
+}

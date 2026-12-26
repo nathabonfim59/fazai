@@ -9,6 +9,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ipc"
+	"github.com/nathabonfim59/fazai/internal/permtext"
 	"github.com/nathabonfim59/fazai/internal/tools"
 )
 
@@ -127,9 +128,12 @@ func (g guarded) SetFolder(ctx context.Context, id, path string, on, write bool)
 	if write {
 		title, what = "Letting "+name+" change a folder", "read AND CHANGE the files in"
 	}
-	return g.ask(ctx, id, tools.Change{Title: title,
-		Detail: fmt.Sprintf("Let %s %s %s, from now on.%s", name, what, tilde(m.opt.Home, f.Path), leadsTo(m.opt.Home, f.Path, f.Real)),
-		Run:    func(context.Context) error { return m.setFolder(id, path, true, write, &f) }})
+	detail := fmt.Sprintf("Let %s %s %s, from now on.%s", name, what, tilde(m.opt.Home, f.Path), leadsTo(m.opt.Home, f.Path, f.Real))
+	if f.Settings {
+		detail += "\n" + permtext.Settings
+	}
+	return g.ask(ctx, id, tools.Change{Title: title, Detail: detail,
+		Run: func(context.Context) error { return m.setFolder(id, path, true, write, &f) }})
 }
 
 func leadsTo(home, path, real string) string {
@@ -166,13 +170,13 @@ func (g guarded) SetSetting(ctx context.Context, id, key string, value any) erro
 		what = "read AND CHANGE the files in"
 	}
 	return g.ask(ctx, id, tools.Change{Title: "Letting " + name + " use more files",
-		Detail: fmt.Sprintf("Let %s %s these, from now on:\n• %s", name, what, strings.Join(added, "\n• ")),
+		Detail: fmt.Sprintf("Let %s %s these, from now on:%s", name, what, permtext.Lines("\n• ", added)),
 		Run:    func(context.Context) error { return m.setSetting(id, key, value, at) }})
 }
 
 // addedPaths are the ones a new value of a list adds, as the question shows them, and where each
 // leads.
-func (m *Manager) addedPaths(s *Setting, id string, value any) (out []string, at []agreedPlace, err error) {
+func (m *Manager) addedPaths(s *Setting, id string, value any) (out []permtext.Place, at []agreedPlace, err error) {
 	home := m.opt.Home
 	want, ok := PathValue(value)
 	if value == nil {
@@ -195,7 +199,6 @@ func (m *Manager) addedPaths(s *Setting, id string, value any) (out []string, at
 		if slices.ContainsFunc(have, func(h string) bool { return samePath(h, full) }) {
 			continue
 		}
-		line := tilde(home, full)
 		var to agreedPlace
 		if slices.ContainsFunc(defaults, func(e pathEntry) bool { f, _ := expandHome(home, e.Path); return samePath(f, full) }) {
 			to, err = m.placeNow(full, s.Files)
@@ -207,13 +210,8 @@ func (m *Manager) addedPaths(s *Setting, id string, value any) (out []string, at
 		if err != nil {
 			return nil, nil, err
 		}
-		if leads := leads(home, full, to.Real); leads != "" {
-			line += ", which leads to " + leads
-		}
-		if to.Settings {
-			line += ", where other programs keep their settings, which may hold passwords"
-		}
-		out, at = append(out, line), append(at, to)
+		out = append(out, permtext.Place{Path: tilde(home, full), Leads: leads(home, full, to.Real), Settings: to.Settings})
+		at = append(at, to)
 	}
 	return out, at, nil
 }

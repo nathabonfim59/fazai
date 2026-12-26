@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -116,6 +117,8 @@ const (
 	paneFact   = 40
 	restFor    = 300 * time.Millisecond // how long a slider keeps still before its value counts
 	maxSteps   = 10000
+	// lookEvery is how often a window says what of an unread question is on screen.
+	lookEvery = 100 * time.Millisecond
 	// pollEvery is how often the list is read again while the page is on screen, so a plugin
 	// installed from the terminal, as the page suggests, shows up by itself.
 	pollEvery = 2 * time.Second
@@ -134,6 +137,10 @@ type Pane struct {
 	typed map[string]string // text not sent yet, by control
 	slid  map[string]*slid  // sliders on the move, by control
 	menus map[string]bool   // choices whose list is open
+
+	look    func() // see Watch
+	looking bool
+	rest    bool // the user asks for the rest of the question
 }
 
 type slid struct {
@@ -204,6 +211,70 @@ func (p *Pane) Close() {
 	for _, s := range p.slid {
 		s.stop()
 	}
+}
+
+// Watch sets what has the window call Look. It runs now and again while there is a question that
+// was not on screen whole: what scrolls the page need not tell.
+func (p *Pane) Watch(look func()) { p.look = look }
+
+func (p *Pane) watch() {
+	if p.looking || p.look == nil {
+		return
+	}
+	p.looking = true
+	p.after(lookEvery, func() {
+		p.looking = false
+		if p.up && !p.closed {
+			p.look()
+			if _, _, _, ok := p.Asking(); ok {
+				p.watch()
+			}
+		}
+	})
+}
+
+// Asking is the question to turn a plugin on that was not on screen whole yet: its first and its
+// last control, and how many of its pixels were seen from the first one's top on.
+func (p *Pane) Asking() (first, last string, seen int, ok bool) {
+	for _, e := range p.model.entries {
+		if e.ask != askTurnOn || e.parts > 0 && !e.more() {
+			continue
+		}
+		id := e.info.ID
+		first = id + "/ask"
+		if e.changed {
+			first = id + "/changed"
+		}
+		return first, grantingKey(id, len(blocks(e.view().granting))-1), e.read.Seen(), true
+	}
+	return "", "", 0, false
+}
+
+// Look says that the pixels from up to to of that question, total high, are on screen now.
+func (p *Pane) Look(from, to, total int) {
+	for _, e := range p.model.entries {
+		if e.ask == askTurnOn && (e.parts == 0 || e.more()) && p.up && !p.closed {
+			if p.model.look(e.info.ID, from, to, total) {
+				p.shown()
+			}
+			p.watch()
+			return
+		}
+	}
+}
+
+// TakeRest reports once that the user asked to see how the question goes on.
+func (p *Pane) TakeRest() bool {
+	was := p.rest
+	p.rest = false
+	return was
+}
+
+func grantingKey(id string, n int) string {
+	if n == 0 {
+		return id + "/granting"
+	}
+	return id + "/granting/" + strconv.Itoa(n)
 }
 
 // TakeFocus is the control that has to get the focus now, once; "" leaves it where it is.
@@ -313,6 +384,9 @@ func (p *Pane) asked(id string) {
 
 func (p *Pane) confirm(id string) {
 	q, seen := p.model.confirm(id)
+	if e := p.model.find(id); q == askNothing && e != nil && e.more() {
+		p.rest = true
+	}
 	if q != askNothing {
 		p.change(id, q, q == askTurnOn, seen, func() { p.focus = id + "/cancel"; p.shown() })
 	}
@@ -401,14 +475,22 @@ func (l *list) card(e *entry) {
 	l.text(4, id+"/problem", v.problem, ToneBad)
 	if v.open {
 		l.options(e.optionsView())
-		fact := func(key string, name copybook.Key, text string) {
-			if text != "" {
-				l.line(10, Control{Key: key + "/name", Text: copybook.Text(name), Tone: ToneMuted, Width: paneFact},
-					Control{Key: key, Text: text, Fill: true})
+		fact := func(key string, name copybook.Key, text []block) {
+			for i, b := range text {
+				at, label, gap := key, copybook.Text(name), 10
+				if i > 0 {
+					at, label, gap = key+"/"+strconv.Itoa(i), "", 0
+				}
+				l.line(gap, Control{Key: at + "/name", Text: label, Tone: ToneMuted, Width: paneFact},
+					Control{Key: at, Text: b.text, Tone: b.tone(), Fill: true})
 			}
 		}
-		fact(id+"/may", copybook.PluginsMay, v.may)
-		fact(id+"/say", copybook.PluginsSay, v.say)
+		if v.may != "" {
+			fact(id+"/may", copybook.PluginsMay, blocks(v.may))
+		}
+		if v.say != "" {
+			fact(id+"/say", copybook.PluginsSay, []block{{text: v.say}})
+		}
 		foot := []Control{{Key: id + "/version", Text: v.about, Tone: ToneMuted, Fill: true}}
 		if v.removable {
 			foot = append(foot, Control{Key: l.does(id+"/remove", act{click: func(bool) { p.model.remove(id); p.asked(id) }}),
@@ -420,20 +502,37 @@ func (l *list) card(e *entry) {
 		yes, heir := copybook.PluginsTurnOn, id+"/on"
 		if v.ask == askRemove {
 			yes, heir = copybook.PluginsRemove, id+"/remove"
+		} else if v.more {
+			yes = copybook.PluginsMore
 		}
 		if v.changed {
 			l.text(10, id+"/changed", copybook.Text(copybook.PluginsChanged), ToneWarn)
 		}
 		l.line(10, Control{Key: id + "/ask", Kind: KindTitle, Text: v.question, Fill: true})
-		l.text(4, id+"/granting", v.granting, TonePlain)
+		if v.granting != "" {
+			for i, b := range blocks(v.granting) {
+				gap := 0
+				if i == 0 {
+					gap = 4
+				}
+				l.text(gap, grantingKey(id, i), b.text, b.tone())
+			}
+		}
 		l.line(8,
 			Control{Key: id + "/answers", Fill: true},
 			Control{Key: l.does(id+"/cancel", act{click: func(bool) { p.model.cancel(id); p.shown() }}), Kind: KindButton,
-				Text: copybook.Text(copybook.PluginsCancel), Heir: heir},
+				Text: copybook.Text(copybook.PluginsCancel), Hint: v.spoken, Heir: heir},
 			Control{Key: l.does(id+"/yes", act{click: func(bool) { p.confirm(id) }}), Kind: KindButton,
-				Text: copybook.Text(yes), Grants: v.ask == askTurnOn, Heir: heir})
+				Text: copybook.Text(yes), Hint: v.spoken, Grants: v.ask == askTurnOn, Heir: heir})
 	}
 	l.id = ""
+}
+
+func (b block) tone() Tone {
+	if b.warn {
+		return ToneWarn // it says so too
+	}
+	return TonePlain
 }
 
 func (l *list) options(v optionsView) {

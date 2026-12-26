@@ -312,8 +312,9 @@ func (h *HUD) resize(prev layout.Scene, fresh bool) {
 	h.w.expand.SetVisible(s.Reply != "" && (h.expand || s.Expanded))
 	// Before the panel is measured: a short reply sets the card's height, not its scrollbar.
 	h.w.setReplyScrolls(h.expand)
+	box := 0
 	if s.Approval.Detail != "" {
-		h.w.fitDetail(inner - 2*style.RowInset)
+		box = h.w.fitDetail(inner-2*style.RowInset, detailMax)
 	} else {
 		h.w.detailLong = false
 	}
@@ -323,6 +324,13 @@ func (h *HUD) resize(prev layout.Scene, fresh bool) {
 		_, measured, _, _ = h.w.content.Measure(gtk.OrientationVertical, inner)
 	}
 	height := layout.Height(s.Shape, measured, outH)
+	if box > detailMin && overflows(s.Shape, measured, height) {
+		// The box scrolls anyway: it gives way first, so that the answers stay in view.
+		over := measured + 2*layout.Border - height
+		h.w.fitDetail(inner-2*style.RowInset, max(detailMin, box-over))
+		_, measured, _, _ = h.w.content.Measure(gtk.OrientationVertical, inner)
+		height = layout.Height(s.Shape, measured, outH)
+	}
 	h.overflow = overflows(s.Shape, measured, height)
 	if !h.overflow {
 		// Before the capsule moves: the scrollbar's minimum would hold it open.

@@ -5,6 +5,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -15,6 +16,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/core/fake"
 	"github.com/nathabonfim59/fazai/internal/desktop"
+	"github.com/nathabonfim59/fazai/internal/permtext"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 	"github.com/nathabonfim59/fazai/internal/ui/plugins"
 )
@@ -24,6 +26,89 @@ type countedPlugins struct {
 	*fake.Plugins
 	sets    atomic.Int32
 	refuses atomic.Bool // to remove a plugin
+	long    atomic.Bool // there is a plugin that asks for forty folders
+	longOn  atomic.Bool
+}
+
+func (p *countedPlugins) List() []core.PluginInfo {
+	list := p.Plugins.List()
+	if !p.long.Load() {
+		return list
+	}
+	var places []permtext.Place
+	for i := range 40 {
+		places = append(places, permtext.Place{Path: fmt.Sprintf("~/Work/clients/client number %02d", i), Settings: i%13 == 1})
+	}
+	may := []string{permtext.List("Read files in ", "Read files in", "", places), "Show its own screens"}
+	return append([]core.PluginInfo{{ID: "long", Name: "Long list", Version: "1.0.0", Permissions: may, Enabled: p.longOn.Load()}}, list...)
+}
+
+func (p *countedPlugins) SetEnabled(id string, on bool) error {
+	if id == "long" {
+		p.longOn.Store(on)
+		return nil
+	}
+	return p.Plugins.SetEnabled(id, on)
+}
+
+// longQuestion turns on a plugin whose question is far longer than the page, with real keys.
+func (l *liveStage) longQuestion(click func(string, func(*gtk.Widget) bool, int), text func(string) func(*gtk.Widget) bool, toggles func(*gtk.Widget) bool) {
+	const rest = "Show the rest"
+	l.counted.long.Store(true)
+	defer l.counted.long.Store(false)
+	time.Sleep(2500 * time.Millisecond) // the page reads the list again
+	l.settled("the plugin with the long list")
+	click("the switch of the long list", toggles, 0)
+	l.scene("plugins-long-start", l.settled("the start of the long question"))
+	page := func() (at, seen float64) {
+		l.gtk(func() {
+			for _, w := range l.mainWidgets(func(w *gtk.Widget) bool { return w.CSSName() == "scrolledwindow" }) {
+				if a := w.Cast().(*gtk.ScrolledWindow).VAdjustment(); w.Height() > 300 && a.Upper() > a.PageSize() {
+					at, seen = a.Value(), a.PageSize()
+				}
+			}
+		})
+		return at, seen
+	}
+	if at, _ := page(); at > 200 {
+		l.t.Errorf("the question starts scrolled to %v", at)
+	}
+	l.gtk(func() {
+		f := gtk.BaseWidget(l.mainWindow().Focus())
+		if b, ok := f.Cast().(*gtk.Button); !ok || b.Label() != "Cancel" {
+			l.t.Error("the focus isn't on Cancel")
+		}
+	})
+	if len(l.mainLabels(rest)) != 1 {
+		l.t.Fatal("the button doesn't say that there is more")
+	}
+	// Tab goes to that button and the end of the page, past what wasn't on screen.
+	l.key("tab")
+	l.settled("the end")
+	presses := 0
+	for ; len(l.mainLabels(rest)) == 1; presses++ {
+		if presses == 20 {
+			l.t.Fatal("the rest never ends")
+		}
+		l.key("enter")
+		l.settled("a page further")
+		if l.counted.longOn.Load() {
+			l.t.Fatalf("turned on after %d presses, before all of it was on screen", presses+1)
+		}
+		if presses == 0 {
+			l.scene("plugins-long-middle", l.settled("the middle"))
+		}
+	}
+	if presses < 2 {
+		l.t.Errorf("read after %d presses", presses)
+	}
+	l.scene("plugins-long-end", l.settled("the end of the long question"))
+	time.Sleep(600 * time.Millisecond)
+	l.key("enter")
+	l.settled("the long one on")
+	if !l.counted.longOn.Load() {
+		l.t.Error("Enter on Turn on does nothing")
+	}
 }
 
 func (p *countedPlugins) Remove(id string) error {

@@ -178,7 +178,7 @@ func TestSwitchedOffFolder(t *testing.T) {
 	if !reflect.DeepEqual(i.Folders, want) || !i.TakesFolders {
 		t.Errorf("%+v", i.Folders)
 	}
-	if s := r.mayUse(); strings.Contains(s, "Pictures") || strings.Contains(s, "Out") || !strings.Contains(s, own("Read files in ~/Work, ~/Alias")) {
+	if s := r.mayUse(); strings.Contains(s, "Pictures") || strings.Contains(s, "Out") || !strings.Contains(s, own("Read files in:\n   ~/Alias\n   ~/Work\n")) {
 		t.Errorf("%s", s)
 	}
 
@@ -555,7 +555,7 @@ func TestPathsAcrossUpdates(t *testing.T) {
 	r.set("albums", []string{"~/Art", "~/Swap"})
 	r.ways("~/Swap", readWays)
 	update(strings.Replace(empty, "%", "write", 1), false)
-	if s := r.may(); !strings.Contains(s, own("Read, change and delete files in ~/Art, ~/Swap (which leads to ~/Art), which you allowed")) {
+	if s := r.may(); !strings.Contains(s, own("Read, change and delete files in these folders, which you allowed:\n   ~/Swap (which leads to ~/Art)\n   ~/Art")) {
 		t.Errorf("%s", s)
 	}
 	os.Remove(r.home + "/Swap")

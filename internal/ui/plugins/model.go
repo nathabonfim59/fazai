@@ -5,10 +5,13 @@ package plugins
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/permtext"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 	"github.com/nathabonfim59/fazai/internal/ui/hud/layout"
+	"github.com/nathabonfim59/fazai/internal/ui/hudmodel"
 )
 
 // question is what a card asks before it acts.
@@ -30,12 +33,18 @@ type entry struct {
 	want    bool   // while busy: what the switch was set to
 	failure string // why the last change didn't happen
 	options map[string]*option
+
+	// How much of the question was on screen; what a part is, is up to the window. See look.
+	read    hudmodel.Reading
+	parts   int       // of the question as last laid out, 0 before that
+	refused time.Time // when yes last came before all of it was read
 }
 
 // model is the page's state, apart from GTK. The page calls it on the GTK main thread only.
 type model struct {
 	entries []*entry
 	loaded  bool
+	now     func() time.Time // nil is time.Now
 }
 
 func (m *model) find(id string) *entry {
@@ -63,6 +72,7 @@ func (m *model) setInfos(infos []core.PluginInfo) {
 				e.ask, e.changed = askNothing, false
 			case !slices.Equal(info.Permissions, e.info.Permissions):
 				e.changed = true
+				e.unread()
 			}
 		}
 		if !equal(e.info, info) && !e.busy {
@@ -113,6 +123,50 @@ func (m *model) question(e *entry, q question) {
 		}
 	}
 	e.ask = q
+	e.unread()
+}
+
+// unread starts the reading of a question over.
+func (e *entry) unread() {
+	e.read.Restart()
+	e.parts, e.refused = 0, time.Time{}
+}
+
+// look notes that the parts from up to, but without, to of a question of total are on screen. It
+// reports whether that changes what the card shows. Another total is another layout: what was read
+// of the old one says nothing about this one.
+func (m *model) look(id string, from, to, total int) bool {
+	e := m.find(id)
+	if e == nil || e.ask != askTurnOn || total <= 0 {
+		return false
+	}
+	was := e.more()
+	if total != e.parts {
+		e.read.Restart()
+		e.parts = total
+	}
+	e.read.Show(from, to)
+	return e.more() != was
+}
+
+// more reports a question to turn on that goes on past what was on screen so far.
+func (e *entry) more() bool { return e.ask == askTurnOn && e.parts > 0 && !e.read.All(e.parts) }
+
+// waits reports a question to turn on that can't be answered with yes yet: not all of it was on
+// screen, or yes was pressed too early a moment ago. So holding Enter never gets there.
+func (m *model) waits(e *entry) bool {
+	if e.ask != askTurnOn {
+		return false
+	}
+	now := time.Now
+	if m.now != nil {
+		now = m.now
+	}
+	if e.parts > 0 && e.read.All(e.parts) && now().Sub(e.refused) >= hudmodel.AllowDelay {
+		return false
+	}
+	e.refused = now()
+	return true
 }
 
 // remove is the Remove button: it only asks. What came with fazai can't be removed.
@@ -130,10 +184,10 @@ func (m *model) cancel(id string) {
 }
 
 // confirm answers the open question with yes. For a turn-on it returns the permissions that were
-// on screen, the only ones the answer is for.
+// on screen, the only ones the answer is for. Before all of them were, it does nothing.
 func (m *model) confirm(id string) (q question, shown []string) {
 	e := m.find(id)
-	if e == nil || e.busy || e.ask == askNothing {
+	if e == nil || e.busy || e.ask == askNothing || m.waits(e) {
 		return askNothing, nil
 	}
 	q = e.ask
@@ -206,6 +260,8 @@ type cardView struct {
 	question    string
 	granting    string // the permissions under a question to turn on
 	changed     bool
+	more        bool   // the question goes on past what was on screen so far
+	spoken      string // the question with its warnings, for assistive technology at its buttons
 }
 
 func (e *entry) view() cardView {
@@ -216,7 +272,7 @@ func (e *entry) view() cardView {
 	}
 	v := cardView{
 		name: name, description: visible(i.Description), open: e.open, on: i.Enabled, busy: e.busy,
-		removable: !i.BuiltIn, ask: e.ask, changed: e.changed,
+		removable: !i.BuiltIn, ask: e.ask, changed: e.changed, more: e.more(),
 	}
 	if e.busy {
 		v.on = e.want
@@ -248,6 +304,7 @@ func (e *entry) view() cardView {
 		v.question = copybook.PluginsAskTurnOn(name)
 		v.granting = v.may
 		v.may = "" // it is in the question
+		v.spoken = strings.Join(append([]string{v.question}, warnings(v.granting)...), "\n")
 	case askRemove:
 		v.question = copybook.PluginsAskRemove(name)
 	}
@@ -258,12 +315,50 @@ func visible(s string) string {
 	return layout.VisibleProse(strings.Join(strings.Fields(s), " "))
 }
 
+// lines keeps a list of folders as permtext wrote it, one on each line.
 func lines(list []string) string {
-	out := make([]string, len(list))
-	for i, s := range list {
-		out[i] = visible(s)
+	var out []string
+	for _, s := range list {
+		for _, l := range permtext.Split(s) {
+			out = append(out, permtext.Indent(l.Depth)+visible(l.Text))
+		}
 	}
 	return strings.Join(out, "\n")
+}
+
+// block is a part of such text: lines in a row, or one warning about the line before it.
+type block struct {
+	text string
+	warn bool
+}
+
+// blocks takes text apart so that a warning can be shown as one.
+func blocks(text string) []block {
+	var out []block
+	for s := range strings.SplitSeq(text, "\n") {
+		l := permtext.Read(s)
+		if n := len(out); n > 0 && !l.Warn && !out[n-1].warn {
+			out[n-1].text += "\n" + s
+			continue
+		}
+		out = append(out, block{s, l.Warn})
+	}
+	return out
+}
+
+// warnings are the ones in text, each after what it is about.
+func warnings(text string) []string {
+	var out []string
+	about := ""
+	for s := range strings.SplitSeq(text, "\n") {
+		l := permtext.Read(s)
+		if l.Warn {
+			out = append(out, about+". "+l.Text+".")
+		} else {
+			about = l.Text
+		}
+	}
+	return out
 }
 
 // phrases quotes what one can say.

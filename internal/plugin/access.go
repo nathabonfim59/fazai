@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/permtext"
 )
 
 // Which folders and files a plugin may use: what plugin.json lists, what is in its settings of
@@ -257,8 +258,7 @@ func takesFolders(mf *Manifest, you choices) bool {
 func sentences(mf *Manifest, home string, you choices, asked bool) []string {
 	a := accessOf(mf, home, you, asked)
 	type kind struct{ write, file, user bool }
-	paths := map[kind][]string{}
-	var settings []string
+	paths := map[kind][]permtext.Place{}
 	for i := range a.grants {
 		g := &a.grants[i]
 		if !a.works(g) {
@@ -268,34 +268,16 @@ func sentences(mf *Manifest, home string, you choices, asked bool) []string {
 		more := slices.ContainsFunc(a.grants, func(o grant) bool {
 			return !g.write && o.write && o.file == g.file && samePath(o.path, g.path) && a.works(&o)
 		})
-		shown := g.shown
-		if to := leads(home, g.path, g.real); to != "" {
-			shown += " (which leads to " + to + ")"
-		}
+		shown := permtext.Place{Path: g.shown, Leads: leads(home, g.path, g.real), Settings: g.settings}
 		if !more && !slices.Contains(paths[k], shown) {
 			paths[k] = append(paths[k], shown)
 		}
-		if g.settings && !slices.Contains(settings, g.shown) {
-			settings = append(settings, g.shown)
-		}
 	}
-	p := mf.Permissions
-	p.Read, p.Write = paths[kind{}], paths[kind{write: true}]
-	out := p.Sentences()
-	line := func(k kind, list []string, after string) {
-		if len(list) == 0 {
-			return
+	out := mf.Permissions.sentences(paths[kind{}], paths[kind{write: true}])
+	line := func(k kind, list []permtext.Place, after string) {
+		if len(list) > 0 {
+			out = append(out, filesLine(k.write, k.file, after, list))
 		}
-		what := "Read"
-		if k.write {
-			what = "Read, change and delete"
-		}
-		if k.file {
-			what += " only these files: "
-		} else {
-			what += " files in "
-		}
-		out = append(out, what+strings.Join(list, ", ")+after)
 	}
 	for _, k := range []kind{{file: true}, {file: true, write: true}} {
 		line(k, paths[k], "")
@@ -311,10 +293,7 @@ func sentences(mf *Manifest, home string, you choices, asked bool) []string {
 		}
 		now := shownPaths(home, s.entries(home, you.settings[s.Key]))
 		later := slices.DeleteFunc(shownPaths(home, s.entries(home, nil)), func(p string) bool { return slices.Contains(now, p) })
-		line(kind{write: s.Access == core.PathWrite, file: s.Files}, later, ", once you set “"+s.Label+"” back to its default")
-	}
-	if len(settings) > 0 {
-		out = append(out, "Other programs keep their settings in "+strings.Join(settings, ", ")+", which may hold passwords")
+		line(kind{write: s.Access == core.PathWrite, file: s.Files}, plainPlaces(later), ", once you set “"+s.Label+"” back to its default")
 	}
 	var not []string
 	for _, o := range a.off {
@@ -325,7 +304,31 @@ func sentences(mf *Manifest, home string, you choices, asked bool) []string {
 		}
 	}
 	if len(not) > 0 {
-		out = append(out, "But nothing in "+strings.Join(not, ", ")+", which you switched off")
+		out = append(out, permtext.List("But nothing in ", "But nothing in these folders", ", which you switched off", plainPlaces(not)))
+	}
+	return out
+}
+
+// filesLine says what a plugin may do with places.
+func filesLine(write, file bool, after string, places []permtext.Place) string {
+	what := "Read"
+	if write {
+		what = "Read, change and delete"
+	}
+	if file {
+		return permtext.List(what+" only these files: ", what+" only these files", after, places)
+	}
+	heading := what + " files in"
+	if after != "" {
+		heading += " these folders"
+	}
+	return permtext.List(what+" files in ", heading, after, places)
+}
+
+func plainPlaces(paths []string) []permtext.Place {
+	out := make([]permtext.Place, len(paths))
+	for i, p := range paths {
+		out[i].Path = p
 	}
 	return out
 }

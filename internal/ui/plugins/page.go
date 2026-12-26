@@ -3,6 +3,9 @@
 package plugins
 
 import (
+	"math"
+	"strings"
+
 	coreglib "github.com/diamondburned/gotk4/pkg/core/glib"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 	"github.com/diamondburned/gotk4/pkg/pango"
@@ -20,7 +23,10 @@ type Page struct {
 	showing bool // show is at work
 	again   bool // and was asked for once more meanwhile
 	poll    coreglib.SourceHandle
+	looking coreglib.SourceHandle // see watch
 
+	content *gtk.Box // what scrolls
+	scroll  *gtk.ScrolledWindow
 	root    *gtk.Box
 	cards   *gtk.Box
 	byID    map[string]*card
@@ -56,6 +62,7 @@ func (p *Page) Apply(core.Event) {}
 func (p *Page) Close() {
 	p.closed = true
 	p.stopPolling()
+	p.stopWatching()
 }
 
 func (p *Page) startPolling() {
@@ -94,9 +101,91 @@ func (p *Page) window() *gtk.Window {
 func (p *Page) change(id string, q question, on bool, seen []string) {
 	p.runner.change(id, q, on, seen, func() {
 		if c := p.byID[id]; c != nil {
-			c.cancel.GrabFocus()
+			p.asked(c)
 		}
 	})
+}
+
+// asked puts the focus of a new question on Cancel, never on the button that grants.
+func (p *Page) asked(c *card) {
+	c.cancel.GrabFocus()
+	c.placed, c.high = false, 0
+	p.watch()
+}
+
+// watch looks now and again what of a question to turn a plugin on is on screen, until all of it
+// was: before that the page doesn't take a yes.
+func (p *Page) watch() {
+	if p.closed || p.looking != 0 {
+		return
+	}
+	p.looking = coreglib.TimeoutAdd(uint(lookEvery.Milliseconds())/2, func() bool {
+		for _, e := range p.model.entries {
+			if c := p.byID[e.info.ID]; c != nil && e.ask == askTurnOn && (e.parts == 0 || e.more()) {
+				p.look(c)
+				return true
+			}
+		}
+		p.looking = 0
+		return false
+	})
+}
+
+func (p *Page) stopWatching() {
+	if p.looking != 0 {
+		coreglib.SourceRemove(p.looking)
+		p.looking = 0
+	}
+}
+
+// span is where the question of c is on the page, up to its last line, and where its buttons end.
+func (p *Page) span(c *card) (top, bottom, end int, ok bool) {
+	first := &c.ask.Widget
+	if c.shown.changed {
+		first = &c.notice.Widget
+	}
+	a, ok1 := first.ComputeBounds(p.content)
+	b, ok2 := c.granting.box.ComputeBounds(p.content)
+	d, ok3 := c.yes.ComputeBounds(p.content)
+	if !ok1 || !ok2 || !ok3 || b.Height() <= 0 {
+		return 0, 0, 0, false
+	}
+	return int(a.Y()), int(b.Y() + b.Height()), int(d.Y() + d.Height()), true
+}
+
+// look tells the model what of c's question is on screen. The first time it brings the question into
+// view, from its start: the focus on Cancel has the page scrolled to its end.
+func (p *Page) look(c *card) {
+	if !p.root.Mapped() {
+		return
+	}
+	top, bottom, end, ok := p.span(c)
+	if high := bottom - top; !ok || high != c.high {
+		c.high = high // it is being laid out
+		return
+	}
+	a := p.scroll.VAdjustment()
+	if !c.placed {
+		c.placed = true
+		if from := int(a.Value()); top < from || end > from+int(a.PageSize()) {
+			a.SetValue(float64(min(top, end-int(a.PageSize()))))
+			if end-top > int(a.PageSize()) {
+				a.SetValue(float64(top))
+			}
+			return // it counts once it was drawn
+		}
+	}
+	from := int(math.Ceil(a.Value()))
+	if p.model.look(c.id, from-top, int(a.Value()+a.PageSize())-top, bottom-top) {
+		p.show()
+	}
+}
+
+// showRest scrolls to where the reading of c's question stopped, with the last line seen on top.
+func (p *Page) showRest(c *card, e *entry) {
+	if top, _, _, ok := p.span(c); ok {
+		p.scroll.VAdjustment().SetValue(float64(top + max(0, e.read.Seen()-style.TypeRowTitle.Line)))
+	}
 }
 
 func (p *Page) flip(id string, on bool) {
@@ -109,7 +198,7 @@ func (p *Page) flip(id string, on bool) {
 	}
 	p.show()
 	if c := p.byID[id]; c != nil && c.shown.ask != askNothing {
-		c.cancel.GrabFocus() // never the button that grants
+		p.asked(c)
 	}
 }
 
@@ -152,6 +241,9 @@ func (p *Page) confirm(id string) {
 	}
 	q, shown := p.model.confirm(id)
 	if q == askNothing {
+		if e, c := p.model.find(id), p.byID[id]; e != nil && c != nil && e.more() {
+			p.showRest(c, e)
+		}
 		return
 	}
 	if c := p.byID[id]; c != nil {
@@ -229,8 +321,8 @@ func (p *Page) build() {
 	p.root = gtk.NewBox(gtk.OrientationVertical, 0)
 	p.root.SetHExpand(true)
 	p.root.SetVExpand(true)
-	p.root.ConnectMap(p.startPolling)
-	p.root.ConnectUnmap(p.stopPolling)
+	p.root.ConnectMap(func() { p.startPolling(); p.watch() })
+	p.root.ConnectUnmap(func() { p.stopPolling(); p.stopWatching() })
 
 	header := gtk.NewBox(gtk.OrientationHorizontal, style.LabelGap)
 	header.AddCSSClass(style.ClassHeader)
@@ -260,6 +352,7 @@ func (p *Page) build() {
 	p.cards.SetVisible(false)
 
 	content := gtk.NewBox(gtk.OrientationVertical, style.SectionGap)
+	p.content = content
 	content.SetMarginStart(style.Gutter)
 	content.SetMarginEnd(style.Gutter)
 	content.SetMarginTop(style.Space16)
@@ -273,6 +366,7 @@ func (p *Page) build() {
 	scroll.SetHExpand(true)
 	scroll.SetVExpand(true)
 	scroll.SetChild(content)
+	p.scroll = scroll
 	p.root.Append(header)
 	p.root.Append(scroll)
 }
@@ -305,26 +399,30 @@ type card struct {
 	id    string
 	shown cardView
 
-	root                  *gtk.Box
-	rule                  *gtk.Separator // over every row but the first
-	row                   *gtk.Button
-	closed, opened        *icon.Widget
-	details               *gtk.Box
-	options               *optionBox // nil until the row opens
-	name, about           *gtk.Label
-	description           *gtk.Label
-	toggle                *gtk.Switch
-	setting               bool // the switch is being set to what is true, not by the user
-	remove                *gtk.Button
-	problem               *gtk.Box
-	problemText           *gtk.Label
-	facts                 *gtk.Grid
-	mayName, may          *gtk.Label
-	sayName, say          *gtk.Label
-	question              *gtk.Box
-	below                 *gtk.Box // everything under the row
-	ask, granting, notice *gtk.Label
-	cancel, yes           *gtk.Button
+	root           *gtk.Box
+	rule           *gtk.Separator // over every row but the first
+	row            *gtk.Button
+	closed, opened *icon.Widget
+	details        *gtk.Box
+	options        *optionBox // nil until the row opens
+	name, about    *gtk.Label
+	description    *gtk.Label
+	toggle         *gtk.Switch
+	setting        bool // the switch is being set to what is true, not by the user
+	remove         *gtk.Button
+	problem        *gtk.Box
+	problemText    *gtk.Label
+	facts          *gtk.Grid
+	mayName        *gtk.Label
+	may            *listText
+	sayName, say   *gtk.Label
+	question       *gtk.Box
+	below          *gtk.Box // everything under the row
+	ask, notice    *gtk.Label
+	granting       *listText
+	placed         bool // the question was brought into view
+	high           int  // the question's height when last looked at
+	cancel, yes    *gtk.Button
 }
 
 func newCard(p *Page, id string) *card {
@@ -387,18 +485,20 @@ func newCard(p *Page, id string) *card {
 	c.facts = gtk.NewGrid()
 	c.facts.SetColumnSpacing(style.Space16)
 	c.facts.SetRowSpacing(style.Space8)
-	fact := func(row int, k copybook.Key) (name, value *gtk.Label) {
-		name = label(copybook.Text(k), style.ClassDescription)
+	fact := func(row int, k copybook.Key, value gtk.Widgetter) *gtk.Label {
+		name := label(copybook.Text(k), style.ClassDescription)
 		name.SetYAlign(0)
+		name.SetVAlign(gtk.AlignStart)
 		name.SetSizeRequest(style.Space32, -1)
-		value = wrapped("", style.ClassRowTitle)
-		value.SetHExpand(true)
 		c.facts.Attach(name, 0, row, 1, 1)
 		c.facts.Attach(value, 1, row, 1, 1)
-		return name, value
+		return name
 	}
-	c.mayName, c.may = fact(0, copybook.PluginsMay)
-	c.sayName, c.say = fact(1, copybook.PluginsSay)
+	c.may = newListText()
+	c.say = wrapped("", style.ClassRowTitle)
+	c.say.SetHExpand(true)
+	c.mayName = fact(0, copybook.PluginsMay, c.may.box)
+	c.sayName = fact(1, copybook.PluginsSay, c.say)
 
 	foot := gtk.NewBox(gtk.OrientationHorizontal, style.Space12)
 	foot.Append(c.about)
@@ -409,7 +509,7 @@ func newCard(p *Page, id string) *card {
 
 	c.ask = wrapped("", style.ClassTitle)
 	c.notice = wrapped(copybook.Text(copybook.PluginsChanged), style.ClassWarn)
-	c.granting = wrapped("", style.ClassRowTitle)
+	c.granting = newListText()
 	c.cancel = gtk.NewButtonWithLabel(copybook.Text(copybook.PluginsCancel))
 	c.cancel.ConnectClicked(func() { p.cancel(id) })
 	c.yes = gtk.NewButton()
@@ -422,7 +522,7 @@ func newCard(p *Page, id string) *card {
 	rule := gtk.NewSeparator(gtk.OrientationHorizontal)
 	rule.AddCSSClass(style.ClassHairline)
 	c.question = gtk.NewBox(gtk.OrientationVertical, style.Space8)
-	for _, w := range []gtk.Widgetter{rule, c.notice, c.ask, c.granting, answers} {
+	for _, w := range []gtk.Widgetter{rule, c.notice, c.ask, c.granting.box, answers} {
 		c.question.Append(w)
 	}
 
@@ -464,7 +564,7 @@ func (c *card) paint(v cardView) {
 	}
 	setText(c.problemText, v.problem)
 	c.problem.SetVisible(v.problem != "")
-	setOptional(c.may, v.may)
+	c.may.show(v.may)
 	c.mayName.SetVisible(v.may != "")
 	setOptional(c.say, v.say)
 	c.sayName.SetVisible(v.say != "")
@@ -483,15 +583,23 @@ func (c *card) paint(v cardView) {
 	asking := v.ask != askNothing
 	c.below.SetVisible(v.open || asking || v.problem != "")
 	setText(c.ask, v.question)
-	setOptional(c.granting, v.granting)
+	c.granting.show(v.granting)
 	c.notice.SetVisible(v.changed)
 	c.question.SetVisible(asking)
 	yes := copybook.PluginsTurnOn
-	if v.ask == askRemove {
+	switch {
+	case v.ask == askRemove:
 		yes = copybook.PluginsRemove
+	case v.more:
+		yes = copybook.PluginsMore
 	}
 	if asking {
 		c.yes.SetLabel(copybook.Text(yes))
+	}
+	if v.spoken != old.spoken {
+		// The focus starts on Cancel, past the question.
+		accessibleDescription(c.cancel, v.spoken)
+		accessibleDescription(c.yes, v.spoken)
 	}
 	c.remove.SetVisible(v.removable)
 	// Both stay sensitive while busy, when the model ignores them: GTK takes the focus off an
@@ -541,6 +649,49 @@ func note(k copybook.Key) *gtk.Label {
 	return l
 }
 
+// listText is what a plugin may do, with the warnings in it marked as such.
+type listText struct {
+	box  *gtk.Box
+	text string
+}
+
+func newListText() *listText {
+	t := &listText{box: gtk.NewBox(gtk.OrientationVertical, 0)}
+	t.box.SetHExpand(true)
+	t.box.SetVisible(false)
+	return t
+}
+
+func (t *listText) show(text string) {
+	if text == t.text {
+		return
+	}
+	t.text = text
+	for w := t.box.FirstChild(); w != nil; w = t.box.FirstChild() {
+		t.box.Remove(w)
+	}
+	t.box.SetVisible(text != "")
+	if text == "" {
+		return
+	}
+	for _, b := range blocks(text) {
+		if !b.warn {
+			t.box.Append(wrapped(b.text, style.ClassRowTitle))
+			continue
+		}
+		mark := icon.New(icon.Warn, style.IconSize, style.ClassWarn)
+		mark.SetVAlign(gtk.AlignStart)
+		mark.SetMarginTop(style.Space2)
+		words := wrapped(strings.TrimSpace(b.text), style.ClassWarn)
+		words.SetHExpand(true)
+		row := gtk.NewBox(gtk.OrientationHorizontal, style.Space8)
+		row.SetMarginStart(style.Space24)
+		row.Append(mark)
+		row.Append(words)
+		t.box.Append(row)
+	}
+}
+
 func setText(l *gtk.Label, s string) {
 	if l.Text() != s {
 		l.SetText(s)
@@ -556,4 +707,10 @@ func accessibleLabel(w interface {
 	UpdateProperty([]gtk.AccessibleProperty, []coreglib.Value)
 }, text string) {
 	w.UpdateProperty([]gtk.AccessibleProperty{gtk.AccessiblePropertyLabel}, []coreglib.Value{*coreglib.NewValue(text)})
+}
+
+func accessibleDescription(w interface {
+	UpdateProperty([]gtk.AccessibleProperty, []coreglib.Value)
+}, text string) {
+	w.UpdateProperty([]gtk.AccessibleProperty{gtk.AccessiblePropertyDescription}, []coreglib.Value{*coreglib.NewValue(text)})
 }

@@ -2,6 +2,7 @@ package winhud
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -794,3 +795,60 @@ func checkCommandPages(t *testing.T, m Measurer) {
 }
 
 func TestCommandPagesHoldTheLastCharacter(t *testing.T) { checkCommandPages(t, &mono{}) }
+
+// fazai's own sentences break between words and have no marks; a command keeps both.
+func TestOwnSentencesReadAsProse(t *testing.T) {
+	detail := "It will be allowed to:\n• Read files in:\n   ~/Work/clients/north/contracts/and/a/long/way/down/to/here/below\n" +
+		"      Careful: other programs keep their settings here, which may hold passwords\n" + strings.Repeat("   ~/Some/folder with a name\n", 40) + "the end"
+	p, _ := newTestPainter(t, 96)
+	for _, own := range []bool{true, false} {
+		v := decisionView("Allow this for good?", "", detail)
+		v.Approval.Prose = own
+		var lines []string
+		marks := 0
+		walkPages(t, p, v, Bounds{W: 800, H: 400}, func(f *Frame) {
+			if _, ok := button(*f, ActionAllow); ok {
+				return // the last page again
+			}
+			for _, tx := range monoLines(*f) {
+				lines = append(lines, tx.S)
+				if tx.Continued {
+					marks++
+				}
+			}
+		})
+		if own != (marks == 0) {
+			t.Errorf("own %v: %d marks", own, marks)
+		}
+		if !own {
+			continue
+		}
+		words := strings.Fields(detail)
+		for i, l := range lines {
+			for _, w := range strings.Fields(l) {
+				if !slices.ContainsFunc(words, func(o string) bool { return o == w || strings.Contains(o, "/") && strings.Contains(o, w) }) {
+					t.Errorf("line %d: %q is part of a word", i, w)
+				}
+			}
+		}
+		if got := strings.Join(strings.Fields(strings.Join(lines, "")), ""); got != strings.Join(words, "") {
+			t.Errorf("it reads %q", got)
+		}
+		i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "      Careful: ") })
+		if i < 0 || !strings.HasPrefix(lines[i+1], "      ") {
+			t.Errorf("what goes on from the warning isn't under it: %q", lines)
+		}
+	}
+}
+
+func TestProseIsPartOfTheQuestion(t *testing.T) {
+	v := decisionView("Run", "", "ls")
+	p := core.Approval{ID: v.Approval.ID, Title: "Run", Detail: "ls"}
+	shown := layout.Approval{ID: v.Approval.ID, Title: "Run", Detail: "ls"}
+	if !samePayload(shown, v, &p) {
+		t.Fatal("the same question isn't")
+	}
+	if p.Prose = true; samePayload(shown, v, &p) {
+		t.Error("a command shown as one is answered as fazai's words")
+	}
+}
