@@ -495,6 +495,8 @@ func (c *Controller) requestApprovalLocked(cl *call, step core.Step, p tools.Pre
 		StepID:  step.ID,
 		Detail:  step.Detail,
 		Prose:   p.Prose,
+		How:     step.How,
+		Note:    step.Note,
 		Expires: c.now().Add(c.t.ApprovalTimeout),
 	}
 	if a.Detail == "" {

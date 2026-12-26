@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/nathabonfim59/fazai/internal/core"
@@ -347,9 +349,10 @@ func runCommandDef() *toolDef {
 				return Prepared{}, err
 			}
 			gen := r.generation()
-			// The approval dialog shows Detail: the exact command line first, then where and for how long.
-			actual := fmt.Sprintf("%s\n(in %s, stops after %s)", cmdline, dir, timeout)
-			step := core.Step{Tool: "run_command", Title: "Running a command", Detail: stepDetail(actual, args)}
+			// Detail is the exact command line and nothing else; what fazai and the agent say about it
+			// has its own fields, so that no command can look like either.
+			step := core.Step{Tool: "run_command", Title: "Running a command", Detail: cmdline,
+				How: commandHow(shellTitle, dir, timeout), Note: agentNote(args)}
 			return Prepared{Step: step, MandatoryApproval: true, AlwaysAsk: touchesPlugins(cmdline), Run: func(ctx context.Context) (mcp.CallResult, error) {
 				if err := ctx.Err(); err != nil {
 					return mcp.CallResult{}, err
@@ -369,6 +372,16 @@ func runCommandDef() *toolDef {
 			}}, nil
 		},
 	}
+}
+
+// commandHow says which shell runs a command, for how long and where. The folder comes last: its name
+// isn't fazai's, so nothing after it could be mistaken for something fazai says.
+func commandHow(shell, dir string, limit time.Duration) string {
+	odd := func(r rune) bool { return !unicode.IsPrint(r) }
+	if strings.ContainsFunc(dir, odd) || strings.Contains(dir, "  ") || strings.TrimSpace(dir) != dir {
+		dir = strconv.Quote(dir)
+	}
+	return fmt.Sprintf("Runs with %s, stops after %s, in %s", shell, limit, dir)
 }
 
 // commandResult renders a finished command for the model. Non-zero exits and timeouts are marked

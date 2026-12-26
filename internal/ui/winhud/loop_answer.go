@@ -83,14 +83,14 @@ const (
 )
 
 // shownText is what an answer is for, to the letter.
-type shownText struct{ id, title, detail, risk string }
+type shownText struct{ id, title, detail, how, note, risk string }
 
 func textOf(f *Frame) shownText {
 	if f.Empty() || !f.Scene.HasApproval {
 		return shownText{}
 	}
 	a := f.Scene.Approval
-	return shownText{a.ID, a.Title, a.Detail, a.Risk}
+	return shownText{a.ID, a.Title, a.Detail, a.How, a.Note, a.Risk}
 }
 
 // answerPress is a press waiting for settle, bound to what was on screen when it came.

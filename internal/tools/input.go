@@ -84,7 +84,7 @@ func clickDef(name, verb, did, what string, kind core.PulseKind, b desktop.Butto
 			step := core.Step{
 				Tool:   name,
 				Title:  pointTitle(verb, argStr(args, "label"), p),
-				Detail: stepDetail(fmt.Sprintf("%s at logical (%g, %g) on %s", what, p.X, p.Y, g.out), args),
+				Detail: fmt.Sprintf("%s at logical (%g, %g) on %s", what, p.X, p.Y, g.out), Note: agentNote(args),
 				Target: &desktop.Point{X: p.X, Y: p.Y},
 			}
 			return Prepared{Step: step, Run: func(ctx context.Context) (mcp.CallResult, error) {
@@ -121,7 +121,7 @@ func moveDef() *toolDef {
 			step := core.Step{
 				Tool:   "move",
 				Title:  pointTitle("Moving the pointer", argStr(args, "label"), p),
-				Detail: stepDetail(fmt.Sprintf("move to logical (%g, %g) on %s", p.X, p.Y, g.out), args),
+				Detail: fmt.Sprintf("move to logical (%g, %g) on %s", p.X, p.Y, g.out), Note: agentNote(args),
 				Target: &desktop.Point{X: p.X, Y: p.Y},
 			}
 			return Prepared{Step: step, Run: func(ctx context.Context) (mcp.CallResult, error) {
@@ -175,7 +175,7 @@ func dragDef() *toolDef {
 				title = fmt.Sprintf("Dragging “%s”", l)
 			}
 			detail := fmt.Sprintf("drag logical (%g, %g) → (%g, %g) on %s", from.X, from.Y, to.X, to.Y, out)
-			step := core.Step{Tool: "drag", Title: title, Detail: stepDetail(detail, args), Target: &desktop.Point{X: from.X, Y: from.Y}}
+			step := core.Step{Tool: "drag", Title: title, Detail: detail, Note: agentNote(args), Target: &desktop.Point{X: from.X, Y: from.Y}}
 			return Prepared{Step: step, Run: func(ctx context.Context) (mcp.CallResult, error) {
 				err := r.inject(ctx, &g, step.Target, core.PulseDrag, func(ctx context.Context) error {
 					return r.passThrough(ctx, func() error { return r.deps.Input.Drag(ctx, from, to) })
@@ -222,7 +222,7 @@ func scrollDef() *toolDef {
 			step := core.Step{
 				Tool:   "scroll",
 				Title:  pointTitle("Scrolling "+dir, argStr(args, "label"), p),
-				Detail: stepDetail(detail, args),
+				Detail: detail, Note: agentNote(args),
 				Target: &desktop.Point{X: p.X, Y: p.Y},
 			}
 			return Prepared{Step: step, Run: func(ctx context.Context) (mcp.CallResult, error) {
@@ -291,7 +291,7 @@ func typeTextDef() *toolDef {
 			if l := argStr(args, "label"); l != "" {
 				title = "Typing “" + oneLine(l) + "”"
 			}
-			step := core.Step{Tool: "type_text", Title: title, Detail: stepDetail(fmt.Sprintf("type %q", text), args), Target: p}
+			step := core.Step{Tool: "type_text", Title: title, Detail: fmt.Sprintf("type %q", text), Note: agentNote(args), Target: p}
 			return Prepared{Step: step, Run: func(ctx context.Context) (mcp.CallResult, error) {
 				err := r.inject(ctx, g, p, core.PulseType, func(ctx context.Context) error {
 					return r.keyboardInput(ctx, runtime.GOOS == "windows", func() error { return r.deps.Input.Type(ctx, text) })
@@ -350,7 +350,7 @@ func pressKeysDef() *toolDef {
 				return Prepared{}, err
 			}
 			chord := strings.Join(keys, "+")
-			step := core.Step{Tool: "press_keys", Title: fmt.Sprintf("Pressing %s", chord), Detail: stepDetail("press "+chord, args), Target: p}
+			step := core.Step{Tool: "press_keys", Title: fmt.Sprintf("Pressing %s", chord), Detail: "press " + chord, Note: agentNote(args), Target: p}
 			return Prepared{Step: step, Run: func(ctx context.Context) (mcp.CallResult, error) {
 				err := r.inject(ctx, g, p, core.PulseType, func(ctx context.Context) error {
 					return r.keyboardInput(ctx, runtime.GOOS == "windows", func() error { return r.deps.Input.Keys(ctx, keys) })

@@ -11,6 +11,9 @@ func fallbackPath() string { return defaultPath }
 // shellName is how run_command's description names the shell.
 const shellName = "/bin/sh -c"
 
+// shellTitle is how an approval names it.
+const shellTitle = "/bin/sh"
+
 // commandScope is how run_command's description says what a timeout ends.
 const commandScope = "it runs in the user's home directory and is killed, with the processes it started in its process group, after timeout_seconds " +
 	"(default 30, at most 300); background jobs in that same process group do not outlive it."

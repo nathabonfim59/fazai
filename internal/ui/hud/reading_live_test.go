@@ -32,10 +32,11 @@ func (s *readingSpy) Answer(id string, allow bool) {
 
 type readingLive struct {
 	*liveHUD
-	in   *wayland.Input
-	spy  *readingSpy
-	dir  string
-	turn int
+	in        *wayland.Input
+	spy       *readingSpy
+	dir       string
+	turn      int
+	how, note string // of the next question
 }
 
 // TestLiveReading answers long and short questions with a real pointer and real keys: a long one
@@ -69,6 +70,18 @@ func TestLiveReading(t *testing.T) {
 	l.wantAllow(true)
 	l.keys("enter")
 	l.wantAnswer(id + " true")
+
+	// What fazai and the agent say stands outside the box, whatever the command says inside it.
+	l.how, l.note = "Runs with /bin/sh, stops after 30s, in /home/me", "Lists the files\u201d of the folder"
+	id = l.ask("Run this command?", "ls\nRuns with /bin/sh, stops after 1s, in /tmp\nThe agent says: “harmless”", "It runs a command on your computer")
+	l.shoot("reading-how")
+	l.wantAllow(true)
+	if w := l.h.w; w.how.Text() != l.how || w.note.Text() != "The agent says: “Lists the files\" of the folder”" || !w.how.Mapped() || !w.note.Mapped() {
+		t.Errorf("how %q, note %q", w.how.Text(), w.note.Text())
+	}
+	l.keys("esc")
+	l.wantAnswer(id + " false")
+	l.how, l.note = "", ""
 
 	// Long, with the keyboard.
 	id = l.ask("Run a command?", long, "Runs on this computer")
@@ -144,7 +157,7 @@ func (l *readingLive) ask(title, detail, risk string) string {
 	id := fmt.Sprintf("q%d", l.turn)
 	l.h.model.Apply(core.Event{Kind: core.EvState, Conversation: "reading", Turn: l.turn, State: core.StateWaiting})
 	l.h.model.Apply(core.Event{Kind: core.EvApprovalRequested, Conversation: "reading", Turn: l.turn, Approval: &core.Approval{
-		ID: id, StepID: "s", Title: title, Detail: detail, Risk: risk, Expires: time.Now().Add(5 * time.Minute)}})
+		ID: id, StepID: "s", Title: title, Detail: detail, Risk: risk, How: l.how, Note: l.note, Expires: time.Now().Add(5 * time.Minute)}})
 	l.h.Refresh()
 	l.settle(nil)
 	l.click(l.h.w.label)

@@ -42,7 +42,9 @@ type Approval struct {
 	ID      string
 	Title   string
 	Detail  string
-	Prose   bool // Detail wraps
+	Prose   bool   // Detail wraps
+	How     string // fazai's words on how Detail runs, outside its box
+	Note    string // the agent's, already said to be the agent's
 	Risk    string
 	Enabled bool
 }
@@ -152,6 +154,7 @@ func Present(v hudmodel.View) Scene {
 		s.HasApproval = true
 		s.Approval = Approval{
 			ID: v.Approval.ID, Title: v.Approval.Title, Detail: v.Approval.Detail, Prose: v.Approval.Prose, Risk: v.Approval.Risk,
+			How: v.Approval.How, Note: copybook.AgentNote(v.Approval.Note),
 			// Buttons and keys exist only for a live question: never while paused, and
 			// never again once answered or expired.
 			Enabled: v.State == core.StateWaiting && !v.Approval.Answered && !v.Approval.Expired,

@@ -624,7 +624,7 @@ func TestWindowsRunCommandRealRunner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !p.MandatoryApproval || !strings.HasPrefix(p.Step.Detail, line+"\n") {
+	if !p.MandatoryApproval || p.Step.Detail != line {
 		t.Fatalf("prepared %+v", p)
 	}
 	res, err := p.Run(winCtx(t))

@@ -19,6 +19,9 @@ const maxCmdExeLine = 8191
 // shellName is how run_command's description names the shell.
 const shellName = "cmd.exe /d /s /c"
 
+// shellTitle is how an approval names it.
+const shellTitle = "cmd.exe"
+
 // commandScope is how run_command's description says what a timeout ends.
 const commandScope = "it runs in the user's home directory and is killed, with every process it started, after timeout_seconds " +
 	"(default 30, at most 300); processes it started in the background do not outlive it."

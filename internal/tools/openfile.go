@@ -235,7 +235,7 @@ func openFileDef() *toolDef {
 				label = filepath.Base(target.path)
 			}
 			gen := r.generation()
-			step := core.Step{Tool: "open_file", Title: fmt.Sprintf("Opening “%s”", label), Detail: stepDetail("open "+target.path, args)}
+			step := core.Step{Tool: "open_file", Title: fmt.Sprintf("Opening “%s”", label), Detail: "open " + target.path, Note: agentNote(args)}
 			return Prepared{Step: step, Run: func(ctx context.Context) (mcp.CallResult, error) {
 				if err := ctx.Err(); err != nil {
 					return mcp.CallResult{}, err

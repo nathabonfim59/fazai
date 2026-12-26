@@ -601,8 +601,8 @@ func TestM2RunCommandAlwaysAsksAndRunsOnlyAfterAllow(t *testing.T) {
 			if req.Approval == nil {
 				t.Fatal("approval requested without an approval")
 			}
-			if want := "echo hi\n(in " + testFakeHome + ", stops after 30s)"; req.Approval.Detail != want {
-				t.Errorf("approval detail = %q, want the exact command and directory %q", req.Approval.Detail, want)
+			if want := "stops after 30s, in " + testFakeHome; req.Approval.Detail != "echo hi" || !strings.HasSuffix(req.Approval.How, want) {
+				t.Errorf("approval = %+v, want the exact command, and apart from it %q", req.Approval, want)
 			}
 			if req.Approval.Title != "Run this command?" {
 				t.Errorf("approval title = %q", req.Approval.Title)
@@ -1179,7 +1179,7 @@ func TestM2VerticalToolTourWithFakeClaude(t *testing.T) {
 
 	// The tour is one blocked call away from done: run_command waits for the user.
 	req := c.untilKind(core.EvApprovalRequested)
-	if req.Approval == nil || req.Approval.Detail != "echo vertical\n(in "+testFakeHome+", stops after 30s)" {
+	if req.Approval == nil || req.Approval.Detail != "echo vertical" {
 		t.Fatalf("approval = %+v", req.Approval)
 	}
 	if n := len(run.runs()); n != 0 {

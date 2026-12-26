@@ -59,6 +59,8 @@ type storedStep struct {
 	Tool   string       `json:"tool"`
 	Title  string       `json:"title"`
 	Detail string       `json:"detail,omitempty"`
+	How    string       `json:"how,omitempty"`
+	Note   string       `json:"note,omitempty"`
 	Status string       `json:"status"`
 	Error  string       `json:"error,omitempty"`
 	Start  time.Time    `json:"start"`
@@ -353,6 +355,8 @@ func toStoredStep(s *core.Step) *storedStep {
 		Tool:   s.Tool,
 		Title:  s.Title,
 		Detail: s.Detail,
+		How:    s.How,
+		Note:   s.Note,
 		Status: string(s.Status),
 		Error:  s.Error,
 		Start:  s.Start,
@@ -393,6 +397,8 @@ func fromStoredStep(s *storedStep) *core.Step {
 		Tool:   s.Tool,
 		Title:  s.Title,
 		Detail: s.Detail,
+		How:    s.How,
+		Note:   s.Note,
 		Status: core.StepStatus(s.Status),
 		Error:  s.Error,
 		Start:  s.Start,

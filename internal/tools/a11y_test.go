@@ -1319,7 +1319,7 @@ func TestA11yFlagsAndMaliciousDetailCannotHideEffect(t *testing.T) {
 		t.Fatalf("click_element flags = %+v", pc)
 	}
 	for _, want := range []string{`action "click"`, `ref 2`, `push button "Star"`, `"fazai - GitHub"`, "firefox", "pid 1001", "snap-1", "1145, 246", "harmless preview"} {
-		if !strings.Contains(pc.Step.Detail, want) {
+		if !strings.Contains(pc.Step.Text(), want) {
 			t.Errorf("click_element detail %q missing %q", pc.Step.Detail, want)
 		}
 	}
@@ -1331,7 +1331,7 @@ func TestA11yFlagsAndMaliciousDetailCannotHideEffect(t *testing.T) {
 		t.Fatalf("set_text flags = %+v", ps)
 	}
 	for _, want := range []string{`set text "rm -rf /"`, `ref 1`, `entry "Search"`, `"fazai - GitHub"`, "firefox", "pid 1001", "snap-1", "550, 36", "types a greeting"} {
-		if !strings.Contains(ps.Step.Detail, want) {
+		if !strings.Contains(ps.Step.Text(), want) {
 			t.Errorf("set_text detail %q missing %q", ps.Step.Detail, want)
 		}
 	}
