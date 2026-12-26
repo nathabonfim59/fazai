@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -158,6 +160,36 @@ func TestSplitCommandKeepsDaemonAndCtl(t *testing.T) {
 		if cmd != tc.wantCmd || !slices.Equal(args, tc.wantArgs) {
 			t.Errorf("splitCommand(%q) = %q, %q; want %q, %q", tc.args, cmd, args, tc.wantCmd, tc.wantArgs)
 		}
+	}
+}
+
+// After an install, the folder to load is named, but only where there is one.
+func TestBrowserInstallNamesTheExtension(t *testing.T) {
+	dir := t.TempDir()
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	install := func(string, string, string) ([]string, error) { return []string{"manifest"}, nil }
+	exe := filepath.Join(dir, "fazai")
+	run := func() string {
+		var out bytes.Buffer
+		if err := runBrowserCommand([]string{"install"}, dir, exe, &out, install); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	if got := run(); got != "manifest\n" {
+		t.Errorf("without an extension: %q", got)
+	}
+	ext := filepath.Join(dir, "extension")
+	if err := os.Mkdir(ext, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ext, "manifest.json"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := run(); !strings.HasPrefix(got, "manifest\n") || !strings.HasSuffix(got, "\n"+ext+"\n") {
+		t.Errorf("%q", got)
 	}
 }
 

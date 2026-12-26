@@ -15,7 +15,7 @@ const (
 
 // allBrowserDirs is where "all" writes a manifest, in order: the folder Chrome and Brave share is
 // written once.
-var allBrowserDirs = []string{chromeDir, chromiumDir, "net.imput.helium"}
+var allBrowserDirs = []string{chromeDir, chromiumDir, "Microsoft Edge", "net.imput.helium"}
 
 func TestInstallUsesApplicationSupport(t *testing.T) {
 	home := t.TempDir()

@@ -8,6 +8,9 @@
 # binary with its third-party notices: fazai looks for it there. That needs Rust and Microsoft's C++
 # build tools. -NoVoice leaves it out; then the local voice doesn't work, and fazai says so.
 #
+# The browser extension's files go into an extension folder beside the binary, where
+# fazai browser install finds them.
+#
 # internal/winres first writes the icon, version and manifest into cmd/fazai as a .syso object that
 # go build links in. It is removed again, so a later plain go build can't pick up an old version.
 #
@@ -190,6 +193,13 @@ try {
     else {
         Write-Warning "built without fazai-voice: the local voice won't work"
         if (Test-Path -LiteralPath $voicePath) { Write-Warning "an earlier build's program is still there: $voicePath" }
+    }
+
+    # The browser loads this folder unpacked, so it holds the runtime files only, as in the Linux package.
+    $extensionDir = Join-Path $outDir 'extension'
+    New-Item -ItemType Directory -Path $extensionDir -Force | Out-Null
+    foreach ($f in 'manifest.json', 'worker.js', 'worker-transport.js', 'commands.js', 'snapshot.js', 'content.js') {
+        Copy-Item -LiteralPath (Join-Path $root "extension\$f") -Destination (Join-Path $extensionDir $f) -Force
     }
 
     if ($Check) {

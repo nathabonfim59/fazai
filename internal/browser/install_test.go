@@ -328,7 +328,7 @@ func TestInstallValidation(t *testing.T) {
 		for _, name := range []string{"", "firefox", "Chrome", "chrome "} {
 			root := t.TempDir()
 			exe := writeInstallTestExecutable(t, filepath.Join(t.TempDir(), "fazai"))
-			if _, err := Install(root, exe, name); err == nil || !strings.Contains(err.Error(), "chrome, chromium, helium, brave, all") {
+			if _, err := Install(root, exe, name); err == nil || !strings.Contains(err.Error(), "chrome, chromium, edge, helium, brave, all") {
 				t.Errorf("browser %q error = %v", name, err)
 			}
 			if _, err := os.Lstat(filepath.Join(root, "fazai")); !os.IsNotExist(err) {

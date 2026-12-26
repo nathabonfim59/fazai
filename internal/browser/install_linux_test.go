@@ -14,7 +14,7 @@ const (
 )
 
 // allBrowserDirs is where "all" writes a manifest, in order.
-var allBrowserDirs = []string{chromeDir, chromiumDir, "net.imput.helium", braveDir}
+var allBrowserDirs = []string{chromeDir, chromiumDir, "microsoft-edge", "net.imput.helium", braveDir}
 
 func TestInstallUsesAbsoluteXDGConfigHome(t *testing.T) {
 	xdg := filepath.Join(t.TempDir(), "xdg-config")

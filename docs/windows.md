@@ -245,7 +245,7 @@ The command writes one manifest, `%LOCALAPPDATA%\fazai\browser\com.fazai.browser
 % ! " ^ & | < >
 ```
 
-Then load the `extension` folder of a source checkout as an unpacked extension, as described in [Load the extension](./browser.md#_2-load-the-extension). In Edge the page is `edge://extensions`. `fazai doctor` shows whether the extension is connected while fazai is running.
+Then load the `extension` folder beside `fazai.exe` as an unpacked extension; the command prints where it is. `build.ps1` puts it there too. The steps are described in [Load the extension](./browser.md#_2-load-the-extension). In Edge the page is `edge://extensions`. `fazai doctor` shows whether the extension is connected while fazai is running.
 
 To unregister, delete the `com.fazai.browser` keys above and the manifest.
 
