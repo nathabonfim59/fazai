@@ -493,7 +493,11 @@ func TestPluginFormLongQuestion(t *testing.T) {
 	for i := 0; yes().Text != "Turn on"; i++ {
 		was := g.r.offset
 		g.press("long/yes", true)
-		g.quiet()
+		// It counts once the page has been still for a moment, which is longer on a busy machine.
+		g.until("what is on screen counts as read", func() bool {
+			r, read, ok := g.f.asking()
+			return !ok || r.y0+read >= min(g.r.offset+g.r.h, r.y1)
+		})
 		if g.on() || i > 40 {
 			t.Fatalf("on %v after %d presses, before all of it was on screen", g.on(), i)
 		}
