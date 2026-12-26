@@ -32,6 +32,7 @@ type HUD struct {
 	// UI-thread state; a sandbox test reads it through q.post.
 	plat *winPlatform
 	loop *hudLoop
+	talk talkKey
 
 	notif *winTray // nil without a tray; Run reads it once the UI thread ended
 
@@ -176,6 +177,7 @@ func (h *HUD) run(ctx context.Context, ctl core.Controller) (err error) {
 	l := newHUDLoop(plat, overlayLink{h.ov}, ctl, time.Now, fail)
 	plat.changed = l.displaysChanged
 	h.plat, h.loop = plat, l
+	h.talk = talkKey{ctl: ctl, now: time.Now, say: h.say}
 
 	var (
 		unsub   func()

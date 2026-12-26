@@ -17,7 +17,9 @@ import (
 	"github.com/nathabonfim59/fazai/internal/core/fake"
 	"github.com/nathabonfim59/fazai/internal/desktop"
 	"github.com/nathabonfim59/fazai/internal/desktop/win32"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
+	"github.com/nathabonfim59/fazai/internal/ui/settings"
 	"github.com/nathabonfim59/fazai/internal/winsys/wintest"
 )
 
@@ -66,18 +68,18 @@ type promptRig struct {
 	present chan uintptr
 	closed  chan struct{}
 	said    chan string
-	pressed chan uint32
+	pressed chan settings.Shortcut
 }
 
 func newPromptRig(t *testing.T) *promptRig {
 	t.Helper()
 	g := &promptRig{ask: &askCtl{Controller: fake.New()}, present: make(chan uintptr, 8), closed: make(chan struct{}, 8),
-		said: make(chan string, 8), pressed: make(chan uint32, 8)}
+		said: make(chan string, 8), pressed: make(chan settings.Shortcut, 8)}
 	g.prefsRig = newPrefsRigWith(t, func(w *settingsWindow) {
 		g.p = newPromptWindow(w, promptHost{
 			present: func(h uintptr) { g.present <- h },
 			dismiss: func() { g.closed <- struct{}{} },
-			pressed: func(at uint32) { g.pressed <- at },
+			pressed: func(s settings.Shortcut, at uint32) { g.pressed <- s },
 			say:     func(s string) { g.said <- s },
 		})
 		w.prompt = g.p
@@ -285,15 +287,18 @@ func TestPromptEditingKeys(t *testing.T) {
 	}
 }
 
-// holdKeys registers the prompt's chord for another window of the test's, on a thread of its own.
-func holdKeys(t *testing.T) (release func()) {
+// holdKeys registers Ctrl+Alt+Shift+Space for another window of the test's, on a thread of its own.
+func holdKeys(t *testing.T) (release func()) { return holdKeys2(t, 0x4007, 0x20) }
+
+// holdKeys2 is holdKeys for any chord: RegisterHotKey's modifiers and virtual key.
+func holdKeys2(t *testing.T, mods, vk uintptr) (release func()) {
 	t.Helper()
 	ready, done, ended := make(chan error), make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(ended)
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
-		r, lastErr := call(procRegisterHotKey, 0, 77, uintptr(promptBinding.mods), uintptr(promptBinding.vk))
+		r, lastErr := call(procRegisterHotKey, 0, 77, mods, vk)
 		if r == 0 {
 			ready <- lastErr
 			return
@@ -311,30 +316,93 @@ func holdKeys(t *testing.T) (release func()) {
 func TestPromptShortcut(t *testing.T) {
 	release := holdKeys(t)
 	g := newPromptRig(t)
-	taken := copybook.PromptShortcutTaken(promptKeys)
+	typed := shortcut.Must(shortcut.DefaultType)
+	taken := copybook.ShortcutProblem(typed, shortcut.Windows, shortcut.ErrTaken)
 	if got := prefsReceive(t, g.said, "that the shortcut is taken"); got != taken {
 		t.Errorf("said %q", got)
 	}
 	release()
 	g.on(t, func() {
-		if text, failed := g.p.shortcut(); text != taken || !failed {
+		if text, failed := g.p.keys.shortcutUse(settings.ShortcutType, shortcut.Windows); text != taken || !failed {
 			t.Errorf("shortcut: %q %t", text, failed)
 		}
-		g.p.takeShortcut()
-		if text, failed := g.p.shortcut(); text != copybook.PromptShortcut(promptKeys) || failed {
-			t.Errorf("free again: %q %t (%v)", text, failed, g.p.keysErr)
+		g.p.keys.retry()
+		if text, failed := g.p.keys.shortcutUse(settings.ShortcutType, shortcut.Windows); text != copybook.PromptShortcut("Ctrl+Alt+Shift+Space") || failed {
+			t.Errorf("free again: %q %t (%v)", text, failed, g.p.keys.errs)
 		}
-		g.p.takeShortcut() // Check again with the shortcut in hand
-		if g.p.keysErr != nil {
-			t.Errorf("asked twice: %v", g.p.keysErr)
+		g.p.keys.retry() // Check again with the shortcut in hand
+		if err := g.p.keys.Problem(settings.ShortcutType); err != nil {
+			t.Errorf("asked twice: %v", err)
 		}
-		call(procPostMessageW, g.p.hwnd, wmHotkey, promptKeyID, 0)
 	})
-	prefsReceive(t, g.pressed, "the shortcut")
-	// winuser.h: MOD_ALT | MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT and VK_SPACE.
-	if promptBinding.mods != 0x4007 || promptBinding.vk != 0x20 {
-		t.Errorf("binding %+v", promptBinding)
+	for _, k := range []settings.Shortcut{settings.ShortcutType, settings.ShortcutTalk} {
+		call(procPostMessageW, g.p.hwnd, wmHotkey, uintptr(chordKeyID+k), 0)
+		if got := prefsReceive(t, g.pressed, "the shortcut"); got != k {
+			t.Errorf("pressed %d, want %d", got, k)
+		}
 	}
+}
+
+// presses posts a key to the settings window with modifiers down, as the thread sees them.
+func (g *promptRig) presses(t *testing.T, vk uintptr, mods ...int) {
+	t.Helper()
+	time.Sleep(20 * time.Millisecond)
+	g.on(t, func() {
+		var keys [256]byte
+		for _, m := range mods {
+			keys[m] = 0x80
+		}
+		call(user32.NewProc("SetKeyboardState"), uintptr(unsafe.Pointer(&keys[0])))
+		runtime.KeepAlive(&keys)
+		call(procPostMessageW, g.w.view.ctls[ctlTalkChange], wmKeyDown, vk, 1)
+	})
+	g.on(t, func() {})
+	time.Sleep(50 * time.Millisecond)
+	g.on(t, func() {
+		var none [256]byte
+		call(user32.NewProc("SetKeyboardState"), uintptr(unsafe.Pointer(&none[0])))
+		runtime.KeepAlive(&none)
+	})
+}
+
+func TestRecordAShortcut(t *testing.T) {
+	g := newPromptRig(t)
+	line := func(id ctlID) (s string) {
+		g.on(t, func() { s = windowTextOf(g.w.view.ctls[id]) })
+		return s
+	}
+	if got := line(ctlTalkLine); got != "Talk: Ctrl+Alt+Shift+V" {
+		t.Fatalf("at first %q", got)
+	}
+	release := holdKeys2(t, 0x4006, 'K') // Ctrl+Shift+K is another app's
+	defer release()
+	g.on(t, func() { g.w.click(ctlTalkChange, false) })
+	if got := line(ctlTalkChange); got != "Press the keys…" {
+		t.Fatalf("recording: %q", got)
+	}
+	g.presses(t, 'K', vkControl, vkShift)
+	if got := line(ctlTalkNote); got != "Another app already uses Ctrl+Shift+K. Choose another." {
+		t.Errorf("a taken one: %q", got)
+	}
+	g.presses(t, 'J', vkControl, vkShift)
+	if got := line(ctlTalkLine); got != "Talk: Ctrl+Shift+J" {
+		t.Fatalf("recorded %q", got)
+	}
+	g.on(t, func() { g.w.model.Save() })
+	g.eventually(t, "the new shortcut", func() bool {
+		return g.p.keys.held[settings.ShortcutTalk] == shortcut.Must("ctrl+shift+j")
+	})
+	// Leaving the window ends the recording, and the shortcuts are back.
+	g.on(t, func() { g.w.click(ctlTypeChange, false) })
+	g.on(t, func() {
+		if !g.w.rec.Recording() || !g.p.keys.held[settings.ShortcutType].Zero() {
+			t.Error("the old shortcut still acts while recording")
+		}
+		sendMsg(g.w.view.hwnd, wmActivate, 0, 0)
+		if g.w.rec.Recording() || g.p.keys.held[settings.ShortcutType].Zero() {
+			t.Error("still recording without the keyboard")
+		}
+	})
 }
 
 func TestPromptSurfaceTakesTheKeyboard(t *testing.T) {
@@ -405,8 +473,8 @@ func TestLivePrompt(t *testing.T) {
 	var hwnd, edit uintptr
 	on(func() {
 		hwnd, edit = h.prefs.prompt.hwnd, h.prefs.prompt.edit
-		if h.prefs.prompt.keysErr != nil {
-			t.Fatalf("no shortcut: %v", h.prefs.prompt.keysErr)
+		if err := h.prefs.prompt.keys.Problem(settings.ShortcutType); err != nil {
+			t.Fatalf("no shortcut: %v", err)
 		}
 	})
 	keys := func(k ...string) {

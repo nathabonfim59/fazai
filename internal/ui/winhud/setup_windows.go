@@ -9,6 +9,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 	"github.com/nathabonfim59/fazai/internal/ui/setup"
 )
@@ -31,7 +32,7 @@ func newSetupWindow(on *settingsWindow, host pluginsHost, link func(url string))
 			Link: link, Changed: changed,
 		}
 		if p := on.prompt; p != nil {
-			o.Shortcut, o.Retry = p.shortcut, p.takeShortcut
+			o.Shortcuts, o.Retry = func() ([]string, []bool) { return p.keys.uses(shortcut.Windows) }, p.keys.retry
 		}
 		w.page = setup.NewPane(on.ctl, o)
 		return w.page

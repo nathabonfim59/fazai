@@ -1,11 +1,13 @@
 package winhud
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"unicode/utf16"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 )
 
@@ -145,10 +147,11 @@ func TestWorkedIn(t *testing.T) {
 
 // The capsule shows a notice on one line and cuts the rest.
 func TestPromptNoticesFitTheCapsule(t *testing.T) {
-	const keys = "Ctrl+Alt+Shift+Space"
+	keys := shortcut.Must(shortcut.DefaultType)
 	for _, s := range []string{
 		copybook.Text(copybook.PromptBusy), copybook.Text(copybook.PromptKept), copybook.Text(copybook.PromptFull),
-		copybook.PromptShortcutTaken(keys), copybook.PromptShortcutFailed(keys),
+		copybook.Text(copybook.TalkBusy),
+		copybook.ShortcutProblem(keys, shortcut.Windows, shortcut.ErrTaken), copybook.ShortcutProblem(keys, shortcut.Windows, errors.New("x")),
 	} {
 		if len(s) > 66 {
 			t.Errorf("%d characters: %q", len(s), s)

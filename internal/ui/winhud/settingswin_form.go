@@ -66,6 +66,19 @@ const (
 	ctlFollowUpLabel
 	ctlFollowUpHint
 	ctlFollowUp
+	ctlKeysHeading
+	ctlTalkLine // each shortcut's controls are in one run: see settings_keys.go
+	ctlTalkHint
+	ctlTalkChange
+	ctlTalkDefault
+	ctlTalkRemove
+	ctlTalkNote
+	ctlTypeLine
+	ctlTypeHint
+	ctlTypeChange
+	ctlTypeDefault
+	ctlTypeRemove
+	ctlTypeNote
 	ctlVoiceHeading
 	ctlSpeakSteps
 	ctlSpeakStepsHint
@@ -269,6 +282,8 @@ func settingsControls() []ctlSpec {
 	add(ctlFollowUpHint, kindText, text(copybook.SettingsFollowUpHint))
 	add(ctlFollowUp, kindEdit, "")
 
+	addKeyControls(add)
+
 	add(ctlVoiceHeading, kindHeading, text(copybook.SettingsGroupVoice))
 	add(ctlSpeakSteps, kindCheck, mnemonic(text(copybook.SettingsSpeakSteps), 'w'))
 	add(ctlSpeakStepsHint, kindText, text(copybook.SettingsSpeakStepsHint))
@@ -392,6 +407,7 @@ func settingsStates(v settings.View) map[ctlID]ctlState {
 			}
 		}
 	}
+	keyStates(m, nil, false) // the window has the recorder
 	m[ctlTakeover] = ctlState{disabled: !v.Ready, checked: v.Form.NeedTakeover}
 	m[ctlOverlay] = ctlState{disabled: !v.Ready, checked: v.Form.ShowOverlay}
 	m[ctlHTML] = ctlState{disabled: !v.Ready, checked: v.Form.AllowHTML}

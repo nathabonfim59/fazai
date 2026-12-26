@@ -14,8 +14,8 @@ const (
 	SetupWinGuideURL Key = "https://nathabonfim59.github.io/fazai/windows#set-up"
 
 	SetupWinKeysTitle Key = "Keyboard shortcuts"
-	SetupWinKeysTalk  Key = "To talk with a key, use a tool of your choice to bind one to this command."
-	SetupWinTalk      Key = "fazai ctl talk"
+	// SetupWinKeysNone is when the user removed them all.
+	SetupWinKeysNone Key = "There are none. You can choose them in the settings."
 
 	SetupWinStartHint Key = "To start fazai when you sign in, press Windows+R, open this folder and put a shortcut to fazai.exe in it."
 	SetupWinStartup   Key = "shell:startup"
@@ -24,6 +24,8 @@ const (
 
 	// PromptBusy answers a request, or the prompt's shortcut, while fazai works.
 	PromptBusy Key = "fazai is still working. Type your request when it finishes."
+	// TalkBusy is the same for the shortcut to talk.
+	TalkBusy Key = "fazai is still working. Talk when it finishes."
 	// PromptKept is a request that was sent just as fazai started something else.
 	PromptKept Key = "fazai was busy, so nothing was sent. Your text is in the prompt."
 	PromptFull Key = "The request is too long, so the end was left out."
@@ -34,12 +36,7 @@ func PromptShortcut(keys string) string {
 	return keys + " opens the prompt to type a request, from any app."
 }
 
-// PromptShortcutTaken says that Windows gave the shortcut to another app.
-func PromptShortcutTaken(keys string) string {
-	return "Another app uses " + keys + ". Use the tray menu."
-}
-
-// PromptShortcutFailed is any other reason not to have it.
-func PromptShortcutFailed(keys string) string {
-	return keys + " doesn't work here. Use the tray menu."
+// TalkShortcut says what the shortcut to talk does.
+func TalkShortcut(keys string) string {
+	return keys + " starts listening and, pressed again, sends. You can also hold it while you talk."
 }

@@ -14,7 +14,9 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
+	"github.com/nathabonfim59/fazai/internal/ui/settings"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
 )
 
@@ -47,8 +49,6 @@ const (
 	vkBack                = 0x08
 	vkA                   = 'A'
 
-	modShift = 0x0004
-
 	// dwmCorners and dwmBorder are DWMWA_WINDOW_CORNER_PREFERENCE and DWMWA_BORDER_COLOR, of
 	// Windows 11.
 	dwmCorners = 33
@@ -60,22 +60,16 @@ const (
 	promptLines  = 6 // it grows to this many, then scrolls
 	promptLimit  = 100_000
 
-	promptKeyID = 1
-	// promptKeys is promptBinding as the user reads it.
-	promptKeys = "Ctrl+Alt+Shift+Space"
+	chordKeyID = 1 // the id Windows has for the first of the user's shortcuts
 )
-
-// promptBinding opens the prompt from anywhere. The macOS chord, without Shift, is taken by other
-// apps on Windows, and Ctrl+Alt is AltGr, which is typed with on many keyboards.
-var promptBinding = pageBinding{chord: "ctrl+alt+shift+space", mods: modControl | modAlt | modShift | modNoRepeat, vk: vkSpace}
 
 // promptHost is what the prompt asks of the HUD, from the settings thread. Every func returns at
 // once.
 type promptHost struct {
 	present func(hwnd uintptr)
 	dismiss func()
-	// pressed is the shortcut, stamped at. The HUD calls toggle when the user pressed it.
-	pressed func(at uint32)
+	// pressed is a shortcut, stamped at. The HUD acts on it when the user pressed it.
+	pressed func(s settings.Shortcut, at uint32)
 	// say shows a line in the capsule.
 	say func(text string)
 }
@@ -101,7 +95,7 @@ type promptWindow struct {
 	font, brush uintptr
 	line        int
 	look        promptLook
-	keysErr     error // why there is no shortcut
+	keys        userKeys // the user's shortcuts, which come to this window
 }
 
 // promptLook is the prompt's colours, as COLORREFs.
@@ -118,60 +112,70 @@ func promptColours() promptLook {
 }
 
 func newPromptWindow(on *settingsWindow, host promptHost) *promptWindow {
-	return &promptWindow{on: on, host: host, blank: true}
+	p := &promptWindow{on: on, host: host, blank: true}
+	p.keys.ops = p
+	return p
 }
 
 // open asks for the prompt, from any goroutine.
 func (p *promptWindow) open() { p.on.post("open the prompt", p.show) }
 
-// follow closes the prompt when a turn starts, from any goroutine.
+// follow closes the prompt when a turn starts and takes the shortcuts of new settings, from any
+// goroutine.
 func (p *promptWindow) follow(ev core.Event) {
+	if ev.Kind == core.EvSettings {
+		p.on.post("follow the shortcuts", func() { p.keys.follow(p.on.ctl.Settings()) })
+	}
 	if promptEnds(ev) {
 		p.on.post("close the prompt", func() { p.close(true) })
 	}
 }
 
-// start makes the window, hidden, and takes the shortcut, which needs it. Without either fazai
-// works the same.
+// start makes the window, hidden, and takes the shortcuts, which need it. Without them fazai works
+// the same.
 func (p *promptWindow) start() {
 	p.rules = promptRules{p.on.ctl}
 	if err := p.create(); err != nil {
-		p.keysErr = err
 		slog.Warn("winhud: no prompt to type a request in", "err", err)
-		return
 	}
-	p.takeShortcut()
-	if p.keysErr != nil {
-		slog.Warn("winhud: no shortcut to type a request", "keys", promptBinding.chord, "err", p.keysErr)
-		text, _ := p.shortcut()
-		p.host.say(text)
-	}
-}
-
-// takeShortcut registers the shortcut unless fazai has it. Windows gives a chord to the first app
-// that asks, so a later try may work.
-func (p *promptWindow) takeShortcut() {
-	if p.hwnd == 0 {
-		return
-	}
-	// ABI: UnregisterHotKey(HWND, int id) and RegisterHotKey(HWND, int id, UINT fsModifiers, UINT
-	// vk) return BOOL. Destroying the window releases it too.
-	call(procUnregisterHotKey, p.hwnd, promptKeyID)
-	p.keysErr = nil
-	if r, lastErr := call(procRegisterHotKey, p.hwnd, promptKeyID, uintptr(promptBinding.mods), uintptr(promptBinding.vk)); r == 0 {
-		p.keysErr = failed("register "+promptBinding.chord, lastErr)
+	p.keys.follow(p.on.ctl.Settings())
+	texts, failed := p.keys.uses(shortcut.Windows)
+	for i, text := range texts {
+		if failed[i] {
+			p.host.say(text)
+			break // the capsule has room for one; the settings and Setup have both
+		}
 	}
 }
 
-// shortcut says what the shortcut does, or why it does nothing.
-func (p *promptWindow) shortcut() (text string, failed bool) {
+// registerChord has Windows send WM_HOTKEY here. It gives a chord to the first app that asks.
+func (p *promptWindow) registerChord(id int, c shortcut.Chord) error {
+	vk, ok := c.Code(shortcut.Windows)
+	if p.hwnd == 0 || !ok {
+		return errors.New("winhud: no window or no such key for a shortcut")
+	}
+	// ABI: RegisterHotKey(HWND, int id, UINT fsModifiers, UINT vk) returns BOOL. Destroying the
+	// window releases it too.
+	r, lastErr := call(procRegisterHotKey, p.hwnd, chordKeyID+uintptr(id), uintptr(chordMods(c)), uintptr(vk))
 	switch {
-	case p.keysErr == nil:
-		return copybook.PromptShortcut(promptKeys), false
-	case errors.Is(p.keysErr, windows.ERROR_HOTKEY_ALREADY_REGISTERED):
-		return copybook.PromptShortcutTaken(promptKeys), true
+	case r != 0:
+		return nil
+	case errors.Is(lastErr, windows.ERROR_HOTKEY_ALREADY_REGISTERED):
+		return shortcut.ErrTaken
 	}
-	return copybook.PromptShortcutFailed(promptKeys), true
+	return failed("register "+c.String(), lastErr)
+}
+
+func (p *promptWindow) unregisterChord(id int) error {
+	if p.hwnd == 0 {
+		return nil
+	}
+	// ABI: UnregisterHotKey(HWND, int id) returns BOOL.
+	r, lastErr := call(procUnregisterHotKey, p.hwnd, chordKeyID+uintptr(id))
+	if r == 0 && !errors.Is(lastErr, windows.ERROR_HOTKEY_NOT_REGISTERED) {
+		return failed("release a shortcut", lastErr)
+	}
+	return nil
 }
 
 // promptEdits are the live edits by handle, with the procedure Windows gave them.
@@ -530,8 +534,8 @@ func (p *promptWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr,
 		}
 		return 0, true
 	case wmHotkey:
-		if wp == promptKeyID {
-			p.host.pressed(messageTime())
+		if k := settings.Shortcut(wp) - chordKeyID; k >= 0 && k < settings.Shortcuts {
+			p.host.pressed(k, messageTime())
 		}
 		return 0, true
 	case wmCommand:

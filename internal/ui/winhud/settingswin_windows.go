@@ -145,6 +145,7 @@ type settingsView struct {
 	sc                  scale
 	font, titleFont     uintptr
 	line, item          int
+	names               *accNames
 	states              map[ctlID]ctlState
 	lists               map[ctlID]modelList
 	layout              settingsLayout
@@ -248,7 +249,7 @@ func (w *settingsWindow) create() (err error) {
 		return err
 	}
 	w.view = settingsView{hwnd: hwnd, ctls: map[ctlID]uintptr{}, ids: map[uintptr]ctlID{},
-		kinds: map[ctlID]ctlKind{}, skin: newSkin(hwnd, w.ctl.Settings().Theme, nil)}
+		kinds: map[ctlID]ctlKind{}, names: newAccNames(), skin: newSkin(hwnd, w.ctl.Settings().Theme, nil)}
 	settingsByHandleMu.Lock()
 	settingsByHandle[hwnd] = w
 	settingsByHandleMu.Unlock()
@@ -583,6 +584,10 @@ func (w *settingsWindow) refresh() {
 	view := w.model.View()
 	v.states = settingsStates(view)
 	v.states[ctlHTMLMissing] = htmlState(w.html)
+	keyStates(v.states, w.rec, view.Ready)
+	for id, name := range keyNames(w.rec) {
+		v.names.set(v.ctls[id], accName, name)
+	}
 	voices := speechStates(v.states, w.speech)
 	v.states[ctlPlugins] = ctlState{hidden: w.plugs == nil}
 	v.states[ctlSetup] = ctlState{hidden: w.setup == nil}
@@ -808,7 +813,7 @@ func (w *settingsWindow) keepFocus(f uintptr) {
 	if _, ok := w.view.ids[f]; !ok || usable(f) {
 		return
 	}
-	next := w.view.ctls[voiceHeir(w.view.ids[f], w.view.states)]
+	next := w.view.ctls[heirOf(w.view.ids[f], w.view.states)]
 	if next == 0 {
 		next, _ = call(procGetNextDlgTabItem, w.view.hwnd, f, 0)
 	}
@@ -886,7 +891,7 @@ func (w *settingsWindow) click(id ctlID, checked bool) {
 	if acts, grants := voiceAct(id); acts && !w.access().may(w.byUser(), grants) {
 		return
 	}
-	if !voiceClick(w.speech, id) {
+	if !keyClick(w.rec, id) && !voiceClick(w.speech, id) {
 		settingsClick(w.model, id, checked)
 	}
 	w.refresh()
@@ -1005,6 +1010,7 @@ func (w *settingsWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintpt
 			if ownsFocus(hwnd) {
 				v.lastFocus = getFocus()
 			}
+			w.stopRecording()
 		} else {
 			w.focusAgain()
 			if why := w.host.html(); why != w.html {
@@ -1057,7 +1063,9 @@ func (w *settingsWindow) destroy() error {
 	if v.hwnd == 0 {
 		return nil
 	}
+	w.stopRecording()
 	w.view = settingsView{}
+	v.names.close()
 	var errs []error
 	if r, lastErr := call(procDestroyWindow, v.hwnd); r == 0 {
 		errs = append(errs, failed("destroy the settings window", lastErr))

@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 	"github.com/nathabonfim59/fazai/internal/ui/settings"
 	"github.com/nathabonfim59/fazai/internal/ui/voice"
 )
@@ -75,6 +76,8 @@ type settingsWindow struct {
 	voices voice.Host       // set before start; nil without voices
 	speech *settings.Speech // works through voices
 
+	rec *settings.Recorder // of the shortcuts; nil without a prompt, which holds them
+
 	plugs *pluginsWindow // on the same thread; nil without plugins. Set before start.
 	// More windows of this thread, set before start; nil only in tests.
 	setup  *setupWindow
@@ -119,7 +122,7 @@ func (w *settingsWindow) event(ev core.Event) {
 			if ev.Kind == core.EvSettings {
 				w.retheme(w.ctl.Settings().Theme)
 			}
-			if w.model.Apply(ev) {
+			if w.model.Apply(ev) || ev.Kind == core.EvSettings { // a new shortcut may not work
 				w.refresh()
 			}
 		})
@@ -174,6 +177,9 @@ func (w *settingsWindow) loop() (err error) {
 		err = errors.Join(err, t.close())
 	}()
 	w.model = settings.NewModel(w.ctl, w.host.applied)
+	if w.prompt != nil {
+		w.rec = settings.NewRecorder(w.model, &w.prompt.keys, shortcut.Windows)
+	}
 	if w.voices != nil {
 		w.speech = settings.NewSpeech(w.model, w.voices, func(fn func()) bool { return w.q.post(fn) == nil }, w.refresh)
 		defer w.speech.Close()

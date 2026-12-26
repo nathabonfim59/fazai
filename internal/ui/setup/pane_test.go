@@ -27,16 +27,17 @@ type paneRig struct {
 	retries int
 	changes int
 	taken   bool
+	keys    []string
 }
 
 func newPaneRig(h core.Health) *paneRig {
-	r := &paneRig{ctl: &paneCtl{st: core.Status{Health: h}}}
+	r := &paneRig{keys: []string{"to talk", "the shortcut"}, ctl: &paneCtl{st: core.Status{Health: h}}}
 	r.Pane = NewPane(r.ctl, PaneOptions{
 		A11y: copybook.SetupCheckWinA11y, Guide: copybook.SetupWinGuide, GuideURL: copybook.SetupWinGuideURL,
-		Link:     func(u string) { r.links = append(r.links, u) },
-		Shortcut: func() (string, bool) { return "the shortcut", r.taken },
-		Retry:    func() { r.retries++ },
-		Changed:  func() { r.changes++ },
+		Link:      func(u string) { r.links = append(r.links, u) },
+		Shortcuts: func() ([]string, []bool) { return r.keys, []bool{false, r.taken} },
+		Retry:     func() { r.retries++ },
+		Changed:   func() { r.changes++ },
 	})
 	return r
 }
@@ -76,7 +77,7 @@ func TestPaneShowsTheChecks(t *testing.T) {
 		"summary": "1 problem to fix", "agent": "Claude Code", "agent/state": "Not working",
 		"agent/detail": "Claude Code isn't logged in. Run claude.", "hex/state": "Working", "a11y": "UI Automation",
 		"browser/state": "Optional · Not working", "browser/detail": "Browser extension is not connected",
-		"doctor": "Run fazai doctor for diagnostics.", "keys/type": "the shortcut",
+		"doctor": "Run fazai doctor for diagnostics.", "keys/0": "to talk", "keys/1": "the shortcut",
 	} {
 		if c, ok := r.at(key); !ok || c.Text != want {
 			t.Errorf("%s: %q, want %q", key, c.Text, want)
@@ -92,8 +93,12 @@ func TestPaneShowsTheChecks(t *testing.T) {
 		t.Errorf("opened %q", r.links)
 	}
 	r.taken = true
-	if c, _ := r.at("keys/type"); c.Tone != plugins.ToneWarn {
+	if c, _ := r.at("keys/1"); c.Tone != plugins.ToneWarn {
 		t.Error("a taken shortcut looks like any text")
+	}
+	r.keys = nil
+	if c, _ := r.at("keys/none"); c.Text == "" {
+		t.Error("nothing says that there are no shortcuts")
 	}
 }
 
