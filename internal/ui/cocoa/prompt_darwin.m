@@ -60,6 +60,10 @@
 - (BOOL)wantsUpdateLayer {
 	return YES;
 }
+- (void)viewDidChangeEffectiveAppearance {
+	[super viewDidChangeEffectiveAppearance];
+	self.needsDisplay = YES;
+}
 - (void)updateLayer {
 	self.layer.backgroundColor = self.fill.CGColor;
 	self.layer.borderColor = self.edge.CGColor;
