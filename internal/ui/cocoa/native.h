@@ -58,6 +58,11 @@ extern void fz_ui_go_form_tell(uint64_t form, int what);
 // whether a key was one of the usual editing shortcuts, now done.
 BOOL fz_ui_drops(uint64_t window, NSEvent *e);
 BOOL fz_ui_edits(NSWindow *w, NSEvent *e);
+// Has a window look light (1) or dark (2), or as the system does (0), live.
+void fz_ui_dress(NSWindow *w, int theme);
+// A colour that is light on a light window and dark on a dark one: 0xRRGGBB each. With "Increase
+// contrast" on it is black or white.
+NSColor *fz_ui_ink(uint32_t light, uint32_t dark);
 // Draws a view that is on no screen into w x h premultiplied BGRA pixels.
 char *fz_ui_view_draw(NSView *v, uint8_t *bgra, int w, int h);
 

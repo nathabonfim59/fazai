@@ -57,6 +57,14 @@ func (p *OpenPanel) Show() (visible bool, number int, err error) {
 	return v != 0, int(n), err
 }
 
+// SetTheme changes how it looks, at once.
+func (p *OpenPanel) SetTheme(t Theme) error {
+	if p.ref == nil {
+		return errPanelClosed
+	}
+	return failure("colour a file chooser", C.fz_ui_open_theme(p.ref, C.int(t)))
+}
+
 // Hide cancels it and reports whether it still is there or still has the keyboard.
 func (p *OpenPanel) Hide() (visible, key bool, err error) {
 	if p.ref == nil {

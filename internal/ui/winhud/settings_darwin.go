@@ -34,6 +34,7 @@ type formOps interface {
 	Hide() (visible, key bool, err error)
 	Key() bool
 	Close()
+	themedWindow
 }
 
 // formScale lays the window out in points; the window server does the rest.
@@ -84,6 +85,7 @@ func newMacSettings(h *HUD, ctl core.Controller, st core.Status) *macSettings {
 	// The HUD's edge and the overlay follow a save at once, as on Linux.
 	m.model = settings.NewModel(ctl, func(s core.Settings) {
 		h.loop.applySettings(s)
+		h.retheme(s.Theme)
 		h.loop.dirty = true
 		m.setup.SetAgent(s.Agent)
 	})
@@ -169,6 +171,7 @@ func (m *macSettings) make() (err error) {
 		return err
 	}
 	m.f = f
+	m.h.wear(f)
 	return nil
 }
 
@@ -473,6 +476,7 @@ func (m *macSettings) free() {
 	if err := m.ref.unregister(); err != nil {
 		slog.Debug("winhud: unregister the settings window", "err", err)
 	}
+	m.h.unwear(m.f)
 	m.f.Close()
 	m.f = nil
 }

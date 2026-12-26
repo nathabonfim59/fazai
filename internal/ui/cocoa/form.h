@@ -24,10 +24,12 @@ enum {
 };
 
 char *fz_ui_form_new(uint64_t id, const char *title, double w, double h, double minw, double minh, void **form);
-// Adds a control. group tells radio groups apart, from 0 to 7; a radio of group -1 stands alone, and
-// Go turns the others of its choice off. name is for assistive technology. tone is 0 for plain
-// text, 1 for muted, 2 for a warning, 3 for a failure.
-char *fz_ui_form_add(void *form, int ctl, int kind, int body, int tone, int group, const char *text, const char *name);
+typedef struct {
+	uint32_t light, dark; // 0xRRGGBB
+} fz_ui_pair;
+// Adds a control. ink is its text's colour, NULL for the plain one. group tells radio groups apart, from 0 to 7; a radio of group -1 stands alone, and
+// Go turns the others of its choice off. name is for assistive technology.
+char *fz_ui_form_add(void *form, int ctl, int kind, int body, const fz_ui_pair *ink, int group, const char *text, const char *name);
 // Changes a control; text NULL leaves its text alone.
 char *fz_ui_form_set(void *form, int ctl, const char *text, int hidden, int enabled, int on);
 // Fills a list with rows separated by newlines and selects one, or none with -1.
@@ -58,6 +60,8 @@ void fz_ui_form_scroll(void *form, double to, double *y, double *h);
 char *fz_ui_form_show(void *form, int key, int center, int *visible, int *number);
 char *fz_ui_form_hide(void *form, int *visible, int *key);
 int fz_ui_form_is_key(void *form);
+// 0 has it look as the system does, 1 light and 2 dark.
+char *fz_ui_form_theme(void *form, int theme);
 void fz_ui_form_free(void *form);
 
 // For tests, which never show it.
