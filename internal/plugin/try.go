@@ -24,6 +24,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/mcp"
 	"github.com/nathabonfim59/fazai/internal/tools"
+	"github.com/nathabonfim59/fazai/internal/winsys"
 )
 
 // Trying a plugin: `fazai plugin test`. It runs in a Manager of its own, whose state and home
@@ -70,7 +71,7 @@ func Try(ctx context.Context, opt TryOptions) (problems int, err error) {
 		return 0, err
 	}
 	defer os.RemoveAll(dir)
-	if dir, err = filepath.EvalSymlinks(dir); err != nil {
+	if dir, err = winsys.Resolve(dir); err != nil {
 		return 0, err
 	}
 	home := filepath.Join(dir, "home")
@@ -885,9 +886,10 @@ func (t *try) doFolder(rest string) {
 func (t *try) doExpect(want string) { t.compare(want, true) }
 func (t *try) doRefute(want string) { t.compare(want, false) }
 
-// compare looks for want in what the last step did. Line ends and indentation don't count.
+// compare looks for want in what the last step did. Line ends and indentation don't count, nor how
+// this system writes the paths: a script is the same on all of them.
 func (t *try) compare(want string, has bool) {
-	flat := func(s string) string { return strings.Join(strings.Fields(Printable(s)), " ") }
+	flat := func(s string) string { return filepath.ToSlash(strings.Join(strings.Fields(Printable(s)), " ")) }
 	w := flat(want)
 	if w == "" {
 		t.problem(t.line, "expect what?")

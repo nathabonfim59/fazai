@@ -388,6 +388,10 @@ func (m *Manifest) setting(key string) *Setting {
 
 // SetSetting implements core.Plugins. The plugin goes on running and hears of the change.
 func (m *Manager) SetSetting(id, key string, value any) error {
+	return m.setSetting(id, key, value, nil)
+}
+
+func (m *Manager) setSetting(id, key string, value any, asked []agreedPlace) error {
 	return m.adjust(id, func(st *diskState, mf *Manifest) ([]string, error) {
 		s := mf.setting(key)
 		if s == nil {
@@ -397,7 +401,7 @@ func (m *Manager) SetSetting(id, key string, value any) error {
 		var err error
 		switch {
 		case s.Type == core.SettingPaths:
-			err = m.setPaths(st, id, mf, s, value)
+			err = m.setPaths(st, id, mf, s, value, asked)
 		case value == nil:
 			st.setValue(id, key, nil)
 		default:
@@ -506,7 +510,7 @@ func ParseSetting(s core.PluginSetting, text string) (any, error) {
 		case what == "add":
 			return append(slices.Clone(list), path), nil
 		}
-		left := slices.DeleteFunc(slices.Clone(list), func(p string) bool { return p == path })
+		left := slices.DeleteFunc(slices.Clone(list), func(p string) bool { return samePath(p, path) })
 		if len(left) == len(list) {
 			return nil, fmt.Errorf("%s isn't in the list", path)
 		}

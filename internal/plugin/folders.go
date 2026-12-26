@@ -18,6 +18,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/lua"
 	"github.com/nathabonfim59/fazai/internal/mcp"
 	"github.com/nathabonfim59/fazai/internal/tools"
+	"github.com/nathabonfim59/fazai/internal/winsys"
 )
 
 // Folders the user names while using a plugin ("show me the pictures in ~/Work/designs"). The
@@ -35,6 +36,10 @@ const (
 type userFolder struct {
 	Path string `json:"path"` // as named
 	Real string `json:"real"` // where that led when the user agreed; if it changes, it no longer counts
+	// ID is the folder itself, so another one put in its place doesn't count either. It is "" on disks
+	// that number their files anew each time. For a single file it is the folder the file is in, since
+	// programs save by replacing it.
+	ID string `json:"id,omitempty"`
 	// Write is missing in what older versions saved: those stay read-only.
 	Write bool `json:"write,omitempty"`
 }
@@ -46,29 +51,6 @@ type ticket struct {
 	granted atomic.Bool
 }
 
-// tilde shortens a path in the home folder for people.
-func tilde(home, path string) string {
-	if home != "" && path != home && inside(home, path) {
-		return "~" + path[len(home):]
-	}
-	return path
-}
-
-// systemPlaces hold the system's files, not the user's.
-var systemPlaces = []string{
-	"/bin", "/boot", "/dev", "/etc", "/lib", "/lib32", "/lib64", "/nix", "/opt", "/proc", "/root", "/run", "/sbin",
-	"/sys", "/usr", "/var", "/system", "/library", "/applications", "/private", "/cores", "/lost+found",
-}
-
-// sharedPlaces are too broad themselves; a folder in them is fine.
-var sharedPlaces = []string{"/tmp", "/private/tmp", "/mnt", "/media", "/run/media", "/volumes", "/home", "/users"}
-
-// secretNames keep keys, passwords and sessions, wherever they are.
-var secretNames = []string{
-	".ssh", ".gnupg", ".gpg", ".aws", ".azure", ".kube", ".docker", ".gcloud", ".oci", ".password-store", ".mozilla",
-	".thunderbird", ".pki", ".vault-token", ".1password", ".bitwarden", "keyrings", "keychains", "kwalletd",
-}
-
 // privatePlaces are the folders of the environment where programs keep their sessions and keys.
 func privatePlaces(environ []string) []string {
 	var out []string
@@ -76,7 +58,7 @@ func privatePlaces(environ []string) []string {
 		k, v, _ := strings.Cut(kv, "=")
 		switch strings.ToUpper(k) {
 		case "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "GNUPGHOME",
-			"PASSWORD_STORE_DIR", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "SYSTEMROOT":
+			"PASSWORD_STORE_DIR", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432", "SYSTEMROOT":
 			if filepath.IsAbs(v) {
 				out = append(out, filepath.Clean(v))
 			}
@@ -96,17 +78,21 @@ func checkUserPath(home string, private []string, path string, file bool) (userF
 	if !filepath.IsAbs(path) || !plainText(path) || len(path) > 1024 {
 		return userFolder{}, errors.New("the path isn't valid")
 	}
+	if err := checkName(path); err != nil {
+		return userFolder{}, err
+	}
 	path = filepath.Clean(path)
-	// Before the disk is looked at: an error must not tell whether a private file exists.
-	if why := offLimits(home, private, path); why != "" {
+	// As far as there is something: an error must not tell whether a private file exists.
+	real := realPath(path)
+	why := offLimits(home, private, path, real)
+	if why == "" {
+		why = ownShare(real)
+	}
+	if why != "" {
 		return userFolder{}, fmt.Errorf("%w: %s %s", errDenied, tilde(home, path), why)
 	}
-	real, err := filepath.EvalSymlinks(path)
-	if err != nil {
+	if _, err := winsys.Resolve(path); err != nil {
 		return userFolder{}, plainPathError(path, err)
-	}
-	if why := offLimits(home, private, real); why != "" {
-		return userFolder{}, fmt.Errorf("%w: %s %s", errDenied, tilde(home, path), why)
 	}
 	switch info, err := os.Stat(real); {
 	case !file && (err != nil || !info.IsDir()):
@@ -114,55 +100,46 @@ func checkUserPath(home string, private []string, path string, file bool) (userF
 	case file && (err != nil || !info.Mode().IsRegular()):
 		return userFolder{}, fmt.Errorf("%s isn't a file", path)
 	}
-	return userFolder{Path: path, Real: real}, nil
+	return userFolder{Path: path, Real: real, ID: placeID(real, file)}, nil
 }
 
-// offLimits says why no plugin gets dir, or "". Upper case never matters here: some disks ignore it.
-func offLimits(home string, private []string, dir string) string {
-	low := strings.ToLower
-	d := low(dir)
-	within := func(p string) bool { return inside(low(p), d) }
-	inHome := false
-	for _, h := range []string{home, realPath(home)} {
-		if inside(d, low(h)) {
-			return "is too broad: name a folder inside it"
-		}
-		if !within(h) {
-			continue
-		}
-		inHome = true
-		first, _, _ := strings.Cut(strings.TrimPrefix(d[len(low(h)):], string(filepath.Separator)), string(filepath.Separator))
-		if strings.HasPrefix(first, ".") || first == "snap" && runtime.GOOS == "linux" || first == "appdata" && runtime.GOOS == "windows" {
-			return "is where programs keep settings, sessions and keys"
-		}
-		if first == "library" && runtime.GOOS == "darwin" && !within(filepath.Join(h, "Library", "Mobile Documents")) && !within(filepath.Join(h, "Library", "CloudStorage")) {
-			return "is where programs keep settings, sessions and keys"
-		}
-	}
-	for _, p := range private {
-		for _, p := range []string{p, realPath(p)} {
-			if within(p) || inside(d, low(p)) {
-				return "holds files of fazai or of other programs"
-			}
-		}
-	}
-	for _, part := range strings.Split(d, string(filepath.Separator)) {
-		if slices.Contains(secretNames, part) {
-			return "is where keys or passwords are kept"
-		}
-	}
-	if d == filepath.Dir(d) || slices.Contains(sharedPlaces, d) {
-		return "is too broad: name a folder inside it"
-	}
-	if inHome || within("/run/media") || within("/private/tmp") || within("/var/home") || within("/private/var/folders") {
-		return ""
-	}
-	for _, p := range systemPlaces {
-		if within(p) {
-			return "belongs to the system"
-		}
+// ownShare says why a real path on the network is refused, or "". The names of this computer's
+// private folders aren't known from out there.
+func ownShare(real string) string {
+	switch own, err := winsys.OwnShare(real); {
+	case err != nil:
+		return "is on the network, and fazai can't tell whether that is this computer"
+	case own:
+		return "is another name for a folder of this computer"
 	}
 	return ""
+}
+
+// offLimits says why no plugin gets the folder path, which leads to real, or "". The folders on the
+// way to it are also compared by what they are: the home folder can be reached through a share, a
+// second mount or another spelling, and then its private folders are still the same.
+func offLimits(home string, private []string, path, real string) string {
+	homes, places := []string{home, realPath(home)}, private
+	for _, p := range private {
+		places = append(places[:len(places):len(places)], realPath(p))
+	}
+	names := []string{path, real}
+	chain := chainOf(real)
+	if rel, ok := chain.from(home); ok {
+		names = append(names, filepath.Join(home, rel))
+	}
+	for _, n := range names {
+		if why := offLimitsName(runtime.GOOS, homes, places, n); why != "" {
+			return why
+		}
+	}
+	if chain.holds(home) {
+		return whyBroad
+	}
+	if slices.ContainsFunc(private, chain.touches) {
+		return whyOthers
+	}
+	return keyLimits(home, private, path, real)
 }
 
 func (in *instance) apiAllow(c *lua.Call) ([]lua.Value, error) {
@@ -186,8 +163,11 @@ func (in *instance) apiAllow(c *lua.Call) ([]lua.Value, error) {
 	if err == nil {
 		return []lua.Value{true}, nil
 	}
+	if err := checkName(path); err != nil {
+		return nil, in.callError(c, allowKind(err), err.Error())
+	}
 	full := in.files.expand(path)
-	if offLimits(in.files.home, in.files.private, full) == "" {
+	if offLimits(in.files.home, in.files.private, full, realPath(full)) == "" {
 		if info, err := os.Stat(full); err == nil && !info.IsDir() {
 			full = filepath.Dir(full) // a file stands for the folder it is in
 		}
@@ -278,9 +258,7 @@ func (m *Manager) prepareAllow(raw json.RawMessage) (tools.Prepared, bool, error
 		title, what = "Letting "+name+" change a folder", "read AND CHANGE the files in"
 	}
 	detail := fmt.Sprintf("Let %s %s %s, from now on", name, what, tilde(m.opt.Home, t.folder.Path))
-	if t.folder.Real != t.folder.Path {
-		detail += fmt.Sprintf("\nIt leads to %s", t.folder.Real)
-	}
+	detail += leadsTo(m.opt.Home, t.folder.Path, t.folder.Real)
 	if t.folder.Write {
 		detail += "\nIt can add, overwrite and delete any file in it and in the folders inside it."
 	} else {
@@ -311,7 +289,7 @@ func (m *Manager) grant(t *ticket) error {
 	if err != nil {
 		return err
 	}
-	if now.Path != t.folder.Path || now.Real != t.folder.Real {
+	if now.Path != t.folder.Path || now.Real != t.folder.Real || now.ID != t.folder.ID {
 		return errors.New("the folder changed while the user was asked")
 	}
 	id := t.in.id
@@ -323,7 +301,7 @@ func (m *Manager) grant(t *ticket) error {
 		if t.in.ctx.Err() != nil {
 			return errStopped
 		}
-		if err := m.turnOnFolder(st, id, t.in.b.manifest, t.folder.Path, t.folder.Write, func() (userFolder, error) { return t.folder, nil }); err != nil {
+		if err := m.turnOnFolder(st, id, t.in.b.manifest, t.folder.Path, t.folder.Write, &agreedPlace{Real: t.folder.Real, ID: t.folder.ID}, func() (userFolder, error) { return t.folder, nil }); err != nil {
 			return err
 		}
 		if err := m.disk.save(st); err != nil {

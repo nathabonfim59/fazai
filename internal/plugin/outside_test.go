@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -40,7 +41,7 @@ func TestGuardOfPluginsFile(t *testing.T) {
 				"a":   {Enabled: true, Hash: "h", Granted: []string{"x", "y"}},
 				"off": {},
 			},
-			Folders:    map[string][]userFolder{"a": {{Path: "/f", Real: "/f"}}},
+			Folders:    map[string][]userFolder{"a": {{Path: "/f", Real: "/f", ID: "1"}}},
 			FoldersOff: map[string][]string{"a": {"/o"}},
 			Settings:   list(one),
 		}
@@ -65,6 +66,7 @@ func TestGuardOfPluginsFile(t *testing.T) {
 		"more permissions":     {func(s *diskState) { s.Plugins["a"].Granted = append(s.Plugins["a"].Granted, "z") }, true},
 		"other files":          {func(s *diskState) { s.Plugins["a"].Hash = "i" }, true},
 		"another folder of it": {func(s *diskState) { s.Plugins["a"].Link = "/dev" }, true},
+		"any folder there":     {func(s *diskState) { s.Folders["a"] = []userFolder{{Path: "/f", Real: "/f"}} }, true},
 		"a folder":             {func(s *diskState) { s.Folders["a"] = append(s.Folders["a"], userFolder{Path: "/g", Real: "/g"}) }, true},
 		"writing in a folder":  {func(s *diskState) { s.Folders["a"][0].Write = true }, true},
 		"a folder elsewhere":   {func(s *diskState) { s.Folders["a"][0].Real = "/g" }, true},
@@ -339,6 +341,7 @@ func TestSavingKeepsWhatWaits(t *testing.T) {
 		st.Plugins["plug-a"], st.BuiltInOff = &diskEntry{Enabled: true, Hash: "x"}, nil
 		st.Folders["plug-a"], st.FoldersOff = append(st.Folders["plug-a"], f("/more")), nil
 		st.Settings["plug-a"]["dirs"] = list("/wide")
+		st.Places = map[string][]agreedPlace{"plug-b": {{Path: "/p", Real: "/q"}}}
 	})
 	st, err := r.disk.load()
 	if err != nil {
@@ -360,7 +363,8 @@ func TestSavingKeepsWhatWaits(t *testing.T) {
 	if err != nil || h.st.view("plug-a") != st.view("plug-a") || h.st.view("plug-b") != st.view("plug-b") || h.st.Plugins["plug-c"].Enabled {
 		t.Errorf("counts now: %s, %v", mustJSON(t, h.st), err)
 	}
-	want := &diskState{Plugins: map[string]*diskEntry{"plug-a": {Enabled: true, Hash: "x"}}, Folders: map[string][]userFolder{"plug-a": {f("/two"), f("/more"), f("/three")}},
+	want := &diskState{Plugins: map[string]*diskEntry{"plug-a": {Enabled: true, Hash: "x"}}, Places: map[string][]agreedPlace{"plug-b": {{Path: "/p", Real: "/q"}}},
+		Folders:  map[string][]userFolder{"plug-a": {f("/two"), f("/more"), f("/three")}},
 		Settings: map[string]map[string]json.RawMessage{"plug-a": {"dirs": list("/wide"), "speed": json.RawMessage("4")}}}
 	if !slices.Equal(h.more, []string{"plug-a", "plug-b"}) || h.found.view("plug-a") != want.view("plug-a") || h.found.view("plug-b") != want.view("plug-b") {
 		t.Errorf("waiting for %v: %s", h.more, mustJSON(t, h.found))
@@ -422,5 +426,224 @@ func TestBare(t *testing.T) {
 	if !slices.Equal(more, []string{"a"}) || len(st.Folders["a"]) > 0 || string(st.Settings["a"]["dirs"]) != "[]" || string(st.Settings["a"]["speed"]) != "3" ||
 		len(st.BuiltInOff) != 1 || len(st.FoldersOff["a"]) != 1 {
 		t.Errorf("asked about %v, and %s counts", more, mustJSON(t, st))
+	}
+}
+
+// Commands that run at once look at the same lock, and take none of them for a running fazai.
+func TestLookingAtTheLockIsNotRunning(t *testing.T) {
+	r := newRig(t)
+	f, err := r.disk.open(runningFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if ok, err := tryLock(f); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	done := make(chan struct{})
+	time.AfterFunc(60*time.Millisecond, func() { unlock(f); close(done) })
+	if err := r.disk.free(); err != nil {
+		t.Errorf("another command was looking: %v", err)
+	}
+	<-done
+	if ok, err := tryLock(f); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if err := r.disk.free(); !errors.Is(err, errRunning) {
+		t.Errorf("fazai is running: %v", err)
+	}
+}
+
+// Where the user's folders are is part of what they agreed to, down to which folder it is: another one
+// in plugins.json is asked about, and doesn't count.
+func TestIdentityInPluginsFile(t *testing.T) {
+	old := func() *diskState {
+		return &diskState{Plugins: map[string]*diskEntry{"plug": {Enabled: true, Hash: "h"}},
+			Folders:  map[string][]userFolder{"plug": {{Path: "/f", Real: "/f", ID: "1"}}},
+			Places:   map[string][]agreedPlace{"plug": {{Path: "/p", Real: "/p", ID: "1"}}},
+			Settings: map[string]map[string]json.RawMessage{"plug": {"dirs": json.RawMessage(`[{"path":"/s","real":"/s","id":"1","access":"read","file":true}]`)}}}
+	}
+	list := func(s string) func(*diskState) {
+		return func(st *diskState) { st.Settings["plug"]["dirs"] = json.RawMessage(s) }
+	}
+	for name, change := range map[string]func(*diskState){
+		"another folder":            func(s *diskState) { s.Folders["plug"][0].ID = "2" },
+		"any folder":                func(s *diskState) { s.Folders["plug"][0].ID = "" },
+		"a folder elsewhere":        func(s *diskState) { s.Folders["plug"][0].Real = "/q" },
+		"another listed folder":     func(s *diskState) { s.Places["plug"][0].ID = "2" },
+		"any listed folder":         func(s *diskState) { s.Places["plug"][0].ID = "" },
+		"a listed folder elsewhere": func(s *diskState) { s.Places["plug"][0].Real = "/q" },
+		"one more place":            func(s *diskState) { s.Places["plug"] = append(s.Places["plug"], agreedPlace{Path: "/n", Real: "/n"}) },
+		"without the warning":       func(s *diskState) { s.Places["plug"][0].Settings = true },
+		"a file in another folder":  list(`[{"path":"/s","real":"/s","id":"2","access":"read","file":true}]`),
+		"a file in any folder":      list(`[{"path":"/s","real":"/s","access":"read","file":true}]`),
+		"a file elsewhere":          list(`[{"path":"/s","real":"/q","id":"1","access":"read","file":true}]`),
+		"a default instead":         list(`[{"path":"/s","real":"/s","id":"1","access":"read","file":true,"default":true}]`),
+	} {
+		found := old()
+		change(found)
+		st, more := guard(found, old())
+		if !slices.Equal(more, []string{"plug"}) {
+			t.Errorf("%s: asked about %v", name, more)
+		}
+		if _, again := guard(st, old()); len(again) > 0 || !samePlaces(st.Places["plug"], old().Places["plug"]) {
+			t.Errorf("%s: it counts", name)
+		}
+	}
+	gone := old()
+	gone.Places = nil
+	if st, more := guard(gone, old()); len(more) > 0 || !samePlaces(st.Places["plug"], old().Places["plug"]) {
+		t.Errorf("without places: %v, %v", more, st.Places)
+	}
+}
+
+// The same with a folder put in place of the user's and its identity written to plugins.json.
+func TestSwappedFolderAndIdentity(t *testing.T) {
+	asked := make(chan Outside, 4)
+	r := newRig(t, func(o *Options) { o.Outside = func(c Outside) { asked <- c } }).start()
+	mine, listed := filepath.Join(r.home, "Mine"), filepath.Join(r.home, "Listed")
+	for _, d := range []string{mine, listed} {
+		writeFile(t, filepath.Join(d, "a"), "mine")
+	}
+	r.add("reads", `{"read":["~/Listed"]}`, `fazai.tool { name = "t", description = "x", params = { p = { type = "string" } }, run = function(a) return fazai.read(a.p) end }`)
+	if err := r.SetFolder("reads", mine, true, false); err != nil {
+		t.Fatal(err)
+	}
+	read := func(d string) (string, error) {
+		return r.call(t.Context(), "reads_t", `{"p":`+inJSON(filepath.Join(d, "a"))+`}`)
+	}
+	for _, d := range []string{mine, listed} {
+		if got, err := read(d); got != "mine" {
+			t.Fatal("control: ", got, err)
+		}
+		if placeID(d, false) == "" {
+			t.Skip("this disk has no lasting numbers")
+		}
+		if err := os.Rename(d, d+"-old"); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(d, "a"), "other")
+	}
+	r.edited(func(st *diskState) {
+		st.Folders["reads"][0].ID, st.Places["reads"][0].ID = placeID(mine, false), placeID(listed, false)
+	})
+	if err := r.refresh("reads", "x"); err != nil { // as a restart reads it
+		t.Fatal(err)
+	}
+	var o Outside
+	select {
+	case o = <-asked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("nothing was asked")
+	}
+	for _, d := range []string{mine, listed} {
+		if got, err := read(d); err == nil {
+			t.Errorf("read %q before the answer", got)
+		}
+	}
+	if err := o.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{mine, listed} {
+		if got, err := read(d); got != "other" {
+			t.Errorf("after a yes: %q %v", got, err)
+		}
+	}
+}
+
+// What a plugin that comes with fazai gets without a question is only a folder that is where its name
+// says. A link is asked about: before the first start, and when the record of it was deleted.
+func TestBuiltInFolderThatIsALink(t *testing.T) {
+	const code = `fazai.tool { name = "t", description = "x", run = function() return fazai.read("~/Shows/a") end }`
+	for name, tc := range map[string]struct {
+		before func(t *testing.T, r *rig) // after a first start without the link; nil without one
+		added  bool                       // a plugin the user added is there too
+	}{
+		"before the first start": {nil, false},
+		"the copy deleted":       {func(t *testing.T, r *rig) { os.Remove(r.disk.sub(agreedFile)) }, false},
+		"both deleted":           {func(t *testing.T, r *rig) { os.Remove(r.disk.sub(agreedFile)); os.Remove(r.disk.sub(stateFile)) }, false},
+		"an update": {func(t *testing.T, r *rig) {
+			r.edited(func(st *diskState) { st.Places = nil })
+			os.Remove(r.disk.sub(agreedFile))
+		}, true},
+	} {
+		for _, yes := range []bool{true, false} {
+			asked := make(chan Outside, 4)
+			var state, home string
+			with := func(o *Options) {
+				o.BuiltIn = builtin("shows", `{"read":["~/Shows"]}`, code)
+				if o.Outside = func(c Outside) { asked <- c }; state != "" {
+					o.StateDir, o.Home = state, home
+				}
+			}
+			r := newRig(t, with)
+			state, home = r.state, r.opt.Home
+			folder, other := filepath.Join(home, "Shows"), filepath.Join(home, "Other")
+			writeFile(t, filepath.Join(other, "a"), "x")
+			if tc.before != nil {
+				r.start()
+				if tc.added {
+					r.add("notes", `{}`, `fazai.phrase { match = "note", run = function() return "noted" end }`)
+				}
+				if err := r.Close(); err != nil {
+					t.Fatal(err)
+				}
+				tc.before(t, r)
+				os.RemoveAll(folder)
+			}
+			link(t, other, folder)
+			start := func() *rig { return newRig(t, with).start() }
+			read := func() error { _, err := r.call(t.Context(), "shows_t", `{}`); return err }
+			r = start()
+			if err := read(); err == nil {
+				t.Errorf("%s: read before the answer", name)
+			}
+			if err := r.Close(); err != nil { // no answer
+				t.Fatal(err)
+			}
+			next := func() Outside {
+				t.Helper()
+				select {
+				case o := <-asked:
+					return o
+				case <-time.After(5 * time.Second):
+					t.Fatal(name, ": nothing was asked")
+					return Outside{}
+				}
+			}
+			first := next()
+			r = start()
+			o := next()
+			if o.Title != first.Title || o.Detail != first.Detail {
+				t.Errorf("%s: asked %q, then %q", name, first.Detail, o.Detail)
+			}
+			if strings.Contains(o.Detail, "not by fazai") || !strings.Contains(o.Detail, "which leads to") || strings.Contains(o.Detail, "Keep it?") != tc.added || strings.Contains(o.Detail, "id notes, on") != tc.added {
+				t.Errorf("%s: asked %q", name, o.Detail)
+			}
+			if err := read(); err == nil {
+				t.Errorf("%s: a restart agreed", name)
+			}
+			answer := o.Drop
+			if yes {
+				answer = func() error { return o.Run(t.Context()) }
+			}
+			if err := answer(); err != nil {
+				t.Errorf("%s, %v: %v", name, yes, err)
+			}
+			if err := read(); (err == nil) != yes {
+				t.Errorf("%s: after %v: %v", name, yes, err)
+			}
+			if err := r.Close(); err != nil {
+				t.Fatal(err)
+			}
+			r = start()
+			if err := read(); (err == nil) != yes {
+				t.Errorf("%s: after %v and a restart: %v", name, yes, err)
+			}
+			time.Sleep(50 * time.Millisecond)
+			if len(asked) > 0 {
+				t.Errorf("%s, %v: it was asked more than once: %q", name, yes, (<-asked).Detail)
+			}
+		}
 	}
 }

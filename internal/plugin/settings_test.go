@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -141,7 +142,7 @@ func TestSettings(t *testing.T) {
 	get("get", "speed", "integer")
 	get("get", "loud", "boolean")
 	get("json", "mode", `"b"`)
-	get("json", "places", `["`+r.home+`/x"]`)
+	get("json", "places", `[`+inJSON(filepath.Join(r.home, "x"))+`]`)
 	if _, err := r.call(t.Context(), "p_p_get", `{"k":"nope"}`); err == nil || !strings.Contains(err.Error(), `no setting "nope"`) {
 		t.Errorf("%v", err)
 	}
@@ -176,7 +177,7 @@ func TestSettings(t *testing.T) {
 		{"mode", "a", "a", ""},
 		{"mode", "First", nil, "one of a, b"},
 		{"mode", nil, "b", ""},
-		{"places", []any{"~/.ssh", "/etc"}, []string{"~/.ssh", "/etc"}, ""}, // only words
+		{"places", []any{"~/.ssh", systemPlace}, []string{own("~/.ssh"), filepath.FromSlash(systemPlace)}, ""}, // only words
 		{"places", []string{"rel"}, nil, `"rel" must be a full path`},
 		{"places", []string{"~/a\u202e"}, nil, "full path"},
 		{"places", "~/x", nil, "list of paths"},
@@ -194,11 +195,11 @@ func TestSettings(t *testing.T) {
 			t.Errorf("%s = %v: %v, now %v", c.key, c.value, err, r.get("p-p").value(c.key))
 		}
 	}
-	get("json", "places", `["`+r.home+`/.ssh","/etc"]`)
+	get("json", "places", `[`+inJSON(filepath.Join(r.home, ".ssh"))+`,`+inJSON(filepath.FromSlash(systemPlace))+`]`)
 	get("get", "speed", "integer")
 	eventually(t, "the events", func() bool {
 		s, _ := r.call(t.Context(), "p_p_seen", "{}")
-		return strings.HasPrefix(s, `loud=`) && strings.Contains(s, `name="Bia"`) && strings.HasSuffix(s, `/etc"]`)
+		return strings.HasPrefix(s, `loud=`) && strings.Contains(s, `name="Bia"`) && strings.HasSuffix(s, inJSON(filepath.FromSlash(systemPlace))+`]`)
 	})
 	// The same value again is no change.
 	s, _ := r.call(t.Context(), "p_p_seen", "{}")
@@ -216,7 +217,7 @@ func TestSettings(t *testing.T) {
 	}
 	// What a caller does with the list stays its own.
 	r.List()[0].Settings[5].Value.([]string)[0] = "changed"
-	if v := r.get("p-p").value("places").([]string)[0]; v != "~/.ssh" {
+	if v := r.get("p-p").value("places").([]string)[0]; v != own("~/.ssh") {
 		t.Errorf("%q", v)
 	}
 

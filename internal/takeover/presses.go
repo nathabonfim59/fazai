@@ -34,8 +34,8 @@ var (
 	pressesMu      sync.Mutex
 )
 
-// WatchPresses notes the presses of chords until Stop, beside any others that are watched. notify runs after each one, on the watcher's
-// thread, which it must not hold up.
+// WatchPresses notes the presses of chords until Stop, beside any others that are watched. notify
+// runs after each one, on the watcher's thread, which it must not hold up.
 func WatchPresses(notify func(), chords ...Chord) (*Presses, error) {
 	p := &Presses{chords: slices.Clone(chords), notify: notify, at: make([]time.Time, len(chords))}
 	changePresses(func(all []*Presses) []*Presses { return append(all, p) })

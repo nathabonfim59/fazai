@@ -197,6 +197,22 @@ Turning on a plugin that didn't come with fazai shows what it may do and asks fi
 
 The agent can't use this window, for the same reasons as the settings window. fazai closes an open file dialog before it takes a screenshot, clicks or types, and nothing is added.
 
+### Folders for plugins
+
+You can't give a plugin `AppData`, hidden folders such as `.ssh`, `C:\Windows`, `Program Files`, `ProgramData`, the root of a drive or share, or your whole user folder. A plugin can list a folder of one other program itself, such as `AppData\Roaming\app`, and the question before you turn it on then says that passwords may be in there. It can't list `.ssh`, the profile of a browser, the places where Windows keeps passwords, fazai's folders, all of `AppData`, your whole user folder or the root of a drive: that plugin can't be installed. All of this holds whatever the way there: another letter case, a short name such as `PROGRA~1`, a link, a junction, or a drive made with `subst`.
+
+Windows has names for files that say nothing to a person, or that mean another file than they seem to. fazai refuses them for plugins and says why:
+
+- `\\?\C:\…` and `\\.\C:\…`
+- `C:folder` and `\folder`, which depend on the current folder or drive
+- a name that ends in a dot or a space, and streams such as `file.txt:hidden` or `file.txt::$DATA`
+- names of devices, such as `NUL` or `CON.txt`
+- shares of this computer, such as `\\localhost\C$`, and `\\wsl.localhost`
+
+Shares of other computers work: `\\nas\photos\2024`. A share is refused when it is on this computer, by whatever name, or when fazai can't tell.
+
+No plugin writes to the `PowerShell` and `WindowsPowerShell` folders in your Documents, to the Start menu with its Startup folder, or to the folder fazai runs from, wherever that is. If you keep `fazai.exe` in Downloads, plugins can't write to Downloads.
+
 ## Plugin screens
 
 [Plugins](./plugins.md) show their screens here as on Linux: full screen on the monitor you are working on, in a window, or as a panel in the corner across from the capsule. The keys and the mouse do the same. The capsule and its questions always stay above them.
@@ -366,6 +382,8 @@ Windows code lives beside the Linux code. [Keeping Linux and Windows in step](./
 ### Tests
 
 `go vet ./...` and `go test ./...` run on Windows with `CGO_ENABLED=0`. Tests that send input or show the live capsule skip themselves there. CI runs them on every pull request, along with the script tests and a release build with `-Check`. From Linux, `make cross` vets the Windows build without running it.
+
+Under Wine 11 the tests of `internal/plugin` differ from Windows in this: a drive made as `subst` does opens nothing; there are no shares of the computer itself; `os.Root` follows junctions, which the check of the opened file then stops, with an empty file left behind; a folder exchanged with a link many times can't be opened any more; and short names stay in the path of an opened file. Judge those by CI.
 
 **Seen once under Wine: a capsule that ignored the mouse.** In one Wine session none of the capsule's buttons took a click or a hover until fazai was started again. It didn't come back in 250 later starts, and its cause wasn't found. fazai's side looked right: the button windows had the extended style `0x8080088` (layered, topmost, tool window, no activation, and not `WS_EX_TRANSPARENT`, 0x20), no window region, and no guard was held. In a fresh Wine prefix another program's window, perhaps Wine's own setup, once lay over two of them. If you see it, check first which window `WindowFromPoint` gives at the button, before you restart. Two cases look like it and are meant: **Allow** ignores the first half second of a question, and a click that lands as one of fazai's own clicks ends is dropped.
 

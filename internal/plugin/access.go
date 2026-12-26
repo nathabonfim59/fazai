@@ -21,7 +21,8 @@ import (
 // choices are the user's own for one plugin, from plugins.json.
 type choices struct {
 	folders  []userFolder
-	off      []string // folders switched off, as full paths
+	off      []string      // folders switched off, as full paths
+	places   []agreedPlace // where the plugin's own folders led at the yes
 	settings map[string]json.RawMessage
 }
 
@@ -46,10 +47,13 @@ type grant struct {
 	write bool
 	file  bool // path is one file, not a folder
 	own   bool // the plugin's own folder: nothing limits it
-	// user is set for what the user named: it counts only while it leads to real, and also inside a
-	// folder that is switched off. Without it the path is from plugin.json.
+	// user is set for what the user named: it counts also inside a folder that is switched off.
+	// Without it the path is from plugin.json.
 	user bool
-	real string
+	// It counts only while it leads to real, which is that folder: see agreedPlace and userFolder.
+	real     string
+	id       string
+	settings bool // see agreedPlace
 }
 
 // pathEntry is one path in the saved value of a setting. It keeps what the user agreed to, so
@@ -57,6 +61,7 @@ type grant struct {
 type pathEntry struct {
 	Path    string          `json:"path"`           // full, or as in plugin.json with Default
 	Real    string          `json:"real,omitempty"` // as in userFolder; "" gives no access
+	ID      string          `json:"id,omitempty"`   // as in userFolder
 	Access  core.PathAccess `json:"access"`
 	File    bool            `json:"file,omitempty"`
 	Default bool            `json:"default,omitempty"` // it stayed from the default: agreed to as a permission
@@ -69,8 +74,11 @@ func wider(a, b core.PathAccess) bool {
 }
 
 // expandHome is the full path of one written for a person or in a plugin.json; false when it isn't
-// one of this system.
+// one of this system, or one fazai doesn't take here.
 func expandHome(home, p string) (string, bool) {
+	if checkName(p) != nil {
+		return "", false
+	}
 	p = filepath.FromSlash(p)
 	if rest, ok := strings.CutPrefix(p, "~"+string(filepath.Separator)); ok {
 		p = filepath.Join(home, rest)
@@ -147,7 +155,8 @@ func accessOf(mf *Manifest, home string, you choices, asked bool) *access {
 	}{{mf.Permissions.Read, false}, {mf.Permissions.Write, true}} {
 		for _, p := range l.list {
 			if full, ok := expandHome(home, p); ok {
-				a.grants = append(a.grants, grant{path: full, shown: tilde(home, full), write: l.write})
+				at := you.place(full)
+				a.grants = append(a.grants, grant{path: full, shown: tilde(home, full), write: l.write, real: at.Real, id: at.ID, settings: at.Settings})
 			}
 		}
 	}
@@ -168,12 +177,17 @@ func accessOf(mf *Manifest, home string, you choices, asked bool) *access {
 				continue
 			}
 			full, _ := expandHome(home, e.Path)
-			a.grants = append(a.grants, grant{path: full, shown: tilde(home, full), from: fromSetting,
-				write: acc == core.PathWrite, file: file, user: !e.Default, real: e.Real})
+			g := grant{path: full, shown: tilde(home, full), from: fromSetting,
+				write: acc == core.PathWrite, file: file, user: !e.Default, real: e.Real, id: e.ID}
+			if e.Default {
+				at := you.place(full)
+				g.real, g.id, g.settings = at.Real, at.ID, at.Settings
+			}
+			a.grants = append(a.grants, g)
 		}
 	}
 	for _, f := range you.folders {
-		a.grants = append(a.grants, grant{path: f.Path, shown: tilde(home, f.Path), from: fromUser, write: f.Write, user: true, real: f.Real})
+		a.grants = append(a.grants, grant{path: f.Path, shown: tilde(home, f.Path), from: fromUser, write: f.Write, user: true, real: f.Real, id: f.ID})
 	}
 	return a
 }
@@ -202,15 +216,13 @@ func (a *access) at(from grantFrom, full string) *grant {
 	return found
 }
 
-func samePath(a, b string) bool { return foldPath(a) == foldPath(b) }
-
 // folderList is PluginInfo.Folders. A path that is in one of the settings is shown there alone.
 func (a *access) folderList() []core.PluginFolder {
 	var out []core.PluginFolder
 	var seen []string
 	add := func(g *grant, f core.PluginFolder) {
-		if !slices.Contains(seen, foldPath(g.path)) && a.at(fromSetting, g.path) == nil {
-			seen = append(seen, foldPath(g.path))
+		if !slices.ContainsFunc(seen, func(p string) bool { return samePath(p, g.path) }) && a.at(fromSetting, g.path) == nil {
+			seen = append(seen, g.path)
 			out = append(out, f)
 		}
 	}
@@ -246,6 +258,7 @@ func sentences(mf *Manifest, home string, you choices, asked bool) []string {
 	a := accessOf(mf, home, you, asked)
 	type kind struct{ write, file, user bool }
 	paths := map[kind][]string{}
+	var settings []string
 	for i := range a.grants {
 		g := &a.grants[i]
 		if !a.works(g) {
@@ -255,8 +268,15 @@ func sentences(mf *Manifest, home string, you choices, asked bool) []string {
 		more := slices.ContainsFunc(a.grants, func(o grant) bool {
 			return !g.write && o.write && o.file == g.file && samePath(o.path, g.path) && a.works(&o)
 		})
-		if !more && !slices.Contains(paths[k], g.shown) {
-			paths[k] = append(paths[k], g.shown)
+		shown := g.shown
+		if to := leads(home, g.path, g.real); to != "" {
+			shown += " (which leads to " + to + ")"
+		}
+		if !more && !slices.Contains(paths[k], shown) {
+			paths[k] = append(paths[k], shown)
+		}
+		if g.settings && !slices.Contains(settings, g.shown) {
+			settings = append(settings, g.shown)
 		}
 	}
 	p := mf.Permissions
@@ -292,6 +312,9 @@ func sentences(mf *Manifest, home string, you choices, asked bool) []string {
 		now := shownPaths(home, s.entries(home, you.settings[s.Key]))
 		later := slices.DeleteFunc(shownPaths(home, s.entries(home, nil)), func(p string) bool { return slices.Contains(now, p) })
 		line(kind{write: s.Access == core.PathWrite, file: s.Files}, later, ", once you set “"+s.Label+"” back to its default")
+	}
+	if len(settings) > 0 {
+		out = append(out, "Other programs keep their settings in "+strings.Join(settings, ", ")+", which may hold passwords")
 	}
 	var not []string
 	for _, o := range a.off {
@@ -335,13 +358,16 @@ func (a *access) offAt(g *grant, target, dir string) string {
 
 // The changes to a plugin's folders and lists, on what plugins.json has.
 
+var errPathsChanged = errors.New("the paths changed while you were asked")
+
 func (st *diskState) choices(id string) choices {
-	return choices{folders: st.Folders[id], off: st.FoldersOff[id], settings: st.Settings[id]}
+	return choices{folders: st.Folders[id], off: st.FoldersOff[id], places: st.Places[id], settings: st.Settings[id]}
 }
 
 func (st *diskState) forget(id string) {
 	delete(st.Folders, id)
 	delete(st.FoldersOff, id)
+	st.setPlaces(id, nil)
 	delete(st.Settings, id)
 }
 
@@ -405,8 +431,19 @@ func (st *diskState) addFolder(id string, f userFolder) error {
 // turnOnFolder lets id use a folder. One the plugin asks for is switched back on, unless the user
 // wants more or less than it asks for, or a folder around it stays off: those are the user's own
 // choice, and need check, which looks at the disk.
-func (m *Manager) turnOnFolder(st *diskState, id string, mf *Manifest, full string, write bool, check func() (userFolder, error)) error {
+// asked is where it led when the user was asked, nil when it wasn't a question.
+func (m *Manager) turnOnFolder(st *diskState, id string, mf *Manifest, full string, write bool, asked *agreedPlace, check func() (userFolder, error)) error {
 	if d := accessOf(mf, m.opt.Home, st.choices(id), false).at(fromPermissions, full); d != nil {
+		if !d.write || write {
+			p, err := m.placeNow(full, false)
+			if err != nil {
+				return err
+			}
+			if asked != nil && (p.Real != asked.Real || p.ID != asked.ID) {
+				return errFolderChanged
+			}
+			st.setPlace(id, p)
+		}
 		st.switchFolder(id, full, d.write && !write)
 		if d.write == write {
 			st.dropFolder(id, full)
@@ -419,11 +456,33 @@ func (m *Manager) turnOnFolder(st *diskState, id string, mf *Manifest, full stri
 	if err != nil {
 		return err
 	}
+	if asked != nil && (f.Real != asked.Real || f.ID != asked.ID) {
+		return errFolderChanged
+	}
 	return st.addFolder(id, f)
+}
+
+var errFolderChanged = errors.New("the folder changed while you were asked")
+
+// folderPlace is where a folder leads that is about to be turned on: one of the plugin's own, or
+// one the user names, which has to pass more.
+func (m *Manager) folderPlace(mf *Manifest, you choices, full string, write bool) (agreedPlace, error) {
+	if d := accessOf(mf, m.opt.Home, you, false).at(fromPermissions, full); d != nil && d.write == write {
+		return m.placeNow(full, false)
+	}
+	f, err := m.checkUserPath(full, false, write)
+	return agreedPlace{Path: f.Path, Real: f.Real, ID: f.ID}, err
 }
 
 // SetFolder implements core.Plugins.
 func (m *Manager) SetFolder(id, path string, on, write bool) error {
+	return m.setFolder(id, path, on, write, nil)
+}
+
+func (m *Manager) setFolder(id, path string, on, write bool, asked *agreedPlace) error {
+	if err := checkName(path); err != nil && plainText(path) {
+		return err
+	}
 	full, ok := expandHome(m.opt.Home, path)
 	if !ok || !plainText(path) {
 		return errors.New("the folder must be a full path, or start with ~/")
@@ -432,10 +491,10 @@ func (m *Manager) SetFolder(id, path string, on, write bool) error {
 		now := accessOf(mf, m.opt.Home, st.choices(id), false)
 		listed := now.at(fromSetting, full)
 		if on {
-			if listed != nil && now.works(listed) && (listed.write || !write) {
+			if listed != nil && now.works(listed) && (listed.write || !write) && listed.moved(realPath(listed.path)) == nil {
 				return nil, nil
 			}
-			return nil, m.turnOnFolder(st, id, mf, full, write, func() (userFolder, error) { return m.checkUserPath(full, false, write) })
+			return nil, m.turnOnFolder(st, id, mf, full, write, asked, func() (userFolder, error) { return m.checkUserPath(full, false, write) })
 		}
 		switch {
 		case listed != nil:
@@ -468,11 +527,38 @@ func (m *Manager) checkUserPath(full string, file, write bool) (userFolder, erro
 
 // setPaths gives a setting of type paths a new list, nil for the default. Everything new is the
 // user's yes and is checked as such; one bad path refuses the whole change. What leaves the list
-// has no access left by another way under the same name.
-func (m *Manager) setPaths(st *diskState, id string, mf *Manifest, s *Setting, value any) error {
+// has no access left by another way under the same name. asked is where the new ones led when the
+// user was asked, nil when it wasn't a question.
+func (m *Manager) setPaths(st *diskState, id string, mf *Manifest, s *Setting, value any, asked []agreedPlace) error {
 	home := m.opt.Home
 	before := s.entries(home, st.choices(id).settings[s.Key])
+	expected := func(full, real, id string) bool {
+		return asked == nil || slices.ContainsFunc(asked, func(p agreedPlace) bool { return p.Path == full && p.Real == real && p.ID == id })
+	}
+	// agree keeps where a default leads that comes back into the list.
+	agree := func(e pathEntry) error {
+		full, _ := expandHome(home, e.Path)
+		if s.Access == core.PathNone {
+			return nil
+		}
+		p, err := m.placeNow(full, s.Files)
+		if err != nil {
+			return err
+		}
+		if !expected(full, p.Real, p.ID) {
+			return errPathsChanged
+		}
+		st.setPlace(id, p)
+		return nil
+	}
 	if value == nil {
+		for _, e := range s.entries(home, nil) {
+			if !slices.ContainsFunc(before, func(b pathEntry) bool { return b.Default && b.Path == e.Path }) {
+				if err := agree(e); err != nil {
+					return err
+				}
+			}
+		}
 		st.setValue(id, s.Key, nil)
 	} else {
 		want, ok := PathValue(value)
@@ -482,6 +568,9 @@ func (m *Manager) setPaths(st *diskState, id string, mf *Manifest, s *Setting, v
 		list, defaults := []pathEntry{}, s.entries(home, nil)
 		a := accessOf(mf, home, st.choices(id), false)
 		for _, p := range want {
+			if err := checkName(p); err != nil && plainText(p) && len(p) <= 1024 {
+				return err
+			}
 			full, ok := expandHome(home, p)
 			if !ok || !plainText(p) || len(p) > 1024 {
 				return fmt.Errorf("%q must be a full path, or start with ~/", clip(cleanLine(p, 200), 80))
@@ -495,6 +584,9 @@ func (m *Manager) setPaths(st *diskState, id string, mf *Manifest, s *Setting, v
 				continue
 			}
 			if i := slices.IndexFunc(defaults, same); i >= 0 && a.blocked(&grant{path: full}, full) == "" {
+				if err := agree(defaults[i]); err != nil {
+					return err
+				}
 				list = append(list, defaults[i])
 				continue
 			}
@@ -507,7 +599,10 @@ func (m *Manager) setPaths(st *diskState, id string, mf *Manifest, s *Setting, v
 				if err != nil {
 					return fmt.Errorf("can't add %s: %w", tilde(home, full), err)
 				}
-				e.Real = f.Real
+				if !expected(full, f.Real, f.ID) {
+					return errPathsChanged
+				}
+				e.Real, e.ID = f.Real, f.ID
 			}
 			list = append(list, e)
 		}
@@ -537,15 +632,25 @@ func (m *Manager) setPaths(st *diskState, id string, mf *Manifest, s *Setting, v
 	for i := range now.grants {
 		// The list says it now, so it isn't kept twice.
 		g := &now.grants[i]
-		if u := now.at(fromUser, g.path); g.from == fromSetting && u != nil && now.works(g) && (g.write || !u.write) && (g.real == "" || g.real == u.real) {
+		if u := now.at(fromUser, g.path); g.from == fromSetting && u != nil && now.works(g) && (g.write || !u.write) && (g.real == "" || g.real == u.real && g.id == u.id) {
 			st.dropFolders(id, func(o userFolder) bool { return samePath(o.Path, g.path) })
 		}
 	}
 	return nil
 }
 
-// agree makes the user's lists what the settings say now, after a yes to exactly that.
-func (m *Manager) agree(st *diskState, id string, mf *Manifest) error {
+// agree makes the user's lists what the settings say now, and keeps where the plugin's own folders
+// lead, after a yes to exactly that. seen is where they led in the question, nil when none was shown.
+func (m *Manager) agree(st *diskState, id string, mf *Manifest, seen *[]agreedPlace) error {
+	lookAgain()
+	now, err := m.placesNow(mf, st.choices(id))
+	if err != nil && !m.isBuiltIn(id) {
+		return err
+	}
+	if seen != nil && !samePlaces(*seen, now) {
+		return errPlacesChanged
+	}
+	st.setPlaces(id, now)
 	for i := range mf.Settings {
 		s := &mf.Settings[i]
 		raw := st.Settings[id][s.Key]
@@ -564,10 +669,10 @@ func (m *Manager) agree(st *diskState, id string, mf *Manifest) error {
 			if !e.Default {
 				// One that fails stays in the list without access.
 				f, err := m.checkUserPath(e.Path, s.Files, s.Access == core.PathWrite)
-				if err != nil || e.Real != "" && e.Real != f.Real {
-					f.Real = ""
+				if err != nil || e.Real != "" && e.Real != f.Real || e.ID != "" && e.ID != f.ID {
+					f.Real, f.ID = "", ""
 				}
-				e.Real = f.Real
+				e.Real, e.ID = f.Real, f.ID
 			}
 			e.Access, e.File = s.Access, s.Files
 		}

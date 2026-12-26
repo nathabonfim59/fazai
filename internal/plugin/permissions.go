@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/netip"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -61,31 +60,6 @@ func (p *Permissions) check() error {
 func checkSecretName(s string) error {
 	if !secretPattern.MatchString(s) {
 		return errors.New("must be letters, digits and _, not starting with a digit")
-	}
-	return nil
-}
-
-// checkFolder accepts ~/… and absolute folders. The home folder itself and the disk's root are
-// too much to agree to in one line, and would hold fazai's own files too.
-func checkFolder(s string) error {
-	rest, home := strings.CutPrefix(s, "~/")
-	switch {
-	case home:
-	case filepath.IsAbs(s):
-		rest = s[len(filepath.VolumeName(s)):]
-	case strings.HasPrefix(s, "/") || len(s) > 2 && s[1] == ':':
-		return nil // a folder of another system: harmless, never matches here
-	default:
-		return errors.New("must start with ~/ or be a full path")
-	}
-	parts := strings.FieldsFunc(rest, func(r rune) bool { return r == '/' || r == filepath.Separator })
-	if len(parts) == 0 {
-		return errors.New("is too broad: name a folder inside it")
-	}
-	for _, p := range parts {
-		if p == ".." || p == "." {
-			return errors.New("can't have . or .. in it")
-		}
 	}
 	return nil
 }
@@ -370,23 +344,3 @@ func forbiddenProgram(name string) string {
 // multiCall names programs that act as whatever they were started as: a link to one of them is
 // judged by its own name.
 var multiCall = map[string]bool{"busybox": true, "toybox": true}
-
-// fold makes paths comparable: Windows ignores case.
-func foldPath(p string) string {
-	if runtime.GOOS == "windows" {
-		return strings.ToLower(p)
-	}
-	return p
-}
-
-// inside reports whether path is dir or below it. Both are clean and absolute.
-func inside(dir, path string) bool {
-	d, p := foldPath(dir), foldPath(path)
-	if d == p {
-		return true
-	}
-	if !strings.HasSuffix(d, string(filepath.Separator)) {
-		d += string(filepath.Separator)
-	}
-	return strings.HasPrefix(p, d)
-}

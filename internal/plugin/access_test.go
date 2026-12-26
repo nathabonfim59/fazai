@@ -3,10 +3,13 @@ package plugin
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -17,8 +20,13 @@ import (
 	"github.com/nathabonfim59/fazai/internal/tools"
 )
 
+// anyProgram is one that does nothing.
+var anyProgram = map[bool]string{false: "true", true: "hostname"}[runtime.GOOS == "windows"]
+
 // prober has a tool that tries every way to a file of a folder and says which ones work.
-const prober = `
+var prober = strings.Replace(proberCode, "PROGRAM", anyProgram, 1)
+
+const proberCode = `
 fazai.tool { name = "probe", description = "d", params = { p = { type = "string" }, name = { type = "string" } }, run = function(a)
   local dir, file = a.p, a.p .. "/" .. (a.name or "a.png")
   if a.name == "" then file = a.p end
@@ -32,7 +40,7 @@ fazai.tool { name = "probe", description = "d", params = { p = { type = "string"
   try("stat", fazai.stat, file)
   try("exists", fazai.exists, file)
   try("show", function() return #fazai.show { items = { { kind = "image", path = file } } } == 0 end)
-  try("run", fazai.run, { "true" }, { cwd = dir })
+  try("run", fazai.run, { "PROGRAM" }, { cwd = dir })
   try("write", function() fazai.write(dir .. "/new.txt", "x") return true end)
   try("edit", function() fazai.edit(dir .. "/new.txt", "x", "y") return true end)
   try("remove", function() fazai.remove(dir .. "/new.txt") return true end)
@@ -57,10 +65,10 @@ type probed struct{ *rig }
 // newProbe installs prober with these permissions and settings, and turns it on.
 func newProbe(t *testing.T, permissions, settings string) probed {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("uses links and Unix programs")
-	}
-	r := probed{newRig(t).start()}
+	r := probed{newRig(t, func(o *Options) {
+		// Whether it may start in the folder is the question; TestCommands starts programs.
+		o.RunProcess = func(context.Context, tools.Cmd) (tools.CmdResult, error) { return tools.CmdResult{}, nil }
+	}).start()}
 	r.put(withSettings("p-p", "1", permissions, settings), prober)
 	r.on("p-p")
 	return r
@@ -68,9 +76,9 @@ func newProbe(t *testing.T, permissions, settings string) probed {
 
 func (r probed) ways(path, want string, name ...string) {
 	r.t.Helper()
-	args := `{"p":"` + path + `"}`
+	args := `{"p":` + inJSON(path) + `}`
 	if len(name) > 0 {
-		args = `{"p":"` + path + `","name":"` + name[0] + `"}`
+		args = `{"p":` + inJSON(path) + `,"name":"` + name[0] + `"}`
 	}
 	ctx := tools.WithInvoker(r.t.Context(), openAnything)
 	got, err := r.call(ctx, "p_p_probe", args)
@@ -85,7 +93,7 @@ func (r probed) ways(path, want string, name ...string) {
 	if len(name) > 0 {
 		file = path
 	}
-	_, err = r.call(ctx, "p_p_image", `{"p":"`+file+`"}`)
+	_, err = r.call(ctx, "p_p_image", `{"p":`+inJSON(file)+`}`)
 	if read := err != nil && strings.Contains(err.Error(), "can't be read as a picture"); read != strings.Contains(want, "read") && len(name) == 0 {
 		r.t.Errorf("%s as a result: %v", path, err)
 	}
@@ -94,7 +102,7 @@ func (r probed) ways(path, want string, name ...string) {
 // opens tries open_file, which needs no folder but may not go around one that is off.
 func (r probed) opens(path string, want bool) {
 	r.t.Helper()
-	_, err := r.call(tools.WithInvoker(r.t.Context(), openAnything), "p_p_open", `{"p":"`+path+`"}`)
+	_, err := r.call(tools.WithInvoker(r.t.Context(), openAnything), "p_p_open", `{"p":`+inJSON(path)+`}`)
 	if (err == nil) != want {
 		r.t.Errorf("opening %s: %v", path, err)
 	}
@@ -102,7 +110,7 @@ func (r probed) opens(path string, want bool) {
 
 func (r probed) names(path, want string) {
 	r.t.Helper()
-	if got, err := r.call(r.t.Context(), "p_p_names", `{"p":"`+path+`"}`); got != want {
+	if got, err := r.call(r.t.Context(), "p_p_names", `{"p":`+inJSON(path)+`}`); got != want {
 		r.t.Errorf("%s has %q %v, want %q", path, got, err, want)
 	}
 }
@@ -123,7 +131,12 @@ func (r probed) set(key string, value any) {
 
 func (r probed) may() string { return strings.Join(r.get("p-p").Permissions, "\n") }
 
-const probePermissions = `"commands":["true"],"ui":true,"tools":["open_file"]`
+// mayUse is may without where the folders lead.
+func (r probed) mayUse() string {
+	return regexp.MustCompile(` \(which leads to .*?\)`).ReplaceAllString(r.may(), "")
+}
+
+var probePermissions = `"commands":["` + anyProgram + `"],"ui":true,"tools":["open_file"]`
 
 func TestSwitchedOffFolder(t *testing.T) {
 	r := newProbe(t, `{"read":["~/Pictures","~/Work","~/Alias"],"write":["~/Out"],`+probePermissions+`}`, "")
@@ -131,9 +144,10 @@ func TestSwitchedOffFolder(t *testing.T) {
 	for _, d := range []string{"Pictures", "Pictures/in", "Pictures/kept", "Work", "Work/a", "Out"} {
 		writeFile(t, h+"/"+d+"/a.png", png1)
 	}
-	os.Symlink(h+"/Pictures", h+"/Alias")
-	os.Symlink("a", h+"/Work/link")
-	os.Symlink("a/a.png", h+"/Work/one.png")
+	link(t, h+"/Pictures", h+"/Alias")
+	r.folder("~/Alias", true, false) // it leads somewhere else than when there was nothing
+	link(t, "a", h+"/Work/link")
+	link(t, "a/a.png", h+"/Work/one.png")
 	in := r.current("p-p").in
 
 	r.ways("~/Pictures", readWays)
@@ -160,11 +174,11 @@ func TestSwitchedOffFolder(t *testing.T) {
 		t.Error("it was loaded again")
 	}
 	i := r.get("p-p")
-	want := []core.PluginFolder{{Path: "~/Pictures"}, {Path: "~/Work", On: true}, {Path: "~/Alias", On: true}, {Path: "~/Out", Write: true}}
+	want := []core.PluginFolder{{Path: own("~/Pictures")}, {Path: own("~/Work"), On: true}, {Path: own("~/Alias"), On: true}, {Path: own("~/Out"), Write: true}}
 	if !reflect.DeepEqual(i.Folders, want) || !i.TakesFolders {
 		t.Errorf("%+v", i.Folders)
 	}
-	if s := r.may(); strings.Contains(s, "Pictures") || strings.Contains(s, "Out") || !strings.Contains(s, "Read files in ~/Work, ~/Alias") {
+	if s := r.mayUse(); strings.Contains(s, "Pictures") || strings.Contains(s, "Out") || !strings.Contains(s, own("Read files in ~/Work, ~/Alias")) {
 		t.Errorf("%s", s)
 	}
 
@@ -179,7 +193,7 @@ func TestSwitchedOffFolder(t *testing.T) {
 	// On again, only for reading, and as it asks for.
 	r.folder("~/Out", true, false)
 	r.ways("~/Out", readWays)
-	if f := r.get("p-p").Folders; !reflect.DeepEqual(f[3], core.PluginFolder{Path: "~/Out", On: true}) || len(f) != 4 {
+	if f := r.get("p-p").Folders; !reflect.DeepEqual(f[3], core.PluginFolder{Path: own("~/Out"), On: true}) || len(f) != 4 {
 		t.Errorf("%+v", f)
 	}
 	r.folder("~/Out", true, true)
@@ -192,7 +206,7 @@ func TestSwitchedOffFolder(t *testing.T) {
 	if err := r.SetEnabled("p-p", false); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(r.may(), "Pictures") {
+	if strings.Contains(r.mayUse(), "Pictures") {
 		t.Errorf("%s", r.may())
 	}
 	r.on("p-p")
@@ -230,15 +244,15 @@ func TestSwitchedOffInside(t *testing.T) {
 	h := r.home
 	writeFile(t, h+"/Work/a.png", png1)
 	writeFile(t, h+"/Work/a/a.png", png1)
-	os.Symlink("a", h+"/Work/link")
-	os.Symlink("a/a.png", h+"/Work/one.png")
-	os.Symlink("a/new.png", h+"/Work/dangling")
+	link(t, "a", h+"/Work/link")
+	link(t, "a/a.png", h+"/Work/one.png")
+	link(t, "a/new.png", h+"/Work/dangling")
 	r.folder("~/Work/a", false, false)
 	r.ways("~/Work/a", "")
 	r.ways("~/Work/link", "")
 	r.ways("~/Work", writeWays)
 	r.names("~/Work", "a.png")
-	if s := r.may(); !strings.Contains(s, "delete files in ~/Work\n") || !strings.Contains(s, "But nothing in ~/Work/a, which you switched off") {
+	if s := r.may(); !strings.Contains(s, own("delete files in ~/Work\n")) || !strings.Contains(s, own("But nothing in ~/Work/a, which you switched off")) {
 		t.Errorf("%s", s)
 	}
 	for _, p := range []string{"one.png", "dangling", "link/x"} {
@@ -344,7 +358,7 @@ func TestPathsSetting(t *testing.T) {
 		writeFile(t, h+"/"+d+"/a.png", png1)
 		writeFile(t, h+"/"+d+"/b.png", png1)
 	}
-	if s := r.may(); !strings.Contains(s, "Read files in ~/Pictures, ~/Later") {
+	if s := r.may(); !strings.Contains(s, own("Read files in ~/Pictures, ~/Later")) {
 		t.Errorf("%s", s)
 	}
 	if i := r.get("p-p"); len(i.Folders) != 0 || i.TakesFolders {
@@ -353,17 +367,17 @@ func TestPathsSetting(t *testing.T) {
 	r.ways("~/Pictures/in", readWays)
 	r.ways("~/Art", "")
 	r.set("albums", []string{"~/Pictures", "~/Later", h + "/Art", "~/Art"})
-	if v := r.get("p-p").value("albums"); !reflect.DeepEqual(v, []string{"~/Pictures", "~/Later", "~/Art"}) {
+	if v := r.get("p-p").value("albums"); !reflect.DeepEqual(v, []string{own("~/Pictures"), own("~/Later"), own("~/Art")}) {
 		t.Errorf("%v", v)
 	}
 	r.ways("~/Art", readWays)
-	if s := r.may(); !strings.Contains(s, "Read files in ~/Pictures, ~/Later\n") || !strings.Contains(s, "Read files in ~/Art, which you allowed") {
+	if s := r.may(); !strings.Contains(s, own("Read files in ~/Pictures, ~/Later\n")) || !strings.Contains(s, own("Read files in ~/Art, which you allowed")) {
 		t.Errorf("%s", s)
 	}
 	r.set("albums", []string{"~/Art"})
 	r.ways("~/Pictures", "")
 	r.ways("~/Pictures/in", "")
-	if s := r.may(); !strings.Contains(s, "Read files in ~/Pictures, ~/Later, once you set “Albums” back to its default") {
+	if s := r.may(); !strings.Contains(s, own("Read files in ~/Pictures, ~/Later, once you set “Albums” back to its default")) {
 		t.Errorf("%s", s)
 	}
 	r.set("albums", []string{"~/Art", "~/Later"}) // a default comes back also when it isn't there yet
@@ -379,7 +393,7 @@ func TestPathsSetting(t *testing.T) {
 	r.ways("~/Single", "read stat exists show")
 	r.ways("~/Single", "", "b.png")
 	r.ways("~/Single/a.png", "", "x")
-	if s := r.may(); !strings.Contains(s, "Read only these files: ~/Single/a.png, which you allowed") {
+	if s := r.may(); !strings.Contains(s, own("Read only these files: ~/Single/a.png, which you allowed")) {
 		t.Errorf("%s", s)
 	}
 	files := r.current("p-p").in.files
@@ -399,13 +413,13 @@ func TestPathsSetting(t *testing.T) {
 	}
 	os.Remove(h + "/Single/a.png")
 	r.ways("~/Single", "")
-	if v := r.get("p-p").value("one"); !reflect.DeepEqual(v, []string{"~/Single/a.png"}) {
+	if v := r.get("p-p").value("one"); !reflect.DeepEqual(v, []string{own("~/Single/a.png")}) {
 		t.Errorf("gone from the list: %v", v)
 	}
 	if put("~/Single/a.png") == nil {
 		t.Error("it made a file that was gone")
 	}
-	os.Symlink("b.png", h+"/Single/a.png")
+	link(t, "b.png", h+"/Single/a.png")
 	r.ways("~/Single", "")
 	os.Remove(h + "/Single/a.png")
 	writeFile(t, h+"/Single/a.png/a.png", png1) // now a folder
@@ -414,10 +428,10 @@ func TestPathsSetting(t *testing.T) {
 
 	// Checked as SetFolder does, all or nothing.
 	os.MkdirAll(h+"/.ssh", 0o700)
-	os.Symlink(h+"/.ssh", h+"/keys")
-	for _, bad := range []string{"~/.ssh", "~/keys", h, "/", "/etc", r.state, "~/nope", "~/Pictures/a.png", "rel", ""} {
+	link(t, h+"/.ssh", h+"/keys")
+	for _, bad := range []string{"~/.ssh", "~/keys", h, "/", systemPlace, r.state, "~/nope", "~/Pictures/a.png", "rel", ""} {
 		err := r.SetSetting("p-p", "albums", []string{"~/Else", bad})
-		if err == nil || !strings.Contains(err.Error(), "Albums") || !strings.Contains(err.Error(), filepath.Base(bad)) && bad != "" {
+		if err == nil || !strings.Contains(err.Error(), "Albums") || !strings.Contains(err.Error(), path.Base(filepath.ToSlash(bad))) && bad != "" {
 			t.Errorf("%s: %v", bad, err)
 		}
 	}
@@ -427,7 +441,7 @@ func TestPathsSetting(t *testing.T) {
 	}
 	many := make([]string, 51)
 	for i := range many {
-		many[i] = "~/m" + string(rune('A'+i))
+		many[i] = fmt.Sprintf("~/m%d", i)
 	}
 	if err := r.SetSetting("p-p", "words", many); err == nil || !strings.Contains(err.Error(), "50 paths") {
 		t.Errorf("%v", err)
@@ -437,7 +451,7 @@ func TestPathsSetting(t *testing.T) {
 	r.set("albums", []string{"~/Art"})
 	os.Rename(h+"/Art", h+"/Old")
 	r.ways("~/Art", "")
-	os.Symlink(h+"/Else", h+"/Art")
+	link(t, h+"/Else", h+"/Art")
 	r.ways("~/Art", "")
 	r.set("albums", []string{"~/Art", "~/Pictures"}) // staying in the list agrees to nothing
 	r.ways("~/Art", "")
@@ -446,7 +460,7 @@ func TestPathsSetting(t *testing.T) {
 // A default is followed like a folder of permissions, but a file stays one file.
 func TestDefaultFiles(t *testing.T) {
 	r := newProbe(t, `{`+probePermissions+`}`, `{"key":"one","type":"paths","label":"One","files":true,"access":"write","default":["~/Notes/a.png"]}`)
-	if s := r.may(); !strings.Contains(s, "Read, change and delete only these files: ~/Notes/a.png") {
+	if s := r.may(); !strings.Contains(s, own("Read, change and delete only these files: ~/Notes/a.png")) {
 		t.Errorf("%s", s)
 	}
 	files := r.current("p-p").in.files
@@ -472,6 +486,9 @@ func TestPathsAndFolders(t *testing.T) {
 		var got []string
 		for _, f := range r.get("p-p").Folders {
 			got = append(got, f.Path)
+		}
+		for i := range want {
+			want[i] = own(want[i])
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("%q, want %q", got, want)
@@ -519,14 +536,14 @@ func TestPathsAcrossUpdates(t *testing.T) {
 	update(replace(`"Albums"`, `"Folders"`), true)
 	update(replace(`,"~/Later"`, ``), true) // less
 	update(replace(`"~/Later"`, `"~/New"`), false)
-	if i := r.get("p-p"); i.Enabled || !strings.Contains(r.may(), "~/New") {
+	if i := r.get("p-p"); i.Enabled || !strings.Contains(r.may(), own("~/New")) {
 		t.Errorf("%v %s", i.Enabled, r.may())
 	}
 	r.on("p-p")
 	r.set("albums", []string{"~/Art"})
 	// New defaults are asked about also while the user has a list of their own: a reset would use them.
 	update(replace(`"~/Later"`, `"~/New","~/More"`), false)
-	if s := r.may(); !strings.Contains(s, "~/Pictures, ~/New, ~/More, once you set") {
+	if s := r.may(); !strings.Contains(s, own("~/Pictures, ~/New, ~/More, once you set")) {
 		t.Errorf("%s", s)
 	}
 	r.on("p-p")
@@ -534,15 +551,15 @@ func TestPathsAcrossUpdates(t *testing.T) {
 	empty := `{"key":"albums","type":"paths","label":"Albums","access":"%","default":[]}`
 	update(strings.Replace(empty, "%", "read", 1), true)
 	r.ways("~/Art", readWays)
-	os.Symlink(r.home+"/Art", r.home+"/Swap")
+	link(t, r.home+"/Art", r.home+"/Swap")
 	r.set("albums", []string{"~/Art", "~/Swap"})
 	r.ways("~/Swap", readWays)
 	update(strings.Replace(empty, "%", "write", 1), false)
-	if s := r.may(); !strings.Contains(s, "Read, change and delete files in ~/Art, ~/Swap, which you allowed") {
+	if s := r.may(); !strings.Contains(s, own("Read, change and delete files in ~/Art, ~/Swap (which leads to ~/Art), which you allowed")) {
 		t.Errorf("%s", s)
 	}
 	os.Remove(r.home + "/Swap")
-	os.Symlink(r.home+"/New", r.home+"/Swap")
+	link(t, r.home+"/New", r.home+"/Swap")
 	r.on("p-p")
 	r.ways("~/Art", writeWays)
 	r.ways("~/Swap", "") // it isn't where it was, and the words didn't say so
@@ -582,7 +599,7 @@ func TestBuiltInListStaysNarrow(t *testing.T) {
 		t.Fatal(err)
 	}
 	i := r.get("own")
-	if i.Error != "" || !strings.Contains(strings.Join(i.Permissions, "\n"), "Read files in ~/Art, which you allowed") {
+	if i.Error != "" || !strings.Contains(strings.Join(i.Permissions, "\n"), own("Read files in ~/Art, which you allowed")) {
 		t.Errorf("%+v", i)
 	}
 	files := r.current("own").in.files
@@ -651,7 +668,7 @@ func TestLinkedListAsksAgain(t *testing.T) {
 	if err := r.refresh("p-p", "its files"); err != nil {
 		t.Fatal(err)
 	}
-	if i := r.get("p-p"); !strings.Contains(i.Error, "asks for more") || !strings.Contains(strings.Join(i.Permissions, "\n"), "delete files in ~/Art") {
+	if i := r.get("p-p"); !strings.Contains(i.Error, "asks for more") || !strings.Contains(strings.Join(i.Permissions, "\n"), own("delete files in ~/Art")) {
 		t.Errorf("%+v", i)
 	}
 	r.on("p-p")
@@ -684,7 +701,7 @@ func TestMissingPaths(t *testing.T) {
 	r := newProbe(t, `{`+probePermissions+`}`, albums)
 	missing := func() []string { return r.get("p-p").Settings[0].Missing }
 	writeFile(t, r.home+"/Pictures/a.png", png1)
-	if got := missing(); !reflect.DeepEqual(got, []string{"~/Later"}) {
+	if got := missing(); !reflect.DeepEqual(got, []string{own("~/Later")}) {
 		t.Errorf("missing %q", got)
 	}
 	writeFile(t, r.home+"/Later/a.png", png1)
@@ -693,7 +710,7 @@ func TestMissingPaths(t *testing.T) {
 	}
 	r.ways("~/Later", readWays)
 	err := r.SetSetting("p-p", "albums", []string{"~/.ssh"})
-	if err == nil || strings.Contains(err.Error(), r.home) || !strings.Contains(err.Error(), "~/.ssh is where") {
+	if err == nil || strings.Contains(err.Error(), r.home) || !strings.Contains(err.Error(), own("~/.ssh is where")) {
 		t.Errorf("%v", err)
 	}
 }

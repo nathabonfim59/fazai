@@ -320,6 +320,10 @@ func (w *settingsWindow) create() (err error) {
 		w.view.ctls[s.id], w.view.ids[c], w.view.kinds[s.id] = c, s.id, s.kind
 		w.view.skin.dress(c)
 	}
+	// Windows takes the text made before a field for its name, but not for a list everywhere.
+	for id, name := range fieldNames(specs) {
+		w.view.names.set(w.view.ctls[id], accName, name)
+	}
 	w.view.skin.cue(w.view.ctls[ctlSearch], copybook.Text(copybook.SettingsModelSearch))
 	w.view.skin.cue(w.view.ctls[ctlLanguage], copybook.Text(copybook.SettingsLanguagePlaceholder))
 	return w.place()

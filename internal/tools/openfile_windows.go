@@ -3,13 +3,27 @@ package tools
 import (
 	"context"
 	"io/fs"
+	"path/filepath"
 	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/nathabonfim59/fazai/internal/winsys"
 )
 
 var procAssocIsDangerous = windows.NewLazySystemDLL("shlwapi.dll").NewProc("AssocIsDangerous")
+
+// realOpenPath is where p really is, so that the user reads that and not the name of a junction. A
+// drive letter given to a share stays: links on it are followed, and Windows makes no junction to a
+// share.
+func realOpenPath(p string) (string, error) {
+	real, err := winsys.Resolve(p)
+	if err == nil && strings.HasPrefix(real, `\\`) {
+		return filepath.EvalSymlinks(p)
+	}
+	return real, err
+}
 
 // platformOpenPath accepts a path on a local or mapped drive that names exactly one file: no share,
 // device, stream or name Windows would rewrite.

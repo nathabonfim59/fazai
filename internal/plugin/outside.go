@@ -88,6 +88,7 @@ func (h held) keep(st *diskState, decided, done []string) *diskState {
 	out.NeverKept = nil
 	out.Plugins, out.Folders = maps.Clone(st.Plugins), maps.Clone(st.Folders)
 	out.FoldersOff, out.Settings = maps.Clone(st.FoldersOff), maps.Clone(st.Settings)
+	out.Places = maps.Clone(st.Places)
 	for _, id := range h.more {
 		if slices.Contains(done, id) {
 			continue
@@ -99,6 +100,7 @@ func (h held) keep(st *diskState, decided, done []string) *diskState {
 			if out.BuiltInOff = without(out.BuiltInOff, id); slices.Contains(h.found.BuiltInOff, id) {
 				out.BuiltInOff = append(out.BuiltInOff, id)
 			}
+			put(&out.Places, id, reapply(h.found.Places[id], h.st.Places[id], st.Places[id], func(a, b agreedPlace) bool { return samePath(a.Path, b.Path) }))
 		}
 		put(&out.Folders, id, reapply(h.found.Folders[id], h.st.Folders[id], st.Folders[id], func(a, b userFolder) bool { return samePath(a.Path, b.Path) }))
 		put(&out.FoldersOff, id, reapply(h.found.FoldersOff[id], h.st.FoldersOff[id], st.FoldersOff[id], samePath))
@@ -154,9 +156,14 @@ func reapply[T comparable](list, before, after []T, same func(a, b T) bool) []T 
 }
 
 // view is all st says about one plugin, for comparing.
-func (st *diskState) view(id string) string {
+func (st *diskState) view(id string) string { return st.shown(id, st.Places[id]) }
+
+// without is view without where the folders lead.
+func (st *diskState) without(id string) string { return st.shown(id, nil) }
+
+func (st *diskState) shown(id string, places []agreedPlace) string {
 	c := st.choices(id)
-	data, err := json.Marshal([]any{st.Plugins[id], slices.Contains(st.BuiltInOff, id),
+	data, err := json.Marshal([]any{append([]agreedPlace{}, places...), st.Plugins[id], slices.Contains(st.BuiltInOff, id),
 		append([]userFolder{}, c.folders...), append([]string{}, c.off...), len(c.settings), c.settings})
 	if err != nil {
 		return ""
@@ -176,6 +183,7 @@ func guard(found, agreed *diskState) (*diskState, []string) {
 	st := *found
 	st.Plugins, st.Folders = maps.Clone(found.Plugins), maps.Clone(found.Folders)
 	st.FoldersOff, st.Settings = maps.Clone(found.FoldersOff), maps.Clone(found.Settings)
+	st.Places = maps.Clone(agreed.Places) // always: only a yes knows them
 	more := map[string]bool{}
 
 	for _, id := range agreed.BuiltInOff {
@@ -198,7 +206,7 @@ func guard(found, agreed *diskState) (*diskState, []string) {
 	for id, list := range found.Folders {
 		kept := slices.DeleteFunc(slices.Clone(list), func(f userFolder) bool {
 			return !slices.ContainsFunc(agreed.Folders[id], func(o userFolder) bool {
-				return o.Path == f.Path && o.Real == f.Real && (o.Write || !f.Write)
+				return o.Path == f.Path && o.Real == f.Real && o.ID == f.ID && (o.Write || !f.Write)
 			})
 		})
 		if len(kept) < len(list) {
@@ -214,6 +222,11 @@ func guard(found, agreed *diskState) (*diskState, []string) {
 				more[id] = more[id] || !gone(id)
 				st.switchFolder(id, o, true)
 			}
+		}
+	}
+	for id, list := range found.Places {
+		if slices.ContainsFunc(list, func(p agreedPlace) bool { return !slices.Contains(agreed.Places[id], p) }) {
+			more[id] = more[id] || !gone(id)
 		}
 	}
 	keep := func(id, key string, raw json.RawMessage) {
@@ -250,16 +263,48 @@ func givenPaths(raw json.RawMessage) []pathEntry {
 	return slices.DeleteFunc(list, func(e pathEntry) bool { return !wider(e.Access, core.PathNone) })
 }
 
-// copied makes the copy what is in effect. Call it with the lock held.
-func (d disk) copied() error {
-	h, err := d.compare()
+// begin makes the copy what is in effect, and keeps where the folders of the plugins that come with
+// fazai lead, the first time each is there: those plugins are on without a question. One that leads
+// somewhere else than its name says waits for a yes, in plugins.json: a link could be there before
+// fazai first ran, or since the copy was deleted. Call it with the plugin folder locked.
+func (m *Manager) begin() error {
+	lookAgain()
+	h, err := m.disk.compare()
 	if err != nil {
 		return err
 	}
-	if len(h.more) > 0 && d.outside != nil {
-		d.outside(h)
+	st := *h.st
+	var ask []func(*diskState)
+	added := false
+	for _, id := range m.builtInIDs() {
+		r := m.readBuiltIn(id, h.st)
+		if r.b == nil || !r.enabled {
+			continue
+		}
+		now, err := m.placesNow(r.b.manifest, r.you)
+		if err != nil {
+			m.log.Warn("a plugin that comes with fazai doesn't get all of its folders", "plugin", id, "err", err)
+		}
+		for _, p := range now {
+			switch {
+			case r.you.place(p.Path).Real != "":
+			case leads(m.opt.Home, p.Path, p.Real) == "":
+				st.setPlace(id, p)
+				added = true
+			default:
+				ask = append(ask, func(file *diskState) { file.setPlace(id, p) })
+			}
+		}
 	}
-	return d.write(agreedFile, h.st.marked(h, h.more))
+	file := h.keep(&st, nil, nil)
+	for _, add := range ask {
+		add(file)
+	}
+	_, more := guard(file, &st)
+	if err := m.disk.write(agreedFile, st.marked(h, more)); err != nil || !added && len(ask) == 0 {
+		return err
+	}
+	return m.disk.write(stateFile, file)
 }
 
 // occupy marks the folder as used by a running fazai, until the file is closed.
@@ -286,15 +331,18 @@ func (d disk) free() error {
 		return err
 	}
 	defer f.Close()
-	ok, err := tryLock(f)
-	if err != nil {
-		return err
+	for range 10 { // another command line may be looking at it right now
+		ok, err := tryLock(f)
+		if err != nil {
+			return err
+		}
+		if ok {
+			unlock(f)
+			return nil
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
-	if !ok {
-		return errRunning
-	}
-	unlock(f)
-	return nil
+	return errRunning
 }
 
 // Outside is a change to plugins.json that fazai didn't make and that gives plugins more.
@@ -314,18 +362,14 @@ func (m *Manager) noteOutside(h held) {
 	if known {
 		return
 	}
-	never := len(h.never) == len(h.more)
-	title := "Taking over a change to your plugins"
-	if never {
-		title = "Keeping your plugins"
-	}
-	m.log.Warn("plugins.json gives more than fazai knows the user agreed to; that doesn't count", "no copy", never, "plugins", strings.Join(h.more, ", "))
+	m.log.Warn("plugins.json gives more than fazai knows the user agreed to; that doesn't count", "no copy", len(h.never) > 0, "plugins", strings.Join(h.more, ", "))
 	if m.opt.Outside == nil {
 		return
 	}
+	title, text, asked := m.outsideText(h)
 	go m.opt.Outside(Outside{
-		Change: tools.Change{Title: title, Detail: m.outsideText(h.found, h.more, never),
-			Run: func(context.Context) error { return m.adopt(h) }},
+		Change: tools.Change{Title: title, Detail: text,
+			Run: func(context.Context) error { return m.adopt(h, asked) }},
 		Drop: func() error {
 			return m.disk.locked(m.ctx, func() error {
 				now, err := m.disk.compare()
@@ -333,7 +377,15 @@ func (m *Manager) noteOutside(h held) {
 					return err
 				}
 				m.forgetOutside()
-				return m.disk.settle(now.st, nil, h.open(now, h.more))
+				ids := h.open(now, h.more)
+				for _, id := range ids {
+					for _, p := range now.unplaced(id) {
+						if m.isBuiltIn(id) { // else it would be asked again at every start
+							now.st.switchFolder(id, p.Path, true)
+						}
+					}
+				}
+				return m.disk.settle(now.st, nil, ids)
 			})
 		},
 	})
@@ -346,24 +398,60 @@ func (m *Manager) forgetOutside() {
 	m.mu.Unlock()
 }
 
-func (m *Manager) outsideText(found *diskState, ids []string, never bool) string {
+// manifestIn is the plugin.json of id as st has it, nil when it can't be read, and whether it is on.
+func (m *Manager) manifestIn(st *diskState, id string) (mf *Manifest, on bool) {
+	on = !slices.Contains(st.BuiltInOff, id)
+	if e := st.Plugins[id]; e != nil {
+		on = e.Enabled
+		if src, err := m.disk.source(id, e); err == nil {
+			mf = src.manifest
+		}
+	} else if r := m.readBuiltIn(id, st); r.b != nil {
+		mf = r.b.manifest
+	}
+	return mf, on
+}
+
+// linked reports whether a plugin that comes with fazai waits only because its folders lead
+// somewhere else than their names say: see begin.
+func (m *Manager) linked(h held, id string) bool {
+	return m.isBuiltIn(id) && len(h.unplaced(id)) > 0 && h.found.without(id) == h.st.without(id) &&
+		!slices.ContainsFunc(h.found.Places[id], func(p agreedPlace) bool {
+			return !slices.Contains(h.st.Places[id], p) && !slices.Contains(h.unplaced(id), p)
+		})
+}
+
+// unplaced are the places in plugins.json for folders the user hasn't agreed to a place for.
+func (h held) unplaced(id string) []agreedPlace {
+	you := h.st.choices(id)
+	return slices.DeleteFunc(slices.Clone(h.found.Places[id]), func(p agreedPlace) bool { return you.place(p.Path).Real != "" })
+}
+
+// outsideText is the question, and where the folders in it lead.
+func (m *Manager) outsideText(h held) (title, text string, at map[string][]agreedPlace) {
+	places, found, after := map[string][]agreedPlace{}, h.found, ""
+	linked, never := true, true
+	for _, id := range h.more {
+		is := m.linked(h, id)
+		linked = linked && is
+		never = never && (is || slices.Contains(h.never, id))
+	}
 	var b strings.Builder
-	if never {
+	switch {
+	case linked:
+		title = "Using folders that lead somewhere else"
+		b.WriteString("Folders of plugins that come with fazai lead somewhere else than their names say:")
+		after = "\nUse them there? If you didn't make them lead there, say no: then those folders are switched off."
+	case never:
+		title = "Keeping your plugins"
 		b.WriteString("fazai now keeps its own copy of what you agreed to for your plugins, and has none yet. In plugins.json you had chosen this:")
-	} else {
+		after = "\nKeep it? If you didn't choose it, say no: then none of it counts."
+	default:
+		title = "Taking over a change to your plugins"
 		b.WriteString("The file plugins.json was changed or deleted, and not by fazai. If that wasn't you, say no. It would give this:")
 	}
-	for _, id := range ids {
-		var mf *Manifest
-		on := !slices.Contains(found.BuiltInOff, id)
-		if e := found.Plugins[id]; e != nil {
-			on = e.Enabled
-			if src, err := m.disk.source(id, e); err == nil {
-				mf = src.manifest
-			}
-		} else if r := m.readBuiltIn(id, found); r.b != nil {
-			mf = r.b.manifest
-		}
+	for _, id := range h.more {
+		mf, on := m.manifestIn(found, id)
 		state := "off"
 		if on {
 			state = "on"
@@ -372,16 +460,20 @@ func (m *Manager) outsideText(found *diskState, ids []string, never bool) string
 			fmt.Fprintf(&b, "\nThe plugin with the id %s, %s. Its files can't be read.", clip(id, 40), state)
 			continue
 		}
-		fmt.Fprintf(&b, "\n“%s”, id %s, %s.\n%s", mf.Name, id, state, mayText(mf, m.opt.Home, found.choices(id)))
+		you, err := m.asking(mf, found.choices(id))
+		places[id] = you.places
+		fmt.Fprintf(&b, "\n“%s”, id %s, %s.\n%s", mf.Name, id, state, mayText(mf, m.opt.Home, you))
+		if err != nil {
+			fmt.Fprintf(&b, "\nNever this: %s", strings.ReplaceAll(err.Error(), "\n", "; "))
+		}
 	}
-	if never {
-		b.WriteString("\nKeep it? If you didn't choose it, say no: then none of it counts.")
-	}
-	return b.String()
+	b.WriteString(after)
+	return title, b.String(), places
 }
 
 // adopt takes over what h found, after a yes. What changed since isn't what the user said yes to.
-func (m *Manager) adopt(h held) error {
+// asked is where the folders in the question led.
+func (m *Manager) adopt(h held, asked map[string][]agreedPlace) error {
 	found, ids := h.found, h.more
 	m.opMu.Lock()
 	defer m.opMu.Unlock()
@@ -406,6 +498,16 @@ func (m *Manager) adopt(h held) error {
 			}
 			st.forget(id)
 			you := found.choices(id)
+			if mf, _ := m.manifestIn(found, id); mf != nil {
+				lookAgain()
+				now, _ := m.placesNow(mf, you) // what is refused gets no place, and so no access
+				if !samePlaces(now, asked[id]) {
+					m.forgetOutside()
+					_, _ = m.disk.load() // asks about what there is now
+					return errPlacesChanged
+				}
+				st.setPlaces(id, now)
+			}
 			for _, f := range you.folders {
 				if err := st.addFolder(id, f); err != nil {
 					return err

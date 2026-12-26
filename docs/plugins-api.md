@@ -40,7 +40,7 @@ A plugin is a folder, or a `.zip` of one, with a `plugin.json` and Lua code. The
 | `http` | Requests to these exact hosts, over https. `*.example.com` allows its subdomains. A host may have a port. `http://localhost:PORT` and `http://127.0.0.1:PORT` can be listed for programs on this computer. A redirect to a host that isn't listed is refused. |
 | `commands` | Running these programs. Each entry is the start of a command, split at spaces: `ffmpeg -i` allows `{"ffmpeg","-i",…}` only. No shell is involved, and shells, `sudo` and interpreters (`sh`, `bash`, `python`, `node`, …) can't be listed. For anything else, call the `run_command` tool, which asks the user. |
 | `secrets` | Reading these values, which the user sets with `fazai plugin secret <id> <NAME>`. |
-| `read`, `write` | Files under these folders. `write` includes `read`. Links that lead out are refused. The plugin's own data folder is always allowed. The user can switch any of them off, so handle the error. For folders the user should choose, use a [setting](#settings) of type `paths` instead. |
+| `read`, `write` | Files under these folders. `write` includes `read`. Links that lead out are refused. Write the paths with `/`: that works on every system. A full path such as `/mnt/films` or `D:/Films` gives nothing on a system that doesn't have it. `.` and `..`, the root of a disk and the whole home folder aren't accepted, nor are places of keys, passwords and browser profiles, or a folder that holds one, such as `~/.config`. The settings of another program, such as `~/.config/app`, are accepted, and the user is told. What the user agrees to is where the folder is at that time: if it leads somewhere else later, it gives an error until they agree again. The plugin's own data folder is always allowed. The user can switch any of them off, so handle the error. For folders the user should choose, use a [setting](#settings) of type `paths` instead. |
 | `tools` | Calling these fazai tools with `fazai.call`. `"*"` allows all of them, those of other plugins too. `plugin:notes` allows the tools of the plugin `notes`. Approvals and takeover work as for the agent. |
 | `ui` | Showing views. |
 | `html` | Showing its own HTML pages, with `ui`. The user also has to turn on *Custom HTML screens* in the settings; it is off by default. |
@@ -237,7 +237,7 @@ Unless it says otherwise, a function that fails raises an error; use `pcall` to 
 | `fazai.which(name)` | The path of a program named in `commands`, or nil. |
 | `fazai.http(req)` | `{ url, method, headers, body, json, form, timeout, save_to }`. Returns `{ status, headers, body }`, headers in lower case. `json` is encoded and sent; `save_to` writes the answer to a file and returns `path` instead of `body`. Bodies are 8 MB at most, 512 MB with `save_to`. |
 | `fazai.secret(name)` | The value, or nil when the user hasn't set it. In whatever the plugin returns, logs, notifies or raises, fazai replaces a value of 4 characters or more with `•••`, also in the answer to `fazai plugin send`. |
-| `fazai.read(path)`, `fazai.write(path, text)` | A whole file, 8 MB at most. `write` makes missing folders. A path that isn't absolute is in the plugin's data folder; `~/` works. So a path the user says, such as `decks/french`, needs a base: put `~/` in front yourself when it starts with neither `/` nor `~`. Programs are never written: folders of `PATH` and the code of linked plugins are refused, whatever the permissions. |
+| `fazai.read(path)`, `fazai.write(path, text)` | A whole file, 8 MB at most. `write` makes missing folders. A path that isn't absolute is in the plugin's data folder; `~/` works. So a path the user says, such as `decks/french`, needs a base: put `~/` in front yourself when it starts with neither `/` nor `~`, nor a drive such as `C:`. Programs are never written: folders of `PATH`, fazai's own, the code of linked plugins and [what runs by itself](./plugins.md#folders) are refused, whatever the permissions. |
 | `fazai.edit(path, old, new)` | Replaces `old`, which has to be in the file exactly once. |
 | `fazai.list(path)` | `{ { name, dir, size, modified }, … }` sorted by name. `size` is in bytes, `modified` in seconds since 1970, as `os.time()`. |
 | `fazai.stat(path)` | `{ name, dir, size, modified }` of one file or folder, or nil when it doesn't exist. |
@@ -254,7 +254,7 @@ Unless it says otherwise, a function that fails raises an error; use `pcall` to 
 | `fazai.sleep(seconds)` | Waits, 60 at most. |
 | `fazai.log(...)` | Writes to fazai's log, marked with the plugin's id. |
 | `fazai.id`, `fazai.tool_name("make")` | This plugin's id, and a tool's name as the agent sees it (`video_maker_make`). |
-| `fazai.data_dir`, `fazai.plugin_dir`, `fazai.home`, `fazai.os` | Folders, and `linux`, `darwin` or `windows`. |
+| `fazai.data_dir`, `fazai.plugin_dir`, `fazai.home`, `fazai.os` | Folders, and `linux`, `darwin` or `windows`. The folders have `\` in them on Windows, where `/` works too. |
 
 ### Folders the user names
 
@@ -271,7 +271,7 @@ end
 ```
 
 - It returns true, also when the plugin may already do that, or `false, "refused"` when the user said no or didn't answer.
-- Otherwise it raises `{ kind, message }`, as `fazai.call` does. `missing`: there is no such file or folder. `off_limits`: no plugin gets it, and the user wasn't asked: the home folder itself, system folders, hidden folders in the home folder, and places with keys, passwords or browser profiles, also through links; for writing also the folders of `PATH`. `stopped`: the user took over or cancelled. `failed`: anything else.
+- Otherwise it raises `{ kind, message }`, as `fazai.call` does. `missing`: there is no such file or folder. `off_limits`: no plugin gets it, and the user wasn't asked: the home folder itself, system folders, hidden folders in the home folder, and places with keys, passwords or browser profiles, also through links; for writing also the folders of `PATH` and what runs by itself. `stopped`: the user took over or cancelled. `failed`: anything else.
 - For a file it is about the folder it is in. To save a file that doesn't exist yet, ask for its folder.
 - Leave to read is never leave to write: that is a question of its own. Both are asked in yolo mode too, once for each folder, and count until the user takes them back in the settings or with `fazai plugin folder <id> remove <folder>`.
 - For a folder of `permissions` that the user switched off, it asks too, and a yes switches it back on.

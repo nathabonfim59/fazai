@@ -173,6 +173,24 @@ func TestSettingsExternalChangeAndNotice(t *testing.T) {
 	}
 }
 
+func TestSettingsFieldNames(t *testing.T) {
+	for name, specs := range map[string][]ctlSpec{"as they read": settingsControls(), "as they are made": creationOrder(settingsControls())} {
+		names := fieldNames(specs)
+		for id, want := range map[ctlID]copybook.Key{
+			ctlSearch: copybook.SettingsModelSearch, ctlModels: copybook.SettingsModelList, ctlLanguage: copybook.SettingsLanguage,
+			ctlFollowUp: copybook.SettingsFollowUp, ctlVoiceEN: copybook.SettingsVoiceEnglish, ctlVoicePT: copybook.SettingsVoicePortuguese,
+		} {
+			if names[id] != copybook.Text(want) {
+				t.Errorf("%s: control %d is called %q, want %q", name, id, names[id], copybook.Text(want))
+			}
+			delete(names, id)
+		}
+		for id, n := range names {
+			t.Errorf("%s: a field nobody checked: %d, called %q", name, id, n)
+		}
+	}
+}
+
 func TestSettingsModelList(t *testing.T) {
 	c, m, _ := newForm(t)
 	if !slices.Equal(c.asked, []core.AgentKind{core.AgentClaude}) {

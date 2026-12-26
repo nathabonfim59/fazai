@@ -2,7 +2,7 @@ package system
 
 import (
 	"math"
-	"path/filepath"
+	"path"
 	"slices"
 	"strings"
 
@@ -139,8 +139,8 @@ const maxSocketPath = 107
 // speechdSocket is where speech-dispatcher listens: what SPEECHD_ADDRESS says if that is a Unix
 // socket, else its default. A network address is ignored, for the text would leave in the clear.
 func speechdSocket(address, runtimeDir string) string {
-	if path, ok := strings.CutPrefix(address, "unix_socket:"); ok && filepath.IsAbs(path) && len(path) <= maxSocketPath {
-		return path
+	if p, ok := strings.CutPrefix(address, "unix_socket:"); ok && path.IsAbs(p) && len(p) <= maxSocketPath {
+		return p
 	}
-	return filepath.Join(runtimeDir, "speech-dispatcher", "speechd.sock")
+	return path.Join(runtimeDir, "speech-dispatcher", "speechd.sock")
 }

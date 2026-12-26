@@ -163,7 +163,12 @@ func (m *Manager) prepareCreate(ctx context.Context, raw json.RawMessage) (tools
 		detail = fmt.Sprintf("REPLACE the installed plugin %s, version %s, and turn on the new one: ", mf.ID, version)
 	}
 	detail += fmt.Sprintf("“%s”, id %s, version %s.\n", mf.Name, mf.ID, mf.Version)
-	s := sentences(mf, m.opt.Home, m.choices(mf.ID), true) // it keeps what the user chose
+	you, err := m.asking(mf, m.choices(mf.ID)) // it keeps what the user chose
+	if err != nil {
+		return none, err
+	}
+	agree.places = you.places
+	s := sentences(mf, m.opt.Home, you, true)
 	if len(s) > 0 {
 		detail += "It will be allowed to:\n• " + strings.Join(s, "\n• ") + "\n"
 	} else {

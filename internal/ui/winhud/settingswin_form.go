@@ -336,6 +336,44 @@ func creationOrder(specs []ctlSpec) []ctlSpec {
 	return out
 }
 
+// mutedText reports the texts that explain the control beside them.
+func mutedText(id ctlID) bool {
+	switch id {
+	case ctlApplied, ctlAgentHint, ctlEffortHint, ctlApprovalsHint, ctlTakeoverHint, ctlLanguageHint, ctlFollowUpHint,
+		ctlSpeakStepsHint, ctlSpeakRepliesHint, ctlSpeakLocalHint, ctlSpeakEngineHint, ctlVoiceENHint, ctlVoicePTHint, ctlVoicesHidden, ctlOverlayHint, ctlEdgeHint, ctlThemeHint, ctlHTMLHint, ctlTalkHint, ctlTypeHint, ctlStartHint:
+		return true
+	}
+	return false
+}
+
+// plainLabel is a label without its Alt mnemonic, which macOS does not have. A mnemonic's "&" is
+// right before its letter; one between spaces is text.
+func plainLabel(s string) string {
+	for i := 0; i+1 < len(s); i++ {
+		if s[i] == '&' && s[i+1] != ' ' {
+			return s[:i] + s[i+1:]
+		}
+	}
+	return s
+}
+
+// fieldNames is what the fields and lists are called, for assistive technology: they show no name of
+// their own.
+func fieldNames(specs []ctlSpec) map[ctlID]string {
+	m, before := map[ctlID]string{}, ""
+	for _, s := range specs {
+		switch s.kind {
+		case kindEdit, kindList:
+			m[s.id] = before
+		case kindText:
+			if !mutedText(s.id) {
+				before = plainLabel(s.text)
+			}
+		}
+	}
+	return m
+}
+
 // ctlState is what the view decides about one control. text applies only when setText is set,
 // so fixed labels are left alone.
 type ctlState struct {

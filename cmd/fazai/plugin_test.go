@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -73,6 +74,7 @@ func (p *pluginRun) want(part string, args ...string) {
 	if err != nil {
 		p.t.Fatalf("%v: %v", args, err)
 	}
+	part = regexp.MustCompile(`~(/\w+)+`).ReplaceAllStringFunc(part, filepath.FromSlash) // as this system writes it
 	if !strings.Contains(out, part) {
 		p.t.Errorf("%v: %q, want %q", args, out, part)
 	}

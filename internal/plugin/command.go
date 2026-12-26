@@ -9,11 +9,14 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
+	"github.com/nathabonfim59/fazai/internal/browser"
 	"github.com/nathabonfim59/fazai/internal/ownproc"
 	"github.com/nathabonfim59/fazai/internal/tools"
+	"github.com/nathabonfim59/fazai/internal/winsys"
 )
 
 const (
@@ -148,10 +151,24 @@ func (r *runner) resolve(name string) (path string, env []string, err error) {
 	return "", nil, fmt.Errorf("%s isn't installed, or isn't in a folder of PATH fazai trusts", name)
 }
 
+// realProgram is where p leads. An app execution alias of Windows can't be opened as a file, so only
+// its folder is followed: see behindAlias.
+func realProgram(p string) (string, error) {
+	real, err := winsys.Resolve(p)
+	if err == nil {
+		return real, nil
+	}
+	if target, aerr := behindAlias(p); aerr != nil || target == p {
+		return "", err
+	}
+	dir, err := winsys.Resolve(filepath.Dir(p))
+	return filepath.Join(dir, filepath.Base(p)), err
+}
+
 // checkProgram looks at the file behind the name: a link called "notes" to bash is still bash,
 // and a program the plugin could have written itself is not the one the user agreed to.
 func (r *runner) checkProgram(name, p string) error {
-	real, err := filepath.EvalSymlinks(p)
+	real, err := realProgram(p)
 	if err != nil {
 		return fmt.Errorf("can't resolve %s: %w", name, err)
 	}
@@ -170,6 +187,7 @@ func (r *runner) checkProgram(name, p string) error {
 			dirs = append(dirs, g.real)
 		}
 	}
+	real = realPath(real) // what an alias starts
 	for _, d := range dirs {
 		if inside(realPath(d), real) || inside(d, p) {
 			return fmt.Errorf("%w: %s is in a folder this plugin can write to", errDenied, name)
@@ -178,7 +196,35 @@ func (r *runner) checkProgram(name, p string) error {
 	return nil
 }
 
-// programFolders are those of PATH, trusted or not, and the ones environment adds.
+// ownFolders are where fazai runs from, with the programs that watch over commands and speak, and the
+// browser extension, wherever that is.
+var ownFolders = sync.OnceValue(func() []string {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil
+	}
+	return ownFoldersOf(exe, realPath(exe))
+})
+
+func ownFoldersOf(exes ...string) []string {
+	var out []string
+	for _, exe := range exes {
+		dir := filepath.Dir(exe)
+		out = append(out, dir, filepath.Join(dir, "..", "lib", "fazai"))
+		if ext := browser.ExtensionDir(exe); ext != "" {
+			out = append(out, ext)
+		}
+		for up := dir; up != filepath.Dir(up); up = filepath.Dir(up) {
+			if strings.HasSuffix(strings.ToLower(up), ".app") {
+				out = append(out, up)
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// programFolders are those of PATH, trusted or not, the ones environment adds, and fazai's own.
 func programFolders(environ []string, home string) []string {
 	list := filepath.SplitList(systemPath())
 	for _, kv := range environ {
@@ -189,6 +235,7 @@ func programFolders(environ []string, home string) []string {
 	if runtime.GOOS != "windows" {
 		list = append(list, filepath.Join(home, ".local/bin"), "/usr/local/bin", "/opt/homebrew/bin")
 	}
+	list = append(list, ownFolders()...)
 	return slices.DeleteFunc(list, func(d string) bool { return !filepath.IsAbs(d) })
 }
 

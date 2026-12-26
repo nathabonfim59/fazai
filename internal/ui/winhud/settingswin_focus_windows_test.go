@@ -135,7 +135,15 @@ func TestSettingsWindowFieldsAreNamedByTheirLabels(t *testing.T) {
 			ctlLanguage: ctlLanguageLabel, ctlFollowUp: ctlFollowUpLabel,
 		} {
 			want := strings.ReplaceAll(windowTextOf(v.ctls[label]), "&", "")
-			if got := accessibleName(t, v.ctls[field]); got != want {
+			given := v.names.given[accKey{v.ctls[field], accName}]
+			if given != want {
+				t.Errorf("control %d was given the name %q, want %q", field, given, want)
+			}
+			got := accessibleName(t, v.ctls[field])
+			if got == "" && windows.NewLazySystemDLL("ntdll.dll").NewProc("wine_get_version").Find() == nil {
+				continue // Wine keeps no given names, and has none for a list
+			}
+			if got != want {
 				t.Errorf("control %d is named %q, want %q", field, got, want)
 			}
 		}

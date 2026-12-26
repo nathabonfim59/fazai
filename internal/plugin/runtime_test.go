@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -241,7 +242,7 @@ func TestWedged(t *testing.T) {
 	r := newRig(t, func(o *Options) {
 		o.RunProcess = func(context.Context, tools.Cmd) (tools.CmdResult, error) { <-block; return tools.CmdResult{}, nil }
 	}).start()
-	r.add("stuck", `{"commands":["ls"]}`, `fazai.tool { name = "t", description = "d", run = function() fazai.run({"ls"}) end }
+	r.add("stuck", `{"commands":["`+anyProgram+`"]}`, `fazai.tool { name = "t", description = "d", run = function() fazai.run({"`+anyProgram+`"}) end }
 fazai.phrase { match = "stuck", run = print }`)
 	r.add("fine", `{}`, `fazai.tool { name = "t", description = "d", run = function() return "ok" end }`)
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
@@ -623,7 +624,7 @@ fazai.tool { name = "no", description = "d", run = function() return tostring(fa
 		t.Error("the secret leaked")
 	}
 	st, err := os.Stat(r.state + "/plugins/secrets/key.json")
-	if err != nil || st.Mode().Perm() != 0o600 {
+	if err != nil || st.Mode().Perm() != 0o600 && runtime.GOOS != "windows" {
 		t.Error(st, err)
 	}
 	if err := r.Remove("key"); err != nil {

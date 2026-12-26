@@ -62,6 +62,9 @@ type diskState struct {
 	// FoldersOff are those the user switched off, as full paths. They stay when a new version
 	// doesn't ask for them any more: what is in one stays out of reach as well.
 	FoldersOff map[string][]string `json:"folders_off,omitempty"`
+	// Places is where the folders of plugin.json, and the defaults of settings, led when the user
+	// agreed to them. Without one there is no access.
+	Places map[string][]agreedPlace `json:"places,omitempty"`
 	// Settings are the values the user chose, by plugin and key. A list of paths is a []pathEntry.
 	Settings map[string]map[string]json.RawMessage `json:"settings,omitempty"`
 }
