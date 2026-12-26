@@ -70,9 +70,26 @@ func (c steadyCore) Subscribe() (<-chan core.Event, func()) {
 	return out, stop
 }
 
-// TestLiveCPU prints what the moving capsule costs. It holds the figure to nothing: under Wine it
-// was 13% of a core while thinking and 16% while listening, and how much of that is Wine's own
-// drawing only a real Windows can tell. The process holds the HUD and the scripted core, no more.
+// countedWindow is the capsule's window, counting its pictures. Without them a low figure could just
+// mean that nothing moved.
+type countedWindow struct {
+	*hudWindow
+	pictures int
+}
+
+func (w *countedWindow) present(c *canvas, x, y int) error {
+	w.pictures++
+	return w.hudWindow.present(c, x, y)
+}
+
+func (w *countedWindow) presentPart(c *canvas, x, y int, part pxRect) error {
+	w.pictures++
+	return w.hudWindow.presentPart(c, x, y, part)
+}
+
+// TestLiveCPU prints what the moving capsule costs and holds it to nothing: under Wine much of it
+// is Wine's own drawing, so only a real Windows can tell. The process holds the HUD and the scripted
+// core, no more.
 func TestLiveCPU(t *testing.T) {
 	wintest.RequireLiveInput(t)
 	if err := win32.EnableDPIAwareness(); err != nil {
@@ -114,14 +131,24 @@ func TestLiveCPU(t *testing.T) {
 			}
 		}
 	}
+	seen := &countedWindow{}
+	onHUDThread(t, h, func() {
+		seen.hudWindow = h.loop.passive.ops.(*hudWindow)
+		h.loop.passive.ops = seen
+	})
+	pictures := func() (n int) {
+		onHUDThread(t, h, func() { n = seen.pictures })
+		return n
+	}
 	const span = 5 * time.Second
 	measure := func(name string) {
 		time.Sleep(time.Second) // it has grown to its size
-		from, start := processCPU(t), time.Now()
+		drawn, from, start := pictures(), processCPU(t), time.Now()
 		time.Sleep(span)
 		used, took := processCPU(t)-from, time.Since(start)
-		t.Logf("CPU while %s: %v in %v, %.1f%% of one core (%d cores)", name, used.Round(time.Millisecond),
-			took.Round(time.Millisecond), 100*used.Seconds()/took.Seconds(), runtime.NumCPU())
+		drawn = pictures() - drawn
+		t.Logf("CPU while %s: %v in %v, %.1f%% of one core (%d cores), %d pictures drawn", name, used.Round(time.Millisecond),
+			took.Round(time.Millisecond), 100*used.Seconds()/took.Seconds(), runtime.NumCPU(), drawn)
 	}
 
 	fc.Listen()
