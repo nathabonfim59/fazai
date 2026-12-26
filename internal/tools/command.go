@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -341,7 +342,7 @@ func runCommandDef() *toolDef {
 				return Prepared{}, fmt.Errorf("tools: run_command: %w", err)
 			}
 			cmdline, argv := sh.line, sh.argv
-			timeout := defaultCommandTimeout
+			timeout := cmp.Or(sh.limit, defaultCommandTimeout)
 			if _, ok := args["timeout_seconds"]; ok {
 				n := argInt(args, "timeout_seconds")
 				if n < 1 || n > maxCommandTimeoutSecs {
@@ -383,10 +384,11 @@ func runCommandDef() *toolDef {
 
 // shellRun is a command as one shell gets it.
 type shellRun struct {
-	title string   // names the shell in the approval
-	line  string   // the text to approve, exactly as it runs
-	argv  []string // what is started
-	late  string   // what to say when it runs out of time, beyond that it did
+	title string        // names the shell in the approval
+	line  string        // the text to approve, exactly as it runs
+	argv  []string      // what is started
+	late  string        // what to say when it runs out of time, beyond that it did
+	limit time.Duration // when no time is given, if not defaultCommandTimeout
 }
 
 // systemShell is line for the system's own shell.

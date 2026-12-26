@@ -265,6 +265,15 @@ func TestShellIsNamedInTheApproval(t *testing.T) {
 			t.Errorf("%q: %+v, %v", shell, p.Step, err)
 		}
 	}
+	for limit, args := range map[string]map[string]any{
+		"30s":   {"command": "echo 1"},
+		"2m0s":  {"command": "echo 1", "shell": "powershell"},
+		"1m30s": {"command": "echo 1", "shell": "powershell", "timeout_seconds": 90},
+	} {
+		if p, err := preparePowerShell(t, args); err != nil || !strings.Contains(p.Step.How, ", stops after "+limit+", in ") {
+			t.Errorf("%v: %q, %v", args, p.Step.How, err)
+		}
+	}
 	p, err := preparePowerShell(t, map[string]any{"command": "echo 1\r\necho 2", "shell": "powershell"})
 	if err != nil || p.Step.Detail != "echo 1\necho 2" {
 		t.Errorf("%+v, %v", p.Step, err)

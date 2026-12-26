@@ -66,7 +66,7 @@ func shellFor(name, line string) (shellRun, error) {
 		if _, err := os.Stat(exe); err != nil {
 			return shellRun{}, fmt.Errorf("Windows PowerShell isn't on this computer: %w", err)
 		}
-		return shellRun{title: powerShellTitle, line: text, argv: powerShellArgv(exe, modules, text), late: powerShellLate}, nil
+		return shellRun{title: powerShellTitle, line: text, argv: powerShellArgv(exe, modules, text), late: powerShellLate, limit: powerShellLimit}, nil
 	}
 	return shellRun{}, fmt.Errorf(`shell must be "cmd" or "powershell", got %q`, name)
 }

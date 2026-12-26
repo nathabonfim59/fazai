@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 )
 
 // What run_command does to a command for Windows PowerShell 5.1, the named second shell on Windows.
@@ -12,6 +13,10 @@ import (
 
 // powerShellTitle is how an approval names the shell.
 const powerShellTitle = "Windows PowerShell"
+
+// powerShellLimit is how long a script may run when the agent doesn't say. Loading a module counts too:
+// Az.Accounts took 17 s on a fast machine, and finding it by one of its commands up to 36 s.
+const powerShellLimit = 2 * time.Minute
 
 // powerShellLate follows "Timed out". A name that isn't built in makes PowerShell read the modules it
 // knows nothing of yet, and some every time: AWSPowerShell alone took 18 s on a fast machine. From
