@@ -55,9 +55,12 @@ func TestMacViewFollowsTheContrast(t *testing.T) {
 	r.ctl.set(func(s *core.Status) { s.Settings.Theme = core.ThemeDark })
 	r.ctl.events <- core.Event{Kind: core.EvSettings}
 	v := r.showView(core.ViewWindow)
+	// A line of a colour: the soft edges of letters have every grey between the text and its ground.
 	has := func(c style.RGB) bool {
-		for i := 0; i < len(v.pix); i += 4 {
-			if v.pix[i] == c.B && v.pix[i+1] == c.G && v.pix[i+2] == c.R {
+		for i, n := 0, 0; i < len(v.pix); i += 4 {
+			if v.pix[i] != c.B || v.pix[i+1] != c.G || v.pix[i+2] != c.R {
+				n = 0
+			} else if n++; n == 50 {
 				return true
 			}
 		}
