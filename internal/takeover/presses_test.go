@@ -95,6 +95,12 @@ func TestPressesNeedAWatcher(t *testing.T) {
 	if p.Ready() == nil {
 		t.Fatal("ready with nothing watching")
 	}
+	starting := newHookSink(time.Now)
+	activeHooks.Store(starting)
+	if p.Ready() == nil {
+		t.Error("ready before the hooks are in")
+	}
+	activeHooks.Store(nil)
 	b := newFakeTap()
 	ctx, cancel := context.WithCancel(t.Context())
 	ended := make(chan error, 1)

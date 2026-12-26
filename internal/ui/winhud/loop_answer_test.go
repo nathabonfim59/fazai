@@ -110,6 +110,24 @@ func TestAnswerKeysRefuse(t *testing.T) {
 			r.ov.guard(false)
 			r.l.settle()
 		},
+		"a press from before a guard that comes after it": func(r *loopRig, h *fakeHands) {
+			old := r.plat.stamp()
+			r.plat.stamp()
+			r.ov.guard(true)
+			r.l.settle()
+			r.ov.guard(false)
+			r.l.settle()
+			r.clock.advance(time.Second)
+			h.at[answerAllow] = r.clock.now()
+			r.passive().in(pointerAnswerKey, int(answerAllow), 0, old)
+			r.l.settle()
+		},
+		"a button that isn't on screen": func(r *loopRig, h *fakeHands) {
+			for _, tg := range r.l.targets {
+				tg.ops.(*loopSurface).visible = false
+			}
+			r.byHand(h, answerAllow)
+		},
 		"another question by then": func(r *loopRig, h *fakeHands) {
 			h.at[answerAllow] = r.clock.now()
 			r.passive().in(pointerAnswerKey, int(answerAllow), 0, r.plat.stamp())
