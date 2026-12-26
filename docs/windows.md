@@ -181,7 +181,7 @@ A full screen takes the keyboard when it opens, and gives it back while fazai wo
 
 An animated WebP shows its first frame.
 
-[HTML screens](./plugins.md#html-screens) use the Microsoft Edge WebView2 Runtime, version 125 or later. Windows 11 comes with it, and most Windows 10 computers have it. If it is missing or too old, the settings window says so, and Microsoft offers it for free. The screens are as closed off as on Linux: each one runs in a private browser of its own that can't reach the network, and what it leaves is deleted when it closes. Each time, fazai first checks that a page can't get out. If one could, it shows no HTML screens and says why. They also stay off when a policy or an environment variable changes how WebView2 runs, because that could open them up.
+[HTML screens](./plugins.md#html-screens) use the Microsoft Edge WebView2 Runtime, version 125 or later. Windows 11 comes with it, and most Windows 10 computers have it. If it is missing or too old, the settings window says so, and Microsoft offers it for free. The screens are as closed off as on Linux: each one runs in a private browser of its own that can't reach the network, and what it leaves is deleted when it closes. A page can't write to the clipboard; your own copy and paste keys work in it. Each time, fazai first checks that a page can't get out. If one could, it shows no HTML screens and says why. They also stay off when a policy or an environment variable changes how WebView2 runs, because that could open them up.
 
 So far HTML screens have only been tried under Wine, not on a real Windows.
 
