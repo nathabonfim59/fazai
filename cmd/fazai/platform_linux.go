@@ -25,20 +25,31 @@ func desktopBackends() backends {
 	windows := session.Windows
 	screen := &wayland.Screen{FocusedOutput: windows.FocusedOutput}
 	if h, ok := windows.(*hyprland.Client); ok {
-		screen.CheckCapture = h.CheckCapture
+		screen.CheckCapture, screen.CapturesUpright = h.CheckCapture, h.CapturesUpright
 	}
 	input := wayland.NewInput()
-	// NewInput goes by NIRI_SOCKET, which another compositor started inside niri inherits.
+	// NewInput goes by variables, which another compositor started inside niri inherits.
 	input.GlobalPointer = session.Name == "niri"
+	_, input.StepAside = windows.(*hyprland.Client)
 	return backends{Screen: screen, Input: input, Windows: windows, A11y: atspi.New(atspi.Config{Windows: windows})}
 }
 
 // desktopProbes checks the compositor protocols and the accessibility bus.
 func desktopProbes() []health.Probe {
 	return []health.Probe{
-		health.WaylandProbe(health.WaylandOptions{Capabilities: wayland.ProbeCapabilities}),
+		health.WaylandProbe(health.WaylandOptions{Capabilities: wayland.ProbeCapabilities, CaptureAsks: captureAsks}),
 		health.A11yProbe(dialA11y),
 	}
+}
+
+// captureAsks reports whether the compositor asks its user before fazai sees the screen.
+func captureAsks(ctx context.Context) bool {
+	h, ok := compositor.Find(os.Getenv).Windows.(*hyprland.Client)
+	if !ok {
+		return false
+	}
+	on, err := h.PermissionsEnforced(ctx)
+	return err == nil && on
 }
 
 // dialA11y connects to the accessibility bus and closes the connection at once.

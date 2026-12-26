@@ -20,6 +20,9 @@ type Screen struct {
 	// CheckCapture, when set, sees every capture and its error and has the last word on the
 	// error: some compositors answer with a picture that isn't the screen.
 	CheckCapture func(ctx context.Context, got desktop.Capture, err error) error
+	// CapturesUpright, when set, says whether the compositor turns the picture of a rotated output
+	// itself. The protocol leaves that to the client, and Hyprland does it since 0.57.
+	CapturesUpright func(ctx context.Context) bool
 
 	mu sync.Mutex
 }
@@ -102,7 +105,7 @@ func (s *Screen) capture(ctx context.Context, name string) (desktop.Capture, err
 	outs := s.describe(ctx, sess)
 	for i, o := range outs {
 		if (name == "" && o.Focused) || (name != "" && o.Name == name) {
-			img, err := sess.captureOutput(sess.outputs[i])
+			img, err := sess.captureOutput(sess.outputs[i], s.CapturesUpright != nil && s.CapturesUpright(ctx))
 			if err != nil {
 				return desktop.Capture{}, err
 			}
