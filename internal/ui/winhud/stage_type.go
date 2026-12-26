@@ -269,6 +269,19 @@ func colorsFor(light bool) viewColors {
 	}
 }
 
+// stronger is c for a system set to more contrast: words are black or white, as in fazai's other
+// windows (fz_ui_ink in cocoa), and every outline can be seen. What is chosen or done is black or
+// white too, since blue is too close to the stronger outlines.
+func (c viewColors) stronger(light bool) viewColors {
+	ink := style.RGB{R: 0xff, G: 0xff, B: 0xff}
+	if light {
+		ink = style.RGB{}
+	}
+	c.hairline, c.edge = c.edge, c.muted
+	c.text, c.muted, c.accent, c.accentText, c.primary, c.ok, c.warn = ink, ink, ink, ink, ink, ink, ink
+	return c
+}
+
 // mixed is a with the share t of b in it.
 func mixed(a, b style.RGB, t float64) style.RGB {
 	ch := func(x, y uint8) uint8 { return uint8(float64(x) + (float64(y)-float64(x))*t + 0.5) }
