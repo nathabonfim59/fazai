@@ -106,3 +106,28 @@ func TestStartupRefusals(t *testing.T) {
 		t.Errorf("still on after turning it off: %+v", v)
 	}
 }
+
+// The click that brings the window back, which looks, may be the one on the switch.
+func TestStartupSetDuringALook(t *testing.T) {
+	r := newStartupRig(t)
+	r.Look()
+	r.settle()
+	r.Look()
+	r.Set(true)
+	if v := r.View(); !v.On {
+		t.Errorf("while it waits: %+v", v)
+	}
+	if v := r.settle(); !v.On {
+		t.Errorf("the change was lost: %+v", v)
+	}
+	if st, _ := r.host.State(t.Context()); !st.On {
+		t.Error("shown on, but the system has it off")
+	}
+	r.Look()
+	r.Set(false)
+	r.host.Become(autostart.State{On: true, Reason: autostart.Elsewhere, Detail: "/x"}, nil)
+	r.Look()
+	if v := r.settle(); !v.On || v.Enabled {
+		t.Errorf("the user's own by then: %+v", v)
+	}
+}

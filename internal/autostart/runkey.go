@@ -32,6 +32,15 @@ type runKey struct {
 // line is fazai's command. Windows file names have no quotes in them.
 func (r *runKey) line() string { return `"` + r.exe + `" daemon` }
 
+// wrote reports whether a command is one fazai writes, and for which file. This very copy may have any
+// name.
+func (r *runKey) wrote(cmd string) (exe string, ok bool) {
+	if strings.EqualFold(cmd, r.line()) {
+		return r.exe, true
+	}
+	return startsFazai(cmd)
+}
+
 // startsFazai reports whether a command is one fazai writes, for this copy or another.
 func startsFazai(cmd string) (exe string, ok bool) {
 	rest, quoted := strings.CutPrefix(cmd, `"`)
@@ -55,7 +64,7 @@ func (r *runKey) State(context.Context) (State, error) {
 		if err != nil {
 			return State{}, fmt.Errorf("autostart: read the Startup apps: %w", err)
 		}
-		exe, own := startsFazai(cmd)
+		exe, own := r.wrote(cmd)
 		switch {
 		case !own:
 			return State{On: !switchedOff(b), Reason: Elsewhere, Detail: cmd}, nil
@@ -82,7 +91,7 @@ func (r *runKey) Set(_ context.Context, on bool) error {
 		return fmt.Errorf("autostart: read the Run key: %w", err)
 	}
 	if there {
-		if _, own := startsFazai(cmd); !own {
+		if _, own := r.wrote(cmd); !own {
 			return fmt.Errorf("%w: %s", ErrElsewhere, cmd)
 		}
 	}

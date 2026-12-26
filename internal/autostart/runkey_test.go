@@ -55,6 +55,15 @@ func TestRunKey(t *testing.T) {
 	set(t, r, false)
 }
 
+// A download keeps the name it came with.
+func TestRunKeyOfARenamedFile(t *testing.T) {
+	r := &runKey{reg: &fakeRegistry{}, exe: `C:\Downloads\fazai-windows-amd64.exe`}
+	set(t, r, true)
+	want(t, r, true, Plain)
+	set(t, r, false)
+	want(t, r, false, Plain)
+}
+
 func TestRunKeyLeavesOthersAlone(t *testing.T) {
 	for _, cmd := range []string{"", "fazai.exe", `"C:\x\fazai.exe" daemon --demo`, `"C:\x\notfazai.exe" daemon`, `powershell -c "fazai"`} {
 		f := &fakeRegistry{cmd: &cmd}

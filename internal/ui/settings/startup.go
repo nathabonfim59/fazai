@@ -25,7 +25,8 @@ type Startup struct {
 	failed string // why the last change was refused, until the next one
 	err    string // why the state can't be read
 	busy   bool
-	target *bool // what the change under way is for
+	target *bool // what the change under way, or waiting for a look to end, is for
+	next   bool  // it waits
 	again  bool  // look once more after the call under way
 }
 
@@ -47,12 +48,22 @@ func (s *Startup) Look() {
 	s.do(s.host.State)
 }
 
-// Set turns it on or off. A second one before the first ended does nothing.
+// Set turns it on or off. A second one before the first ended does nothing. One during a look waits:
+// the click that brings the window back is often on the switch itself.
 func (s *Startup) Set(on bool) {
-	if v := s.View(); s.busy || !v.Enabled {
+	if v := s.View(); s.target != nil || !v.Enabled {
 		return
 	}
 	s.failed, s.target = "", &on
+	if s.busy {
+		s.next = true
+	} else {
+		s.change(on)
+	}
+	s.changed()
+}
+
+func (s *Startup) change(on bool) {
 	s.do(func(ctx context.Context) (autostart.State, error) {
 		failed := s.host.Set(ctx, on)
 		st, err := s.host.State(ctx)
@@ -64,7 +75,6 @@ func (s *Startup) Set(on bool) {
 		}
 		return st, err
 	})
-	s.changed()
 }
 
 func (s *Startup) do(call func(context.Context) (autostart.State, error)) {
@@ -74,7 +84,7 @@ func (s *Startup) do(call func(context.Context) (autostart.State, error)) {
 		defer cancel()
 		st, err := call(ctx)
 		s.post(func() {
-			s.busy, s.target = false, nil
+			s.busy = false
 			s.known, s.err = err == nil, ""
 			if err == nil {
 				s.st = st
@@ -84,9 +94,17 @@ func (s *Startup) do(call func(context.Context) (autostart.State, error)) {
 			if s.ctx.Err() != nil {
 				return
 			}
-			if s.again {
-				s.again = false
+			waited := s.target
+			s.target = nil
+			switch wait := s.next; {
+			case wait && s.View().Enabled:
+				s.next, s.again, s.target = false, false, waited
+				s.change(*waited)
+			case s.again:
+				s.next, s.again = false, false
 				s.Look()
+			default:
+				s.next = false
 			}
 			s.changed()
 		})
