@@ -16,6 +16,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/settings"
+	"github.com/nathabonfim59/fazai/internal/ui/voice"
 )
 
 // The settings window lives on a thread of its own, as the tray does: moving, resizing and
@@ -66,6 +67,10 @@ type settingsWindow struct {
 	// Settings-thread state.
 	model *settings.Model
 	view  settingsView
+	real  bool // a click or key of the user's is being handled
+
+	voices voice.Host       // set before start; nil without voices
+	speech *settings.Speech // works through voices
 
 	plugs *pluginsWindow // on the same thread; nil without plugins. Set before start.
 }
@@ -138,6 +143,10 @@ func (w *settingsWindow) loop() (err error) {
 		err = errors.Join(err, t.close())
 	}()
 	w.model = settings.NewModel(w.ctl, w.host.applied)
+	if w.voices != nil {
+		w.speech = settings.NewSpeech(w.model, w.voices, func(fn func()) bool { return w.q.post(fn) == nil }, w.refresh)
+		defer w.speech.Close()
+	}
 	t.filter = func(m *msg) bool { return (w.plugs != nil && w.plugs.filter(m)) || w.filter(m) }
 	w.mu.Lock()
 	w.t = t

@@ -94,6 +94,10 @@ The capsule shows the same states as on Linux. It stays clear of the menu bar an
 
 Move the mouse or press a key while fazai is working and it pauses at once. Press Esc to cancel. fazai refuses to act while it can't watch for this, which includes the lock screen and any time an app hides the keyboard from others (Secure Input, as in password fields).
 
+## Voices in the settings window
+
+Under **Voice** you choose what reads aloud, and what you see depends on it. The system voice lists the English and Portuguese voices fazai knows to work offline, each language with a button to test its voice, and counts the ones it leaves out. The local model needs the program `fazai-voice`, which fazai for macOS doesn't include. Without it the window says so and offers no download. If you [built it](./development.md#voice), the window shows the size and source of the model, then **Download**, its progress and **Cancel the download**. Only your own click or key starts a download. Testing, downloading and removing happen at once; the choices wait for **Save**. Closing the window silences a test, and a download goes on.
+
 ## The plugins window
 
 **Plugins…** in the menu bar icon's menu and at the top of the settings window opens it. It is the Plugins page of the Linux window: a short row for each [plugin](./plugins.md), and a click on its name opens its settings, folders, permissions and commands. Changes apply at once. A field you typed in applies when you press Return or leave it, and Esc drops what you typed.
@@ -182,6 +186,7 @@ To uninstall, quit fazai and delete the app and the folders above that belong to
 
 The macOS build was written on one Intel Mac with macOS 26 and a single screen. Its automatic tests use stand-ins for the parts that see or control the screen. The beta was built and tested on that Mac, and its demo was tried by hand there. The real sessions below ran on a slightly older build. These still need a check on a real desktop.
 
+- The voices in the settings window. That code was written without a Mac and has not been compiled or run on one yet.
 - The plugins window and its file chooser. Their code was written without a Mac: it has not been compiled or run on one yet.
 - Plugin screens. Their code was written without a Mac: it has not been compiled or run on one yet.
 - Everything on Apple silicon. The app is built for it, and no one has run it there.

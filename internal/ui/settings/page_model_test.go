@@ -461,7 +461,7 @@ func TestSettingsCopy(t *testing.T) {
 		copybook.SettingsSpeakReplies, copybook.SettingsSpeakRepliesHint, copybook.SettingsSpeakEngine,
 		copybook.SettingsSpeakEngineHint, copybook.SettingsSpeakSystemMeans, copybook.SettingsSpeakNotChosen,
 		copybook.SettingsSpeakNone, copybook.SettingsSpeakInstall, copybook.SettingsSpeakReady,
-		copybook.SettingsSpeakNativeHint, copybook.SettingsVoiceNoEnglish, copybook.SettingsVoiceNoPort,
+		copybook.SettingsSpeakNativeHint, copybook.SettingsVoiceNoneEnglish, copybook.SettingsVoiceNonePort, copybook.SettingsVoiceNoEnglish, copybook.SettingsVoiceNoPort,
 		copybook.SettingsVoiceGone, copybook.SettingsTestEnglish, copybook.SettingsTestPortuguese,
 	}
 	for _, k := range keys {

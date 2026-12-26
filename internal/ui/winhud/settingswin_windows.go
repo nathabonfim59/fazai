@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"runtime"
 	"strings"
 	"sync"
@@ -145,8 +146,9 @@ type settingsView struct {
 	font, titleFont     uintptr
 	line, item          int
 	states              map[ctlID]ctlState
-	list                modelList
+	lists               map[ctlID]modelList
 	layout              settingsLayout
+	laidFor             extent // the client area layout was applied to
 	scroll, viewH       int
 	lastFocus, revealed uintptr
 	syncing             bool // controls are being set from the model: not edits
@@ -394,7 +396,11 @@ func (w *settingsWindow) setDPI(dpi int) error {
 	}
 	w.view.line = drawnSize(w.view.ctls[ctlSave], body, "Ag", 0, dtSingleLine).h
 	w.view.item = w.view.line + sc.dev(4)
-	sendMsg(w.view.ctls[ctlModels], lbSetItemHeight, 0, uintptr(w.view.item))
+	for id, k := range w.view.kinds {
+		if k == kindList {
+			sendMsg(w.view.ctls[id], lbSetItemHeight, 0, uintptr(w.view.item))
+		}
+	}
 	return nil
 }
 
@@ -570,8 +576,10 @@ func (w *settingsWindow) refresh() {
 	}
 	v.syncing = true
 	defer func() { v.syncing = false }()
+	had := getFocus() // hiding a control hands its focus to the window around it
 	view := w.model.View()
 	v.states = settingsStates(view)
+	voices := speechStates(v.states, w.speech)
 	v.states[ctlPlugins] = ctlState{hidden: w.plugs == nil}
 	for id, st := range v.states {
 		c := v.ctls[id]
@@ -602,9 +610,9 @@ func (w *settingsWindow) refresh() {
 		}
 	}
 	w.radioTabStops()
-	w.syncList(modelsOf(view))
+	w.syncLists(listsOf(view, voices))
 	w.relayout()
-	w.keepFocus()
+	w.keepFocus(had)
 }
 
 // radioTabStops makes Tab enter a group at its checked choice.
@@ -628,22 +636,24 @@ func (w *settingsWindow) radioTabStops() {
 	}
 }
 
-// syncList rebuilds the list only when its rows change, so a repaint keeps its scroll.
-func (w *settingsWindow) syncList(next modelList) {
-	list := w.view.ctls[ctlModels]
-	if !w.view.list.sameRows(next) {
-		sendMsg(list, wmSetRedraw, 0, 0)
-		sendMsg(list, lbResetContent, 0, 0)
-		for _, row := range next.rows {
-			sendString(list, lbAddString, 0, row)
+// syncLists rebuilds a list only when its rows change, so a repaint keeps its scroll.
+func (w *settingsWindow) syncLists(next map[ctlID]modelList) {
+	for id, n := range next {
+		list := w.view.ctls[id]
+		if !w.view.lists[id].sameRows(n) {
+			sendMsg(list, wmSetRedraw, 0, 0)
+			sendMsg(list, lbResetContent, 0, 0)
+			for _, row := range n.rows {
+				sendString(list, lbAddString, 0, row)
+			}
+			sendMsg(list, wmSetRedraw, 1, 0)
+			call(procInvalidateRect, list, 0, 1)
 		}
-		sendMsg(list, wmSetRedraw, 1, 0)
-		call(procInvalidateRect, list, 0, 1)
+		if int(int32(sendMsg(list, lbGetCurSel, 0, 0))) != n.selected {
+			sendMsg(list, lbSetCurSel, uintptr(n.selected), 0)
+		}
 	}
-	w.view.list = next
-	if int(int32(sendMsg(list, lbGetCurSel, 0, 0))) != next.selected {
-		sendMsg(list, lbSetCurSel, uintptr(next.selected), 0)
-	}
+	w.view.lists = next
 }
 
 func clientSize(hwnd uintptr) extent {
@@ -670,6 +680,7 @@ func (w *settingsWindow) relayout() {
 		bar, _ := call(procGetSystemMetricsForDpi, smCxVScroll, uintptr(v.sc.dpi))
 		body = layoutSettings(max(1, client.w-int(bar)), v.sc, v.line, v.item, hidden, m)
 	}
+	was := v.layout
 	v.layout = settingsLayout{rects: map[ctlID]pxRect{}, top: full.top, content: body.content}
 	var header []placement
 	for id, r := range full.rects {
@@ -693,6 +704,10 @@ func (w *settingsWindow) relayout() {
 		}
 	}
 	header = append(header, placement{v.body, pxRect{0, full.top, client.w, full.top + v.viewH}})
+	if client == v.laidFor && was.top == v.layout.top && was.content == v.layout.content && maps.Equal(was.rects, v.layout.rects) {
+		return // a download's progress changes one text several times a second
+	}
+	v.laidFor = client
 	placeAll(v.hwnd, header)
 	w.scrollBody(v.scroll)
 }
@@ -783,13 +798,15 @@ func (w *settingsWindow) revealFocus() {
 	}
 }
 
-// keepFocus moves the focus off a control that was just disabled or hidden.
-func (w *settingsWindow) keepFocus() {
-	f := getFocus()
+// keepFocus moves the focus on from f when that was just disabled or hidden.
+func (w *settingsWindow) keepFocus(f uintptr) {
 	if _, ok := w.view.ids[f]; !ok || usable(f) {
 		return
 	}
-	next, _ := call(procGetNextDlgTabItem, w.view.hwnd, f, 0)
+	next := w.view.ctls[voiceHeir(w.view.ids[f], w.view.states)]
+	if next == 0 {
+		next, _ = call(procGetNextDlgTabItem, w.view.hwnd, f, 0)
+	}
 	if next == 0 || next == f {
 		next = w.view.hwnd
 	}
@@ -857,7 +874,12 @@ func (w *settingsWindow) click(id ctlID, checked bool) {
 		w.plugs.present()
 		return
 	}
-	settingsClick(w.model, id, checked)
+	if acts, grants := voiceAct(id); acts && !w.access().may(w.byUser(), grants) {
+		return
+	}
+	if !voiceClick(w.speech, id) {
+		settingsClick(w.model, id, checked)
+	}
 	w.refresh()
 }
 
@@ -874,10 +896,8 @@ func (w *settingsWindow) command(id ctlID, code uint32, from uintptr) {
 		settingsText(w.model, id, windowTextOf(from))
 		w.refresh()
 	case k == kindList && code == lbnSelChange:
-		if i := int(int32(sendMsg(from, lbGetCurSel, 0, 0))); i >= 0 && i < len(v.list.ids) {
-			w.model.SetModel(v.list.ids[i])
-			w.refresh()
-		}
+		pickRow(w.model, w.speech, id, v.lists[id], int(int32(sendMsg(from, lbGetCurSel, 0, 0))))
+		w.refresh()
 	}
 }
 
@@ -942,7 +962,7 @@ func (w *settingsWindow) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintpt
 		w.nextControl(wp, uint16(lp) != 0)
 		return 0, true
 	case wmClose:
-		w.host.dismiss()
+		w.close()
 		return 0, true
 	case wmSysCommand:
 		if c := wp & 0xFFF0; c == scKeyMenu || c == scMouseMenu {

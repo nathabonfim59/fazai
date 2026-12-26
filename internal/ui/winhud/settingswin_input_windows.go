@@ -62,6 +62,8 @@ func (w *settingsWindow) filter(m *msg) bool {
 		if w.blocked(m.time) {
 			return true
 		}
+		w.real = true
+		defer func() { w.real = false }()
 		switch {
 		// No popup menus: a menu is a window of its own, outside every guard.
 		case (m.message >= wmRDown && m.message <= wmRDbl) || (m.message >= wmNCRDown && m.message <= wmNCRDbl):
@@ -74,7 +76,7 @@ func (w *settingsWindow) filter(m *msg) bool {
 		case m.message == wmKeyDown && m.wParam == vkEscape:
 			w.escape(m.hwnd)
 			return true
-		case m.message == wmMouseWheel && m.hwnd != w.view.ctls[ctlModels]:
+		case m.message == wmMouseWheel && w.view.kinds[w.view.ids[m.hwnd]] != kindList:
 			w.wheel(int(int16(uint16(m.wParam >> 16))))
 			return true
 		}
@@ -82,6 +84,11 @@ func (w *settingsWindow) filter(m *msg) bool {
 	// ABI: IsDialogMessageW(HWND, MSG*) moves the focus for Tab, arrows and mnemonics and
 	// dispatches what it takes; nonzero means it did.
 	r, _ := call(procIsDialogMessageW, hwnd, uintptr(unsafe.Pointer(m)))
+	if r == 0 && w.real {
+		// Dispatched here, so that what it causes is known to be the user's.
+		call(procDispatchMessageW, uintptr(unsafe.Pointer(m)))
+		r = 1
+	}
 	runtime.KeepAlive(m)
 	if r == 0 {
 		return false
@@ -92,6 +99,20 @@ func (w *settingsWindow) filter(m *msg) bool {
 		w.revealFocus()
 	}
 	return true
+}
+
+// byUser is pluginsWindow.byUser for this window.
+func (w *settingsWindow) byUser() bool {
+	sent, _ := call(procInSendMessageEx, 0)
+	return w.real && sent == 0
+}
+
+// access is what may use the controls that act at once; the rest only change the draft.
+func (w *settingsWindow) access() pluginAccess {
+	return pluginAccess{
+		open: func() bool { return !w.host.guarded() },
+		busy: func() bool { return w.ctl.Status().State.Busy() },
+	}
 }
 
 // enter saves from a field, moves from the search to the list and presses a focused button.
@@ -120,6 +141,14 @@ func (w *settingsWindow) escape(focus uintptr) {
 	if focus == search && windowTextOf(search) != "" {
 		setText(search, "")
 		return
+	}
+	w.close()
+}
+
+// close hides the window for the user. A voice being tested stops; a download goes on.
+func (w *settingsWindow) close() {
+	if w.speech != nil {
+		w.speech.Hush()
 	}
 	w.host.dismiss()
 }

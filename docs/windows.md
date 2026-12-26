@@ -121,6 +121,8 @@ The tray entry and `fazai ctl yolo on|off|toggle` change the same setting. Turni
 
 Use Tab, the arrow keys and the Alt shortcuts to move around. The list of models scrolls, and **Search models** filters it by name or ID. The window uses the light system colours; it has no dark theme.
 
+Under **Voice** you choose what reads aloud, and what you see depends on it. The system voice lists the English and Portuguese voices fazai knows to work offline, each language with a button to test its voice, and counts the ones it leaves out. The local model needs the program `fazai-voice`, which fazai for Windows doesn't include. Without it the window says so and offers no download. If you [built it](./development.md#voice), the window shows the size and source of the model, then **Download**, its progress and **Cancel the download**. Only your own click or key starts a download. Testing, downloading and removing happen at once; the choices wait for **Save**. Closing the window silences a test, and a download goes on.
+
 The agent can't use this window. It is left out of screenshots and of the window list, so the window and element tools can't reach it. While fazai clicks or types, the window is hidden, and it ignores input until that ends. When it comes back it doesn't take the keyboard focus, so it may be behind the window the agent was working in. It has no right-click menus.
 
 ## The plugins window
@@ -278,6 +280,7 @@ Windows code lives beside the Linux code. [Keeping Linux and Windows in step](./
 | UI Automation | `internal/desktop/uia` |
 | Takeover hooks | `internal/takeover/hook_windows.go` |
 | Capsule, overlay and tray | `internal/ui/winhud` |
+| Settings window | `internal/ui/winhud/settingswin_*.go` and `settings_voice.go`, with the rules shared with Linux in `internal/ui/settings` |
 | Plugins window | `internal/ui/winhud/plugins_*.go`, with the page itself in `internal/ui/plugins/pane.go` |
 | Plugin screens | `internal/ui/winhud/stage_*.go`, with the rules shared with Linux in `internal/ui/stage/kit` |
 | Private files, jobs, clipboard | `internal/winsys` |

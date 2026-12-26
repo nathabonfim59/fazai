@@ -164,13 +164,7 @@ func (g *speakGroup) button(label, about copybook.Key, press func()) *gtk.Button
 // testButton says a line in lang, and silences it while it is heard.
 func (g *speakGroup) testButton(lang string, of copybook.Key) *gtk.Button {
 	return g.button(copybook.SettingsVoiceTest, of, func() {
-		g.act(func() {
-			if g.panel.View().Testing != "" {
-				g.panel.StopTest()
-			} else {
-				g.panel.Test(g.page.st.form.testLine(lang))
-			}
-		})
+		g.act(func() { toggleTest(g.panel, g.page.st.form, lang) })
 	})
 }
 
@@ -204,18 +198,11 @@ func (g *speakGroup) load(f *Form) {
 	g.volume.set(f.Volume())
 }
 
-// refresh points the panel at the draft's engine. While nothing is read aloud nothing is asked,
-// so a page that is only looked at never starts speech-dispatcher.
+// refresh points the panel at the draft's engine.
 func (g *speakGroup) refresh() {
-	f := g.page.st.form
-	if f == nil {
-		return
+	if f := g.page.st.form; f != nil {
+		g.panel.Show(f.spokenBy())
 	}
-	engine := core.SpeakNone
-	if f.Speaks() {
-		engine = f.SpeakEngine
-	}
-	g.panel.Show(engine)
 }
 
 // render shows the draft and the panel, and hands focus on when the focused button goes away.
@@ -227,52 +214,36 @@ func (g *speakGroup) render() {
 	pressed := []*gtk.Button{g.useSystem, g.again, g.download, g.cancel, g.remove, g.listen, g.english.test, g.portuguese.test}
 	at := slices.IndexFunc(pressed, func(b *gtk.Button) bool { return b.IsFocus() })
 
-	v := g.panel.View()
-	on, local := f.Speaks(), f.SpeakEngine == core.SpeakLocal
-	system := f.SpeakEngine == core.SpeakSystem
-	busy := v.Downloading || v.Removing
-
-	setShown(g.engineRow, on)
-	setShown(g.notChosen, f.SpeakEngine == core.SpeakNone)
-	setLabelText(g.problem, copybook.SettingsSpeakProblem(v.Problem))
+	v := speakView(f, g.panel.View(), g.model)
+	setShown(g.engineRow, v.On)
+	setShown(g.notChosen, v.NotChosen)
+	setLabelText(g.problem, v.Problem)
 	setShown(g.problem, v.Problem != "")
-	setShown(g.install, system && v.Problem != "")
-	setShown(g.again, v.Problem != "")
-	setSensitive(g.again, !v.Looking)
-	setShown(g.useSystem, local && v.Problem != "")
+	setShown(g.install, v.Install)
+	setShown(g.again, v.Again)
+	setSensitive(g.again, v.AgainOn)
+	setShown(g.useSystem, v.UseSystem)
 
-	setShown(g.modelRow, on && local && (v.Problem == "" || v.Downloaded || busy))
-	text := modelText(v, g.model)
-	if !v.Looked && !busy {
-		text = copybook.Text(copybook.SettingsSpeakLooking)
-	}
-	setLabelText(g.modelText, text)
+	setShown(g.modelRow, v.Model)
+	setLabelText(g.modelText, v.ModelText)
 	setShown(g.bar, v.Downloading)
 	if v.Total > 0 {
 		g.bar.SetFraction(float64(v.Done) / float64(v.Total))
 	}
-	why := ""
-	switch {
-	case v.ModelErr != "":
-		why = copybook.SettingsSpeakModelFailed(v.ModelErr)
-	case v.TestErr != "":
-		why = copybook.SettingsVoiceTestFailed(v.TestErr)
-	}
-	setLabelText(g.modelErr, why)
-	setShown(g.modelErr, why != "")
-	setShown(g.download, v.NotDownloaded && !busy)
-	setShown(g.cancel, v.Downloading)
-	setSensitive(g.cancel, !v.Cancelling)
-	setShown(g.remove, v.Downloaded && !busy)
-	setShown(g.listen, v.Downloaded && !busy)
-	g.renderTest(g.listen, v, voice.English, v.Ready())
+	setLabelText(g.modelErr, v.ModelErr)
+	setShown(g.modelErr, v.ModelErr != "")
+	setShown(g.download, v.Download)
+	setShown(g.cancel, v.Cancel)
+	setSensitive(g.cancel, v.CancelOn)
+	setShown(g.remove, v.Remove)
+	renderTest(g.listen, v.Listen)
 
-	g.english.render(f, v, on && system && v.Problem == "")
-	g.portuguese.render(f, v, on && system && v.Problem == "")
-	setLabelText(g.hidden, copybook.SettingsVoicesHidden(v.Hidden))
-	setShown(g.hiddenRow, on && system && v.Problem == "" && v.Hidden > 0)
-	setShown(g.speedRow, on)
-	setShown(g.volumeRow, on)
+	g.english.render(v.English)
+	g.portuguese.render(v.Portuguese)
+	setLabelText(g.hidden, v.Hidden)
+	setShown(g.hiddenRow, v.Hidden != "")
+	setShown(g.speedRow, v.On)
+	setShown(g.volumeRow, v.On)
 
 	if at < 0 || usable(pressed[at]) {
 		return
@@ -294,16 +265,17 @@ func (g *speakGroup) render() {
 func usable(b *gtk.Button) bool { return b.IsVisible() && b.IsSensitive() }
 
 // renderTest shows Stop on the button of the test being heard, and turns the others off.
-func (g *speakGroup) renderTest(b *gtk.Button, v voice.View, lang string, ready bool) {
+func renderTest(b *gtk.Button, t TestButton) {
+	setShown(b, t.Shown)
 	label := copybook.SettingsVoiceTest
-	if v.Testing == lang {
+	if t.Stop {
 		label = copybook.SettingsVoiceStop
 	}
 	if text := copybook.Text(label); b.Label() != text {
 		b.SetLabel(text)
 		b.UpdateProperty([]gtk.AccessibleProperty{gtk.AccessiblePropertyLabel}, []coreglib.Value{*coreglib.NewValue(text)})
 	}
-	setSensitive(b, v.Testing == lang || (ready && v.Testing == ""))
+	setSensitive(b, t.On)
 }
 
 // voiceList is one language's voices, the engine's default first, with a test of the chosen one.
@@ -349,26 +321,21 @@ func (g *speakGroup) newVoiceList(lang string, title, hint copybook.Key) *voiceL
 	return l
 }
 
-func (l *voiceList) render(f *Form, v voice.View, shown bool) {
-	setShown(l.row, shown)
-	if !shown {
+func (l *voiceList) render(v VoiceList) {
+	setShown(l.row, v.Shown)
+	if !v.Shown {
 		return
 	}
-	l.fill(voice.In(v.Voices, l.lang))
-	chosen := f.voiceOf(l.lang)
+	l.fill(v.Voices)
 	for _, r := range l.rows {
-		setRowSelected(r, r.id == chosen)
+		setRowSelected(r, r.id == v.Chosen)
 	}
-	note := voiceNote(v, l.lang, chosen)
-	if !v.Looked {
-		note = copybook.Text(copybook.SettingsSpeakLooking)
-	}
-	setLabelText(l.note, note)
-	setShown(l.note, note != "")
+	setLabelText(l.note, v.Note)
+	setShown(l.note, v.Note != "")
 	setShown(l.scroll, len(l.voices) > 0)
-	setLabelText(l.err, copybook.SettingsVoiceTestFailed(v.TestErr))
-	setShown(l.err, v.TestErr != "" && v.TestOf == l.lang)
-	l.group.renderTest(l.test, v, l.lang, v.Ready() && len(l.voices) > 0)
+	setLabelText(l.err, v.Err)
+	setShown(l.err, v.Err != "")
+	renderTest(l.test, v.Test)
 }
 
 // fill makes the rows, unless the voices are the ones already there: a focused row stays.

@@ -71,11 +71,34 @@ const (
 	ctlSpeakReplies
 	ctlSpeakRepliesHint
 	ctlSpeakEngineLabel
+	ctlSpeakLocalHint
 	ctlSpeakEngineHint
 	ctlSpeakEngine0
 	ctlSpeakEngine1
 	ctlSpeakEngine2
 	ctlSpeakNotChosen
+	ctlSpeakProblem // from here to ctlVoicesHidden: see settings_voice.go
+	ctlSpeakAgain
+	ctlSpeakUseSystem
+	ctlSpeakModelText
+	ctlSpeakModelErr
+	ctlSpeakDownload
+	ctlSpeakCancel
+	ctlSpeakTest
+	ctlSpeakRemove
+	ctlVoiceENLabel
+	ctlVoiceENHint
+	ctlVoiceEN
+	ctlVoiceENNote
+	ctlVoiceENErr
+	ctlVoiceENTest
+	ctlVoicePTLabel
+	ctlVoicePTHint
+	ctlVoicePT
+	ctlVoicePTNote
+	ctlVoicePTErr
+	ctlVoicePTTest
+	ctlVoicesHidden
 	ctlSpeedLabel
 	ctlSpeed0
 	ctlSpeed1
@@ -238,9 +261,10 @@ func settingsControls() []ctlSpec {
 	add(ctlSpeakReplies, kindCheck, mnemonic(text(copybook.SettingsSpeakReplies), 'h'))
 	add(ctlSpeakRepliesHint, kindText, text(copybook.SettingsSpeakRepliesHint))
 	add(ctlSpeakEngineLabel, kindText, mnemonic(text(copybook.SettingsSpeakEngine), 'n'))
+	add(ctlSpeakLocalHint, kindText, "")
 	add(ctlSpeakEngineHint, kindText, text(copybook.SettingsSpeakNativeHint))
 	radios(ctlSpeakEngine0)
-	add(ctlSpeakNotChosen, kindText, text(copybook.SettingsSpeakNotChosen))
+	addVoiceControls(add)
 	add(ctlSpeedLabel, kindText, text(copybook.SettingsSpeed))
 	radios(ctlSpeed0)
 	add(ctlVolumeLabel, kindText, mnemonic(text(copybook.SettingsVolume), 'u'))
@@ -262,7 +286,8 @@ func settingsControls() []ctlSpec {
 func creationOrder(specs []ctlSpec) []ctlSpec {
 	out := slices.Clone(specs)
 	for i := 2; i < len(out); i++ {
-		if id := out[i].id; id == ctlLanguage || id == ctlFollowUp {
+		switch out[i].id {
+		case ctlLanguage, ctlFollowUp, ctlVoiceEN, ctlVoicePT:
 			out[i-2], out[i-1] = out[i-1], out[i-2]
 		}
 	}
@@ -332,6 +357,8 @@ func settingsStates(v settings.View) map[ctlID]ctlState {
 	for _, id := range []ctlID{ctlSpeakEngineLabel, ctlSpeakEngineHint, ctlSpeedLabel, ctlVolumeLabel} {
 		m[id] = ctlState{hidden: silent}
 	}
+	m[ctlSpeakLocalHint] = ctlState{hidden: true} // the voices' host knows it; see speechStates
+	voiceStates(m, settings.SpeakView{})
 	m[ctlSpeakNotChosen] = ctlState{hidden: !v.Ready || silent || v.Form.SpeakEngine != core.SpeakNone}
 	for _, g := range choiceGroups() {
 		speaking := g.first == ctlSpeakEngine0 || g.first == ctlSpeed0 || g.first == ctlVolume0

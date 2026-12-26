@@ -14,6 +14,7 @@ func newUI(o daemonOptions) uiPart {
 	h := winhud.New()
 	if o.Demo {
 		h.SetPlugins(fake.NewPlugins())
+		h.SetVoice(fake.NewVoice())
 	}
 	return h
 }

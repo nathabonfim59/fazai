@@ -31,6 +31,8 @@ Change settings on the Settings page of the fazai window (`fazai ctl show window
 
 fazai can say what it is doing and read the start of its answers. Both are off by default, each has its own switch, and everything stays on this computer. Nothing is spoken until you choose a voice engine.
 
+Once you choose one, Settings shows its voices, with **Test** to hear them, or the reason it can't speak. The local model is downloaded only when you press **Download**; its size and source are shown first, and you can cancel or remove it. It also needs the program `fazai-voice`, which only the Linux package includes. On Windows and macOS choose the system voice, unless you [build `fazai-voice`](./development.md#voice) yourself.
+
 - Speech never falls behind the screen: when steps come quickly, fazai skips to the newest one. It says that it is looking at the screen once per request, and an approval interrupts everything else.
 - An answer is read only when fazai can tell that it is in English or Portuguese and the engine has a voice for that language. The language hint decides when the words don't.
 - fazai never switches to another engine by itself. If yours stops working, fazai restarts it once, then says so in the capsule and stays silent until your next request.

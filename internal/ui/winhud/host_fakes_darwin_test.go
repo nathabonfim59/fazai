@@ -393,8 +393,9 @@ type fakeForm struct {
 	ctls                 map[int]cocoa.Control
 	states               map[int]cocoa.ControlState
 	at                   map[int]cocoa.Rect
-	rows                 []string
+	rows                 []string // of the last list set that isn't one of voices
 	selected             int
+	voices               map[ctlID]modelList
 	focus                int
 	order                []int
 	scrolled, content    float64
@@ -408,7 +409,7 @@ func (m *fakeMac) newForm(title string, w, h, minW, minH float64, ev cocoa.FormE
 	f := &fakeForm{
 		m: m, ev: ev, number: m.number(), w: w, h: h, selected: -1,
 		ctls: map[int]cocoa.Control{}, states: map[int]cocoa.ControlState{}, at: map[int]cocoa.Rect{},
-		pos: map[int]int{}, names: map[int]string{},
+		pos: map[int]int{}, names: map[int]string{}, voices: map[ctlID]modelList{},
 	}
 	m.forms = append(m.forms, f)
 	return f, nil
@@ -434,7 +435,16 @@ func (f *fakeForm) Set(id int, s cocoa.ControlState) error {
 	return nil
 }
 
-func (f *fakeForm) SetRows(_ int, rows []string, selected int) error {
+func (f *fakeForm) SetRows(id int, rows []string, selected int) error {
+	if c := ctlID(id); c == ctlVoiceEN || c == ctlVoicePT {
+		l := f.voices[c]
+		if rows != nil {
+			l.rows = rows
+		}
+		l.selected = selected
+		f.voices[c] = l
+		return nil
+	}
 	if rows != nil {
 		f.rows = rows
 	}

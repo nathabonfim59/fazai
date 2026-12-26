@@ -45,7 +45,7 @@ func TestLiveSettingsVoice(t *testing.T) {
 	w := pagetest.New(t, style.WindowClass)
 	ctl := newPickerCtl(t, core.DefaultSettings())
 	h := &voiceHost{Voice: fake.NewVoice()}
-	h.Tick = 50 * time.Millisecond
+	h.Tick = 500 * time.Millisecond // still running when Cancel is pressed, after the pictures
 	p := New(ctl, w.Post, nil, nil, nil, h)
 	t.Cleanup(p.Close)
 	p.Open()
@@ -92,6 +92,7 @@ func TestLiveSettingsVoice(t *testing.T) {
 	if g.modelErr.Visible() {
 		t.Errorf("a cancelled download says %q", g.modelErr.Text())
 	}
+	h.Tick = 50 * time.Millisecond
 	activate(t, w, "Download", g.download)
 	w.Until("the model", g.listen.IsVisible)
 	w.Until("a test to be possible", g.listen.IsSensitive)

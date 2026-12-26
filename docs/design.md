@@ -199,8 +199,10 @@ Open it with `fazai ctl show window`.
   may not work offline. Switching engines clears the chosen voices, since they belong to an engine.
   Test uses the draft and becomes Stop while it is heard. Downloading, removing and testing act at
   once; the rest waits for Save. The engine is asked off the main thread, and never while both
-  switches are off. The Windows and macOS windows have the switches, engine, speed and volume, but no
-  download, voice lists or Test.
+  switches are off. The Windows and macOS settings
+  windows have all of this in native controls: progress is text, "Test the English voice" names what
+  it tests, and Download reads Retry after a failure. There the system voice is the suggested one,
+  and the local model says up front that it needs `fazai-voice`, which those builds don't include.
 - **Approvals.** The choices are "Important steps", "Every change", "Commands only" and "Yolo".
   Commands only still asks before shell commands. Yolo asks for nothing and warns that even
   shell commands run without asking. "Require takeover detection" means fazai acts only while

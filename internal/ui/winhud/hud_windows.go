@@ -15,6 +15,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/desktop/win32"
 	"github.com/nathabonfim59/fazai/internal/ui/tray"
+	"github.com/nathabonfim59/fazai/internal/ui/voice"
 )
 
 // HUD is fazai's face on Windows: the capsule on its own locked OS thread, with the overlay
@@ -75,6 +76,9 @@ func (h *HUD) SetPlugins(p core.Plugins) {
 		h.addPlugins(p)
 	}
 }
+
+// SetVoice gives the HUD the voices for its settings window. Call it before Run.
+func (h *HUD) SetVoice(v voice.Host) { h.prefs.voices = v }
 
 // Overlay is the HUD's overlay. When it could not be made, every guard fails and never runs
 // its function, so nothing is captured or clicked with the HUD unprotected; Run reports why.

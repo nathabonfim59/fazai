@@ -11,6 +11,7 @@ import (
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
+	"github.com/nathabonfim59/fazai/internal/ui/voice"
 )
 
 // HUD is fazai's face on macOS: the capsule and the overlay that guards captures and pointer
@@ -38,6 +39,7 @@ type HUD struct {
 	prefs  *macSettings
 	plugs  *macPlugins  // nil without plugins
 	source core.Plugins // what it shows
+	voices voice.Host   // for prefs; nil without voices
 	hotKey hotKeyOps    // the shortcut that opens the prompt, nil when it is off or taken
 	views  *stageHost
 	busy   bool // a pass runs: one that comes inside it waits for the next
@@ -92,6 +94,9 @@ func (h *HUD) Stage() core.Stage { return h.views }
 
 // SetPlugins gives the HUD the plugins for its Plugins window. Call it before Run.
 func (h *HUD) SetPlugins(p core.Plugins) { h.source = p }
+
+// SetVoice gives the HUD the voices for its settings window. Call it before Run.
+func (h *HUD) SetVoice(v voice.Host) { h.voices = v }
 
 // Overlay is the HUD's overlay. When it could not be made, every guard fails and never runs
 // its function, so nothing is captured or clicked with the HUD unprotected; Run reports why.

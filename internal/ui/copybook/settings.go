@@ -122,9 +122,6 @@ const (
 	SettingsTestEnglish    Key = "This is how fazai reads its steps to you."
 	SettingsTestPortuguese Key = "É assim que o fazai lê as respostas para você."
 
-	// The Windows and macOS windows have no download button and no voice list.
-	SettingsSpeakNativeHint Key = "Local model: English only, downloaded with “fazai voice download”. System voice (suggested): the voices this computer already has. fazai never changes this by itself."
-
 	// Screen group.
 	SettingsGroupScreen Key = "Screen"
 	SettingsOverlay     Key = "Show markers and annotations"

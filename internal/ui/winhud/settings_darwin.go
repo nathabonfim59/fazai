@@ -48,12 +48,13 @@ var formScale = scale{dpi: baseDPI}
 // technology works a control and how a program could, counts only between turns, when the agent
 // can't act, and never asks for a permission.
 type macSettings struct {
-	h     *HUD
-	ctl   core.Controller
-	model *settings.Model
-	setup *setup.Model
-	perms []Permission
-	state []permState
+	h      *HUD
+	ctl    core.Controller
+	model  *settings.Model
+	setup  *setup.Model
+	speech *settings.Speech // nil without voices
+	perms  []Permission
+	state  []permState
 
 	f    formOps
 	ref  *surfaceRef
@@ -63,8 +64,7 @@ type macSettings struct {
 
 	specs    []ctlSpec
 	states   map[ctlID]ctlState
-	list     modelList
-	filled   bool // the list has rows
+	lists    map[ctlID]modelList
 	syncing  bool
 	checking bool // the permissions are being read
 	again    bool // and have to be read once more
@@ -86,6 +86,9 @@ func newMacSettings(h *HUD, ctl core.Controller, st core.Status) *macSettings {
 		h.loop.dirty = true
 		m.setup.SetAgent(s.Agent)
 	})
+	if h.voices != nil {
+		m.speech = settings.NewSpeech(m.model, h.voices, func(fn func()) bool { return h.q.post(fn) == nil }, m.refresh)
+	}
 	return m
 }
 
@@ -177,7 +180,7 @@ var macKinds = map[ctlKind]cocoa.ControlKind{
 func mutedText(id ctlID) bool {
 	switch id {
 	case ctlApplied, ctlAgentHint, ctlEffortHint, ctlApprovalsHint, ctlTakeoverHint, ctlLanguageHint, ctlFollowUpHint,
-		ctlSpeakStepsHint, ctlSpeakRepliesHint, ctlSpeakEngineHint, ctlOverlayHint, ctlEdgeHint, ctlSetupIntro, ctlPermissionHint:
+		ctlSpeakStepsHint, ctlSpeakRepliesHint, ctlSpeakLocalHint, ctlSpeakEngineHint, ctlVoiceENHint, ctlVoicePTHint, ctlVoicesHidden, ctlOverlayHint, ctlEdgeHint, ctlSetupIntro, ctlPermissionHint:
 		return true
 	}
 	return false
@@ -195,26 +198,33 @@ func (m *macSettings) refresh() {
 	for id, s := range setupStates(m.setup.View(), m.perms, m.state) {
 		m.states[id] = s
 	}
+	voices := speechStates(m.states, m.speech)
 	m.refuseAgents()
 	m.states[ctlPlugins] = ctlState{hidden: m.h.plugs == nil}
 	if m.h.opts.TakeoverRequired {
 		m.states[ctlTakeover] = ctlState{disabled: true, checked: true}
 		m.states[ctlTakeoverHint] = ctlState{setText: true, text: copybook.Text(copybook.SettingsTakeoverHint) + " " + copybook.Text(copybook.SettingsTakeoverRequired)}
 	}
+	had := ctlID(m.f.Focused())
 	var errs []error
 	for id, s := range m.states {
 		errs = append(errs, m.f.Set(int(id), cocoa.ControlState{
 			Text: s.text, SetText: s.setText, Hidden: s.hidden, Disabled: s.disabled, On: s.checked,
 		}))
 	}
-	next := modelsOf(view)
-	var rows []string
-	if !m.filled || !m.list.sameRows(next) {
-		rows = next.rows
+	next := listsOf(view, voices)
+	for id, l := range next {
+		var rows []string
+		if old, ok := m.lists[id]; !ok || !old.sameRows(l) {
+			rows = append([]string{}, l.rows...)
+		}
+		errs = append(errs, m.f.SetRows(int(id), rows, l.selected))
 	}
-	errs = append(errs, m.f.SetRows(int(ctlModels), rows, next.selected))
-	m.list, m.filled = next, true
+	m.lists = next
 	errs = append(errs, m.place())
+	if heir := voiceHeir(had, m.states); heir != 0 {
+		m.f.Focus(int(heir))
+	}
 	if err := errors.Join(errs...); err != nil {
 		slog.Warn("winhud: update the settings window", "err", err)
 	}
@@ -312,7 +322,12 @@ func (m *macSettings) click(id int, on bool, by cocoa.Action) {
 		if m.states[c].disabled {
 			return // refused while the click was on its way
 		}
-		settingsClick(m.model, c, on)
+		if _, grants := voiceAct(c); grants && !by.Real {
+			return // as for a permission: only the user's own click
+		}
+		if !voiceClick(m.speech, c) {
+			settingsClick(m.model, c, on)
+		}
 	})
 }
 
@@ -326,13 +341,9 @@ func (m *macSettings) edit(id int, text string, by cocoa.Action) {
 	m.refresh()
 }
 
-func (m *macSettings) pick(_, row int, by cocoa.Action) {
-	ids := m.list.ids
-	m.act("pick a model", by, func() {
-		if row >= 0 && row < len(ids) {
-			m.model.SetModel(ids[row])
-		}
-	})
+func (m *macSettings) pick(id, row int, by cocoa.Action) {
+	from := m.lists[ctlID(id)]
+	m.act("pick from a list", by, func() { pickRow(m.model, m.speech, ctlID(id), from, row) })
 }
 
 // keyed is Return, which saves from a field and moves from the search to the list, or Esc, which
@@ -430,6 +441,9 @@ func (m *macSettings) close() {
 		return
 	}
 	m.up = false
+	if m.speech != nil {
+		m.speech.Hush()
+	}
 	if err := m.ref.setIntended(false); err != nil {
 		slog.Warn("winhud: close the settings window", "err", err)
 	}
@@ -437,6 +451,9 @@ func (m *macSettings) close() {
 
 // free ends it, before the overlay closes.
 func (m *macSettings) free() {
+	if m.speech != nil {
+		m.speech.Close()
+	}
 	if m.f == nil {
 		return
 	}

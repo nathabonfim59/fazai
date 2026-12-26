@@ -16,6 +16,7 @@ const (
 	setRowH       = 22
 	setMarkW      = 26 // a radio's or checkbox's box and its padding
 	setListRows   = 6
+	setVoiceRows  = 4
 	setStripRows  = 3 // a feedback strip's lines before it scrolls
 
 	setWidth, setHeight       = 520, 720
@@ -91,6 +92,28 @@ func layoutForm(specs []ctlSpec, w int, sc scale, line, item int, hidden func(ct
 	}
 	l.top = y
 
+	// Consecutive radios of one group, and consecutive buttons, flow across and wrap. flow returns
+	// the last one's index and where they end.
+	flow := func(specs []ctlSpec, i, by, h int, width func(ctlID) int) (int, int) {
+		x, kind := margin, specs[i].kind
+		for ; i < len(specs) && specs[i].kind == kind; i++ {
+			id := specs[i].id
+			if hidden(id) {
+				continue
+			}
+			cw := min(inner, width(id))
+			if x > margin && x+cw > margin+inner {
+				x, by = margin, by+h
+				if kind == kindButton {
+					by += gap
+				}
+			}
+			put(id, x, by, cw, h)
+			x += cw + gap
+		}
+		return i - 1, by + h
+	}
+
 	by := 0
 	for i := 0; i < len(specs); i++ {
 		s := specs[i]
@@ -114,12 +137,16 @@ func layoutForm(specs []ctlSpec, w int, sc scale, line, item int, hidden func(ct
 			put(s.id, margin, by+sc.dev(setHintGap), inner, h)
 			by += sc.dev(setHintGap) + h + gap
 		case kindList:
-			h := setListRows*item + sc.dev(4) // the border
+			rows := setListRows
+			if s.id != ctlModels {
+				rows = setVoiceRows
+			}
+			h := rows*item + sc.dev(4) // the border
 			put(s.id, margin, by, inner, h)
 			by += h + gap
 		case kindButton:
-			put(s.id, margin, by, button(s.id), bh)
-			by += bh + gap
+			i, by = flow(specs, i, by, bh, button)
+			by += gap
 		case kindCheck:
 			// A label too long for the line wraps inside its own box.
 			cw := min(inner, m.width(s.id)+sc.dev(setMarkW))
@@ -127,22 +154,8 @@ func layoutForm(specs []ctlSpec, w int, sc scale, line, item int, hidden func(ct
 			put(s.id, margin, by, cw, h)
 			by += h + sc.dev(setHintGap)
 		case kindRadio:
-			// Consecutive radios of one group flow across and wrap.
-			x, h := margin, max(sc.dev(setRowH), line)
-			for ; i < len(specs) && specs[i].kind == kindRadio; i++ {
-				r := specs[i].id
-				if hidden(r) {
-					continue
-				}
-				rw := min(inner, m.width(r)+sc.dev(setMarkW))
-				if x > margin && x+rw > margin+inner {
-					x, by = margin, by+h
-				}
-				put(r, x, by, rw, h)
-				x += rw + gap
-			}
-			i--
-			by += h + gap
+			i, by = flow(specs, i, by, max(sc.dev(setRowH), line), func(id ctlID) int { return m.width(id) + sc.dev(setMarkW) })
+			by += gap
 		}
 	}
 	l.content = by + margin - gap
