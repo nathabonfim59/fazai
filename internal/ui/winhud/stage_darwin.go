@@ -46,7 +46,7 @@ func (p macStage) inUse(ss []screen) int {
 
 func (p macStage) look() viewLook {
 	dark, reduced, contrast := p.h.host.looks()
-	return viewLook{light: !dark, reduced: reduced, contrast: contrast}
+	return viewLook{light: !dark, reduced: reduced, stronger: contrast}
 }
 
 func (p macStage) typing() bool { return p.h.prompt.isOpen() }

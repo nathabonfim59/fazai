@@ -112,7 +112,7 @@ Under **Voice** you choose what reads aloud, and what you see depends on it. The
 
 ## The theme
 
-**Theme** in the settings window sets how fazai's windows look, with the text prompt and the file chooser: like your Mac, always light or always dark. On **System** they follow the appearance in System Settings as it changes. With **Increase contrast** on in Accessibility, a plugin's window follows the appearance in System Settings whatever the theme. The capsule is always dark.
+**Theme** in the settings window sets how fazai's windows look, with the text prompt and the file chooser: like your Mac, always light or always dark. On **System** they follow the appearance in System Settings as it changes. With **Increase contrast** on in Accessibility, the look stays the same and its text turns black or white. Windows of plugins get stronger outlines too. The capsule is always dark.
 
 ## The plugins window
 

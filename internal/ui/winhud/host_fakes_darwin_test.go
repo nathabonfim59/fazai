@@ -773,6 +773,7 @@ type fakeView struct {
 	keeps, sticky                 bool // won't give up the keyboard, or clicks
 	title                         string
 	light                         bool
+	pix                           []byte
 	at                            cocoa.Rect
 	pw, ph                        int
 	shows                         int
@@ -880,6 +881,7 @@ func (v *fakeView) Present(bgra []byte, w, h int, at cocoa.Rect) error {
 		return errors.New("not drawn")
 	}
 	v.pw, v.ph = w, h
+	v.pix = append(v.pix[:0], bgra[:w*h*4]...)
 	if v.kind != cocoa.ViewWindow {
 		v.at = at
 	}
