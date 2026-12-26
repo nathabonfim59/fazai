@@ -178,23 +178,7 @@ func (d *detailPane) show(old, v View, now time.Time, first bool) {
 
 func (d *detailPane) showStatus(v View) {
 	det := v.Detail
-	var title, reason string
-	switch det.State {
-	case DetailNone:
-		if v.List == ListReady {
-			title = copybook.Text(copybook.ConversationsPick)
-		}
-	case DetailLoading:
-		if det.ID != d.shownID || len(d.shown) == 0 {
-			title = copybook.Text(copybook.ConversationsOpening)
-		}
-	case DetailFailed:
-		title, reason = copybook.Text(copybook.ConversationsOpenFailed), det.Err
-	case DetailReady:
-		if len(det.Messages) == 0 {
-			title = copybook.Text(copybook.ConversationsNothingSaid)
-		}
-	}
+	title, reason := detailStatus(v, det.ID == d.shownID && len(d.shown) > 0)
 	setText(d.statusTitle, title)
 	setText(d.statusReason, reason)
 	d.statusReason.SetVisible(reason != "")

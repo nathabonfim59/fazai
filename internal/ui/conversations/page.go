@@ -99,9 +99,6 @@ func (p *Page) Close() {
 	p.stopClock()
 }
 
-// retimeEvery is how often the rows' "5m ago" is brought up to date while the page shows.
-const retimeEvery = 30 * time.Second
-
 func (p *Page) startClock() {
 	if p.closed || p.minute != 0 {
 		return
