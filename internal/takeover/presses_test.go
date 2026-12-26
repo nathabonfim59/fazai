@@ -160,3 +160,60 @@ func TestPressesOfSeveral(t *testing.T) {
 		t.Errorf("after one stopped: %d and %d, the other chord %d", *closed, *closedToo, *asked)
 	}
 }
+
+// Each watcher has times of its own: stopping one, or a press of its chord, leaves the others' alone.
+func TestPressesKeepTheirTimes(t *testing.T) {
+	const enter = 0x0D
+	answer := Chord{Key: enter, Ctrl: true, Alt: true}
+	allow, asked := watchAllow(t, enter)
+	esc, err := WatchPresses(func() {}, Chord{Key: vkEscape})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(esc.Stop)
+	at := func(s int64) time.Time { return time.Unix(s, 0) }
+	notePress(answer, at(1))
+	notePress(Chord{Key: vkEscape}, at(2))
+	if !allow.Last(0).Equal(at(1)) || !allow.Last(1).IsZero() || !esc.Last(0).Equal(at(2)) || *asked != 1 {
+		t.Errorf("the answer %v and %v, told %d times; Esc %v", allow.Last(0), allow.Last(1), *asked, esc.Last(0))
+	}
+	esc.Stop()
+	esc.Stop() // twice is once
+	notePress(Chord{Key: vkEscape}, at(3))
+	notePress(answer, at(4))
+	if !esc.Last(0).Equal(at(2)) || !allow.Last(0).Equal(at(4)) || *asked != 2 {
+		t.Errorf("after Esc stopped: Esc %v, the answer %v, told %d times", esc.Last(0), allow.Last(0), *asked)
+	}
+}
+
+// A press can close what watches for it, from the call that tells it. The others still hear of it.
+func TestStopWhileTold(t *testing.T) {
+	chord := Chord{Key: vkEscape}
+	var first, middle *Presses
+	told := [3]int{}
+	watch := func(i int, then func()) *Presses {
+		p, err := WatchPresses(func() { told[i]++; then() }, chord)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(p.Stop)
+		return p
+	}
+	first = watch(0, func() { first.Stop() })
+	middle = watch(1, func() { middle.Stop(); first.Stop() })
+	watch(2, func() {})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		notePress(chord, time.Now())
+		notePress(chord, time.Now())
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("stopping from the call that tells of a press never ends")
+	}
+	if told != [3]int{1, 1, 2} {
+		t.Errorf("told %v times", told)
+	}
+}
