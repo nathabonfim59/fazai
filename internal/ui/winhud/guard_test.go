@@ -128,6 +128,60 @@ func TestFlushRunsOffTheUIThreadBeforeFn(t *testing.T) {
 	}
 }
 
+// slowSurface goes some time after it was told to, like the system's file chooser.
+type slowSurface struct {
+	*fakeSurface
+	gone chan struct{}
+	wait time.Duration
+}
+
+func (s *slowSurface) awaitClosed() error {
+	select {
+	case <-s.gone:
+		return nil
+	case <-time.After(s.wait):
+		return errFake
+	}
+}
+
+func TestGuardsWaitForASlowSurface(t *testing.T) {
+	for k := range guardKinds {
+		t.Run(k.String(), func(t *testing.T) {
+			r := newRig(t)
+			s := &slowSurface{fakeSurface: r.surface(), gone: make(chan struct{}), wait: 30 * time.Millisecond}
+			s.passErr = errWindowTakesInput
+			r.plat.failExcluding(s.h, errFake)
+			ref, err := r.o.register(roleWindow, s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := ref.setIntended(true); err != nil {
+				t.Fatal(err)
+			}
+			g := startGuard(r.o, context.Background(), k, nil)
+			if err := g.wait(t, r.loop); !errors.Is(err, errFake) || g.ran.Load() {
+				t.Fatalf("a surface that stays: %v, fn ran %t", err, g.ran.Load())
+			}
+
+			// The next one finds it still going, waits off the UI thread, and gets through.
+			s.wait = testWait
+			g = startGuard(r.o, context.Background(), k, nil)
+			r.loop.waitQueued(t, 1)
+			r.loop.pump()
+			time.Sleep(20 * time.Millisecond)
+			r.loop.pump()
+			if _, flushes := r.plat.counts(); g.ran.Load() || flushes != 0 {
+				t.Fatalf("fn ran %t and %d flushes with the surface still there", g.ran.Load(), flushes)
+			}
+			close(s.gone)
+			g.enter(t, r.loop)
+			if err := g.finish(t, r.loop); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestRecheckCatchesSurfacesThatChangedDuringTheFlush(t *testing.T) {
 	for _, k := range []guardKind{guardCapture, guardPointer} {
 		t.Run(k.String(), func(t *testing.T) {

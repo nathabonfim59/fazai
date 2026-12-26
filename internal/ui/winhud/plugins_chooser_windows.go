@@ -48,18 +48,28 @@ const (
 	sigdnFileSysPath = 0x80058000
 	hrCancelled      = 0x800704C7 // HRESULT_FROM_WIN32(ERROR_CANCELLED)
 
-	idCancel    = 2
-	chooserPoll = 20 * time.Millisecond
+	idCancel = 2
+	// chooserPoll and chooserPollMax bound how often a dialog is told to close.
+	chooserPoll    = 20 * time.Millisecond
+	chooserPollMax = 100 * time.Millisecond
+	// chooserWait bounds how long a guard waits for the dialog to close. A slow or cold machine
+	// needs more than a second, and giving up makes fazai's action fail.
+	chooserWait = 10 * time.Second
 	maxPicked   = 200
 )
+
+var errChooserOpen = errors.New("winhud: the file chooser did not close")
 
 // fileChooser is one opening of the dialog. It is a surface of the overlay's: shown once, and
 // closed for good when it has to go.
 type fileChooser struct {
 	owner  uintptr
 	what   plugins.Pick
-	answer func(paths []string, err error) // once, from any goroutine; no paths when cancelled
-	ended  chan struct{}                   // closed once no window of it can be left
+	answer func(paths []string, err error)    // once, from any goroutine; no paths when cancelled
+	open   func(winsys.Object) winsys.HRESULT // IModalWindow.Show; tests put a slow one here
+	wait   time.Duration                      // awaitClosed's bound
+	ended  chan struct{}                      // closed by over once no window of it can be left
+	over   func()
 
 	mu      sync.Mutex
 	thread  uint32
@@ -67,7 +77,14 @@ type fileChooser struct {
 	stopped bool
 }
 
-var _ surfaceOps = (*fileChooser)(nil)
+var _ slowToClose = (*fileChooser)(nil)
+
+func newFileChooser(owner uintptr, what plugins.Pick) *fileChooser {
+	c := &fileChooser{owner: owner, what: what, wait: chooserWait, ended: make(chan struct{})}
+	c.over = sync.OnceFunc(func() { close(c.ended) })
+	c.open = func(d winsys.Object) winsys.HRESULT { return winsys.Call(d, dialogShow, owner) }
+	return c
+}
 
 // begin opens the dialog on a thread of its own, once.
 func (c *fileChooser) begin() {
@@ -86,7 +103,7 @@ func (c *fileChooser) drop() {
 	defer c.mu.Unlock()
 	if !c.started && !c.stopped {
 		c.stopped = true
-		close(c.ended)
+		c.over()
 		c.answer(nil, nil)
 	}
 }
@@ -95,7 +112,7 @@ func (c *fileChooser) run() {
 	// Never unlocked: the thread and anything left on it end together.
 	runtime.LockOSThread()
 	paths, err := c.show()
-	close(c.ended)
+	c.over()
 	c.answer(paths, err)
 }
 
@@ -141,7 +158,10 @@ func (c *fileChooser) show() ([]string, error) {
 	if stopped {
 		return nil, nil
 	}
-	hr := winsys.Call(d, dialogShow, c.owner)
+	hr := c.open(d)
+	// Its windows are gone. Freeing the dialog can take the shell a while longer, and no guard has
+	// to wait for that.
+	c.over()
 	if hr == hrCancelled {
 		return nil, nil
 	}
@@ -185,17 +205,22 @@ func pathOfItem(items winsys.Object, i uint32) (string, error) {
 	return windows.UTF16PtrToString(name), nil
 }
 
-// cancel closes the dialog, and any box it opened itself, and reports whether it is gone.
-func (c *fileChooser) cancel() bool {
+// close tells the dialog to go, and any box it opened itself, without waiting. It is told until it
+// does: one still being made, or busy with a slow folder, takes no notice at first.
+func (c *fileChooser) close() {
 	c.mu.Lock()
-	c.stopped = true
-	started := c.started
-	c.mu.Unlock()
-	if !started {
-		return true
+	defer c.mu.Unlock()
+	if c.stopped {
+		return
 	}
-	deadline := time.Now().Add(guardSendWait)
-	for {
+	c.stopped = true
+	if c.started {
+		go c.keepClosing()
+	}
+}
+
+func (c *fileChooser) keepClosing() {
+	for wait := chooserPoll; ; wait = min(2*wait, chooserPollMax) {
 		c.mu.Lock()
 		thread := c.thread
 		c.mu.Unlock()
@@ -208,13 +233,49 @@ func (c *fileChooser) cancel() bool {
 		}
 		select {
 		case <-c.ended:
-			return true
-		case <-time.After(chooserPoll):
-			if time.Now().After(deadline) {
-				return false
-			}
+			return
+		case <-time.After(wait):
 		}
 	}
+}
+
+// closeWithOwner closes the dialog on its owner's thread, which is about to destroy the owner. It
+// waits only shortly and answers what is sent meanwhile: the dialog tells its owner that it ends,
+// and neither would go on otherwise.
+func (c *fileChooser) closeWithOwner() {
+	c.close()
+	var m msg
+	for deadline := time.Now().Add(guardSendWait); time.Now().Before(deadline); {
+		// ABI: PeekMessageW as in pump, with PM_NOREMOVE: it delivers sent messages and takes none.
+		call(procPeekMessageW, uintptr(unsafe.Pointer(&m)), 0, 0, 0, 0)
+		runtime.KeepAlive(&m)
+		select {
+		case <-c.ended:
+			return
+		case <-time.After(chooserPoll):
+		}
+	}
+}
+
+// awaitClosed implements slowToClose.
+func (c *fileChooser) awaitClosed() error {
+	c.mu.Lock()
+	started := c.started
+	c.mu.Unlock()
+	if !started {
+		return nil
+	}
+	t := time.NewTimer(c.wait)
+	defer t.Stop()
+	select {
+	case <-c.ended:
+	case <-t.C:
+		return errChooserOpen
+	}
+	// A dialog that ends gives the keyboard to its owner, also one the guard has hidden, and what
+	// fazai types next would be lost there.
+	leaveForeground(c.owner)
+	return nil
 }
 
 // threadWindows lists the visible top-level windows of a thread.
@@ -244,12 +305,9 @@ func (c *fileChooser) setVisible(on bool) error {
 	c.mu.Lock()
 	started := c.started
 	c.mu.Unlock()
-	if started && !c.cancel() {
-		return errors.New("winhud: the file chooser did not close")
+	if started { // registering hides it first, and it can still open then
+		c.close()
 	}
-	// A dialog that ends gives the keyboard to its owner, also one the guard has hidden, and what
-	// fazai types next would be lost there.
-	leaveForeground(c.owner)
 	return nil
 }
 

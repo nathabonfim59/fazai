@@ -34,6 +34,15 @@ func (s *surfaceRef) holdBeside(on bool) {
 	}
 }
 
+// slowToClose is a surface that is told to go but is gone only later, because the system runs it on
+// a thread of its own. Its setVisible(false) returns at once and proves nothing: a guard also waits
+// for awaitClosed, off the UI thread.
+type slowToClose interface {
+	surfaceOps
+	// awaitClosed returns nil once nothing of it is on screen, or none was. It blocks, bounded.
+	awaitClosed() error
+}
+
 // surfaceRole says whether a surface takes pointer input at all.
 type surfaceRole uint8
 
