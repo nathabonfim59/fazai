@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -53,7 +54,8 @@ func TestReapAllEndsWhatLeftTheGroup(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if res.ExitCode != 3 || string(res.Stdout) != "out\n" || res.OutputIncomplete || strings.Join(res.Ended, " ") != "sleep" {
+			// It has the script's name until it becomes sleep, just after its pid file is there.
+			if res.ExitCode != 3 || string(res.Stdout) != "out\n" || res.OutputIncomplete || !slices.Contains([]string{"sleep", "stay"}, strings.Join(res.Ended, " ")) {
 				t.Errorf("result %+v", res)
 			}
 			if id := waitProc(t, pidFile); id.alive() {
