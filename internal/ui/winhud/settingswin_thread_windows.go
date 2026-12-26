@@ -107,10 +107,23 @@ func (w *settingsWindow) event(ev core.Event) {
 	switch ev.Kind {
 	case core.EvNotice, core.EvHealth, core.EvModels, core.EvSettings:
 		w.post(string(ev.Kind), func() {
+			if ev.Kind == core.EvSettings {
+				w.retheme(w.ctl.Settings().Theme)
+			}
 			if w.model.Apply(ev) {
 				w.refresh()
 			}
 		})
+	}
+}
+
+// retheme gives the thread's windows a saved theme. Settings thread.
+func (w *settingsWindow) retheme(t core.Theme) {
+	if w.view.skin != nil {
+		w.view.skin.choose(t)
+	}
+	if w.plugs != nil && w.plugs.skin != nil {
+		w.plugs.skin.choose(t)
 	}
 }
 
@@ -145,7 +158,10 @@ func (w *settingsWindow) loop() (err error) {
 		release()
 		err = errors.Join(err, t.close())
 	}()
-	w.model = settings.NewModel(w.ctl, w.host.applied)
+	w.model = settings.NewModel(w.ctl, func(s core.Settings) {
+		w.retheme(s.Theme)
+		w.host.applied(s)
+	})
 	if w.voices != nil {
 		w.speech = settings.NewSpeech(w.model, w.voices, func(fn func()) bool { return w.q.post(fn) == nil }, w.refresh)
 		defer w.speech.Close()
