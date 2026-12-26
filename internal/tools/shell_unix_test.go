@@ -36,8 +36,9 @@ func TestShellArgvPOSIX(t *testing.T) {
 func TestRunCommandDescriptionPOSIX(t *testing.T) {
 	want := "Run a shell command with /bin/sh -c and return its exit code, stdout and stderr (each truncated past 32 KiB). " +
 		"The user is always asked to approve the exact command first. Use it only when no other tool can do the job; " +
-		"it runs in the user's home directory and is killed, with the processes it started in its process group, after timeout_seconds " +
-		"(default 30, at most 300); background jobs in that same process group do not outlive it. To open an app, URL or file use launch_app, open_url or open_file instead."
+		"it runs in the user's home directory and is stopped, with every process it started, after timeout_seconds " +
+		"(default 30, at most 300). Everything it started ends when it does, also with &, nohup, setsid or start, so an app opened this way closes again: " +
+		"to open an app, URL or file use launch_app, open_url or open_file instead."
 	if d := runCommandDef().desc; d != want {
 		t.Fatalf("description\n got %q\nwant %q", d, want)
 	}

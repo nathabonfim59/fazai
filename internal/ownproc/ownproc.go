@@ -14,12 +14,14 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/nathabonfim59/fazai/internal/proctree"
 )
 
 // markName is an environment variable every command gets. Its children inherit it, so a process
 // that left the command's group and lost its parent is still known. A program can take it out: it
 // catches what forgets about fazai, not what hides from it.
-const markName = "FAZAI_COMMAND"
+const markName = proctree.MarkName
 
 // Command is one command that is running.
 type Command struct {
@@ -34,7 +36,8 @@ type Command struct {
 	mu    sync.Mutex
 	pid   int                                       // its first process, and its group; 0 when there is none
 	has   func(pid int, start uint64) (bool, error) // Windows: whether a process is in its job
-	over  bool
+	over  bool                                      // the request is done with it
+	kept  int                                       // Keep
 	holds int
 	clock func(held bool) // stops and starts its time limit
 }
@@ -65,12 +68,13 @@ func From(ctx context.Context) *Command {
 	return c
 }
 
-// Env is env with the command's mark.
+// Env is env with the command's mark, and no other.
 func (c *Command) Env(env []string) []string {
 	if c == nil {
 		return env
 	}
-	return append(slices.Clone(env), markName+"="+c.id)
+	env = slices.DeleteFunc(slices.Clone(env), func(kv string) bool { return strings.HasPrefix(kv, markName+"=") })
+	return append(env, markName+"="+c.id)
 }
 
 // Started ties the command to its first process. has is nil where groups and parents tell.
@@ -94,13 +98,41 @@ func (c *Command) Exited() {
 	c.mu.Unlock()
 }
 
-// End forgets the command.
+// End says that the request is done with the command: nobody can be asked for it any more. It is
+// forgotten then, or once the last Keep is released.
 func (c *Command) End() {
-	c.Exited()
 	c.mu.Lock()
 	c.over = true
 	c.mu.Unlock()
 	c.once.Do(func() { close(c.started) })
+	c.forget()
+}
+
+// Keep makes the command known until release is called, also after End: for programs of it that are
+// still being stopped.
+func (c *Command) Keep() (release func()) {
+	if c == nil {
+		return func() {}
+	}
+	c.mu.Lock()
+	c.kept++
+	c.mu.Unlock()
+	return sync.OnceFunc(func() {
+		c.mu.Lock()
+		c.kept--
+		c.mu.Unlock()
+		c.forget()
+	})
+}
+
+func (c *Command) forget() {
+	c.mu.Lock()
+	still := !c.over || c.kept > 0
+	c.mu.Unlock()
+	if still {
+		return
+	}
+	c.Exited()
 	commands.mu.Lock()
 	commands.live = slices.DeleteFunc(commands.live, func(o *Command) bool { return o == c })
 	commands.mu.Unlock()

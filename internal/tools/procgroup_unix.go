@@ -23,8 +23,8 @@ import (
 //
 // Process-group guarantee: every command leads its own process group. A timeout, a cancel and
 // (with ReapGroup) the command's own exit kill that group, which covers everything the command
-// started unless it moved a child out of the group (setsid, setpgid). Such an escapee is not
-// killed; if it keeps the output open the result says so (CmdResult.OutputIncomplete).
+// started unless it moved a child out of the group (setsid, setpgid). Only ReapAll (runAll) ends
+// such an escapee too; otherwise, if it keeps the output open the result says so (CmdResult.OutputIncomplete).
 //
 // The group is only ever signalled while the leader is still unreaped: its pid (the group id)
 // cannot be reused until Wait reaps it, so a signal can never reach an unrelated process. The
@@ -37,6 +37,20 @@ func runProcess(ctx context.Context, c Cmd) (CmdResult, error) {
 	if err != nil {
 		return CmdResult{}, fmt.Errorf("start %s: %w", c.Argv[0], err)
 	}
+	if c.Lifetime == ReapAll {
+		return runAll(ctx, c, path)
+	}
+	return runGroup(ctx, c, path, groupHooks{})
+}
+
+// groupHooks let macOS's runAll look beyond the process group. end runs while the leader is
+// unreaped, before what is left of its group is killed; settle is false when ctx ended.
+type groupHooks struct {
+	started func(*exec.Cmd)
+	end     func(settle bool) (ended []string, err error)
+}
+
+func runGroup(ctx context.Context, c Cmd, path string, hooks groupHooks) (CmdResult, error) {
 	// Not CommandContext: its own watcher could signal after the reap. ctx is handled below.
 	cmd := exec.Command(path, c.Argv[1:]...)
 	cmd.Args[0] = c.Argv[0]
@@ -65,11 +79,15 @@ func runProcess(ctx context.Context, c Cmd) (CmdResult, error) {
 	}
 	pid := cmd.Process.Pid
 	own.Started(pid, nil)
+	if hooks.started != nil {
+		hooks.started(cmd)
+	}
 
 	var (
 		mu       sync.Mutex // orders group signals against the reap
 		reaping  bool
-		ctxKill  bool    // the group was killed because ctx ended
+		ctxKill  bool // the group was killed because ctx ended
+		ended    []string
 		killErrs []error // signals that failed for a reason other than "no such process"
 		watchEnd = make(chan struct{})
 		watchWG  sync.WaitGroup
@@ -82,6 +100,11 @@ func runProcess(ctx context.Context, c Cmd) (CmdResult, error) {
 			mu.Lock()
 			if !reaping {
 				ctxKill = true
+				if hooks.end != nil {
+					if _, err := hooks.end(false); err != nil {
+						killErrs = append(killErrs, err)
+					}
+				}
 				if err := killGroup(cmd, pid); err != nil {
 					killErrs = append(killErrs, err)
 				}
@@ -93,7 +116,13 @@ func runProcess(ctx context.Context, c Cmd) (CmdResult, error) {
 
 	werr := waitExit(pid)
 	mu.Lock()
-	if werr == nil && c.Lifetime == ReapGroup {
+	if werr == nil && hooks.end != nil && !ctxKill {
+		var err error
+		if ended, err = hooks.end(true); err != nil {
+			killErrs = append(killErrs, err)
+		}
+	}
+	if werr == nil && (c.Lifetime == ReapGroup || c.Lifetime == ReapAll) {
 		// The leader is a zombie, not yet reaped, so its group id is still ours: stragglers
 		// ("cmd &") must not outlive the command or hold the output open.
 		if err := killGroup(cmd, pid); err != nil {
@@ -119,7 +148,7 @@ func runProcess(ctx context.Context, c Cmd) (CmdResult, error) {
 
 	res := CmdResult{
 		Stdout: stdout.buf.Bytes(), Stderr: stderr.buf.Bytes(),
-		StdoutDropped: stdout.dropped, StderrDropped: stderr.dropped,
+		StdoutDropped: stdout.dropped, StderrDropped: stderr.dropped, Ended: ended,
 	}
 	if killed {
 		res.ExitCode = -1

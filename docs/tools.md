@@ -52,4 +52,17 @@ Browser tab screenshots are separate and don't affect these coordinates.
 
 ## How steps are approved
 
+### What a command leaves behind
+
+Everything a command starts ends when the command does, on Linux, Windows and macOS. That includes programs started with `&`, `nohup`, `setsid` or `start`. On Linux and macOS they are asked to end first and have 2 seconds to finish what they are writing; Windows ends them at once. The result names what was still running, by program name only. The same goes for a command that a plugin runs.
+
+Esc or taking over stops the request at once, and you can ask for something else right away. A command that doesn't end when asked is ended behind that, within a few seconds and without touching what a newer command started. fazai says so if something can't be ended.
+
+To open something that stays, fazai uses `launch_app`, `open_url` or `open_file`.
+
+- **Helpers end too.** If the command itself starts `gpg-agent`, `ssh-agent`, a Gradle daemon or a `tmux` server, that ends with it. The next command starts a new one. If you want one to stay, start it yourself. A program that keeps the clipboard filled, such as `wl-copy`, ends as well: `clipboard_set` is the tool for that.
+- **What another service starts stays.** `systemd-run`, D-Bus, `open` on macOS or a `tmux` server that was already running start programs on their own. fazai can't prove that those came from the command, so it leaves them alone.
+- **Programs of another user stay**, such as one started with `sudo`, when fazai may not end them. The result then says that something is still running.
+- **On macOS a program can be missed** if it moves to a session of its own, its parent ends at once, and macOS hides its environment, as it does for its own programs. fazai then leaves it alone.
+
 Every tool that changes something takes a `consequential` flag. Claude sets it, with an exact description, when a step sends, posts, deletes, buys or submits. With **Ask before** set to **Important steps**, those steps wait for you. fazai can't recognize a “Send” button on its own, so this relies on Claude marking the step honestly. Pick **Every change** if you want every click, key and paste to wait for you. `run_command` asks under every setting except [Yolo mode](./cli.md#yolo), which turns approvals off for everything except what stays afterwards, such as installing a plugin. Use Yolo mode only when you accept that risk. On Linux and Windows, you can turn it on only while no request is running, and turn it off at any time.

@@ -24,8 +24,8 @@ const shellName = "cmd.exe /d /s /c"
 const shellTitle = "cmd.exe"
 
 // commandScope is how run_command's description says what a timeout ends.
-const commandScope = "it runs in the user's home directory and is killed, with every process it started, after timeout_seconds " +
-	"(default 30, at most 300); processes it started in the background do not outlive it."
+const commandScope = "it runs in the user's home directory and is stopped, with every process it started, after timeout_seconds " +
+	"(default 30, at most 300)."
 
 // powerShellOn lets run_command use PowerShell. It stays false until the TestPowerShell… tests have
 // passed once on a real Windows: Wine has no PowerShell, so what powershell.go assumes about it is

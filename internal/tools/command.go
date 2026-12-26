@@ -41,6 +41,10 @@ const (
 	// wl-copy): nothing is killed when it exits, and stdout/stderr are /dev/null so the survivor
 	// never holds a pipe of ours. Only the exit code is reported.
 	Detached
+	// ReapAll is ReapGroup for a command somebody else wrote (run_command, a plugin's): everything
+	// it started ends with it, also in a session or group of its own. What still runs is asked to
+	// end first (SIGTERM; not on Windows) and named in CmdResult.Ended.
+	ReapAll
 )
 
 // Cmd is one process to run. Argv[0] is looked up in PATH; nothing here ever goes through a
@@ -67,6 +71,9 @@ type CmdResult struct {
 	// OutputIncomplete: the process exited but a process outside its group kept the output pipes
 	// open past the drain delay, so the captured output may be cut short.
 	OutputIncomplete bool
+	// Ended names the programs that still ran when the command exited and were ended with it, by
+	// ReapAll. Names only: arguments can hold secrets.
+	Ended []string
 }
 
 // Runner starts a process and waits for it. A non-zero exit is not an error: it is reported in
@@ -310,7 +317,8 @@ func runCommandDef() *toolDef {
 		name: "run_command",
 		desc: "Run a shell command with " + shellName + " and return its exit code, stdout and stderr (each truncated past 32 KiB). " +
 			"The user is always asked to approve the exact command first. Use it only when no other tool can do the job; " +
-			commandScope + " To open an app, URL or file use launch_app, open_url or open_file instead.",
+			commandScope + " Everything it started ends when it does, also with &, nohup, setsid or start, so an app opened this way closes again: " +
+			"to open an app, URL or file use launch_app, open_url or open_file instead.",
 		args: slices.Concat([]argSpec{
 			{name: "command", typ: "string", required: true, desc: "The shell command line, exactly as it should run"},
 			{name: "timeout_seconds", typ: "integer", desc: "Kill the command after this many seconds (1 to 300, default 30)"},
@@ -360,7 +368,7 @@ func runCommandDef() *toolDef {
 					return mcp.CallResult{}, err
 				}
 				c := Cmd{Argv: append([]string(nil), argv...), Dir: dir, Env: r.cmdEnv(),
-					MaxOutput: maxOutputPerStream, Lifetime: ReapGroup}
+					MaxOutput: maxOutputPerStream, Lifetime: ReapAll}
 				ctx, own := ownproc.Begin(ctx, "A command", "")
 				defer own.End()
 				res, timedOut, err := r.execute(ctx, c, timeout)
@@ -422,6 +430,10 @@ func commandResult(res CmdResult, timedOut bool, timeout time.Duration) mcp.Call
 	}
 	if res.OutputIncomplete {
 		b.WriteString("[the output may be incomplete: a process outside the command's process group kept it open]\n")
+	}
+	if len(res.Ended) > 0 {
+		fmt.Fprintf(&b, "[still running when the command ended, and ended with it: %s. Nothing a command starts stays open. "+
+			"To open something that stays, use launch_app, open_url or open_file.]\n", strings.Join(res.Ended, ", "))
 	}
 	out := textResult(b.String())
 	out.IsError = failed

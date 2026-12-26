@@ -12,10 +12,12 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/windows"
 
 	"github.com/nathabonfim59/fazai/internal/ownproc"
+	"github.com/nathabonfim59/fazai/internal/proctree"
 	"github.com/nathabonfim59/fazai/internal/winsys"
 )
 
@@ -116,8 +118,12 @@ func runProcessWithDrain(ctx context.Context, c Cmd, drain jobDrain) (CmdResult,
 	}()
 
 	werr := proc.WaitExit()
+	var ended []string
+	if werr == nil && c.Lifetime == ReapAll {
+		ended = leftovers(proc.Job())
+	}
 	mu.Lock()
-	if werr == nil && c.Lifetime == ReapGroup {
+	if werr == nil && (c.Lifetime == ReapGroup || c.Lifetime == ReapAll) {
 		// Stragglers ("start /b ...") must not outlive the command or hold the output open.
 		if err := terminateJob(cmd, proc); err != nil {
 			killErrs = append(killErrs, err)
@@ -167,6 +173,9 @@ func runProcessWithDrain(ctx context.Context, c Cmd, drain jobDrain) (CmdResult,
 		Stdout: stdout.buf.Bytes(), Stderr: stderr.buf.Bytes(),
 		StdoutDropped: stdout.dropped, StderrDropped: stderr.dropped,
 	}
+	if !killed {
+		res.Ended = ended
+	}
 	if killed {
 		res.ExitCode = -1
 		// errors.Join keeps errors.Is(err, ctx.Err()) true and still reports a failed termination.
@@ -191,6 +200,24 @@ func runProcessWithDrain(ctx context.Context, c Cmd, drain jobDrain) (CmdResult,
 		return res, errors.Join(fmt.Errorf("wait for %s to exit: %w", c.Argv[0], werr), relErr)
 	}
 	return res, relErr
+}
+
+// leftovers names what still runs in a command's job after the command itself has exited and what
+// is just finishing had a moment to. There is no polite end on Windows: a job can only be
+// terminated, and a program without a window can't be asked by another console.
+func leftovers(j *winsys.Job) []string {
+	for end := time.Now().Add(proctree.Defaults.Settle); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		if n, err := j.ActiveProcesses(); err != nil || n == 0 {
+			return nil
+		}
+	}
+	var procs []proctree.Proc
+	for _, n := range j.Programs() {
+		if !strings.EqualFold(n, "conhost.exe") { // the system's own, one per console
+			procs = append(procs, proctree.Proc{Name: n})
+		}
+	}
+	return proctree.Names(procs)
 }
 
 // terminateJob ends every process in the command's job. If that fails, the leader we hold is

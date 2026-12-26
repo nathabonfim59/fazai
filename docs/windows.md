@@ -297,7 +297,7 @@ To unregister, delete the `com.fazai.browser` keys above and the manifest.
 
 **Typing.** Text is entered as Unicode, whatever your keyboard layout.
 
-**Commands.** `run_command` runs one line through the system's `cmd.exe`, in your user folder. AutoRun commands are skipped. The whole command line can be at most 8191 UTF-16 code units, which includes the full path of `cmd.exe`, its switches, the quotes and the command itself. Programs it leaves in the background end with it. Work it hands to another service doesn't: a scheduled task, a Windows service, or a process started through WMI (`schtasks`, `sc`, `wmic`) goes on after the command and its time limit.
+**Commands.** `run_command` runs one line through the system's `cmd.exe`, in your user folder. AutoRun commands are skipped. The whole command line can be at most 8191 UTF-16 code units, which includes the full path of `cmd.exe`, its switches, the quotes and the command itself. Programs it leaves in the background [end with it](./tools.md#what-a-command-leaves-behind). Work it hands to another service doesn't: a scheduled task, a Windows service, or a process started through WMI (`schtasks`, `sc`, `wmic`) goes on after the command and its time limit.
 
 **PowerShell.** `run_command` has a second shell, `shell: "powershell"`, which is Windows PowerShell 5.1. **It is turned off in this version**: the argument is refused with this reason, until its tests have passed once on a real Windows. Until then the agent can still call `powershell` through `cmd.exe`, as one line. What it does when it's on:
 

@@ -5,7 +5,7 @@ fazai is Go 1.27 with GTK 4 through [gotk4](https://github.com/diamondburned/got
 ## Build
 
 ```bash
-make build            # bin/fazai
+make build            # bin/fazai, and on Linux bin/fazai-keeper, which runs each command
 ./bin/fazai --demo    # the capsule with a scripted controller: no Hex, Claude or protocols needed
 ```
 

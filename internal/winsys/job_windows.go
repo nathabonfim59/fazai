@@ -424,14 +424,21 @@ func isBatchFile(path string) bool {
 	return ext == ".bat" || ext == ".cmd"
 }
 
+// openToAsk opens a process to ask about it, with more rights if given. Limited rights are enough for
+// Windows, and all an elevated process gives; Wine's IsProcessInJob wants the rest.
+func openToAsk(pid, more uint32) (windows.Handle, error) {
+	const limited = windows.PROCESS_QUERY_LIMITED_INFORMATION
+	h, err := windows.OpenProcess(more|limited|windows.PROCESS_QUERY_INFORMATION, false, pid)
+	if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		return windows.OpenProcess(more|limited, false, pid)
+	}
+	return h, err
+}
+
 // Has reports whether the process with this number, created at start (FILETIME ticks), is in the
 // job. The handle keeps the number from being reused while it is looked at.
 func (j *Job) Has(pid int, start uint64) (bool, error) {
-	// Limited rights are enough for Windows, and all an elevated process gives; Wine wants the rest.
-	h, err := windows.OpenProcess(windows.PROCESS_QUERY_INFORMATION|windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
-	if err != nil {
-		h, err = windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
-	}
+	h, err := openToAsk(uint32(pid), 0)
 	if err != nil {
 		return false, fmt.Errorf("open process %d: %w", pid, err)
 	}
