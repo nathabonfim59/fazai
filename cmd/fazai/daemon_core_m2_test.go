@@ -625,7 +625,7 @@ func TestM2RunCommandAlwaysAsksAndRunsOnlyAfterAllow(t *testing.T) {
 			if want := wantShellArgv(t, "echo hi"); !slices.Equal(cmd.Argv, want) {
 				t.Errorf("argv = %q, want %q", cmd.Argv, want)
 			}
-			if cmd.Dir != testFakeHome || cmd.Lifetime != tools.ReapGroup || cmd.MaxOutput <= 0 {
+			if cmd.Dir != testFakeHome || cmd.Lifetime != tools.ReapAll || cmd.MaxOutput <= 0 {
 				t.Errorf("cmd = %+v", cmd)
 			}
 			if !slices.Contains(cmd.Env, "HOME="+testFakeHome) {
