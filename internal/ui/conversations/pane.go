@@ -92,7 +92,7 @@ type Pane struct {
 }
 
 // NewPane builds the page. post runs a function on the UI thread later and reports whether it will;
-// changed says that Page or the transcript has something new. Sync has the transcript follow.
+// changed says that the page or the transcript has something new. Sync has the transcript follow.
 func NewPane(ctl core.Controller, post func(func()) bool, changed func()) *Pane {
 	p := &Pane{now: time.Now, changed: changed, focus: -1}
 	p.after = func(d time.Duration, fn func()) func() {

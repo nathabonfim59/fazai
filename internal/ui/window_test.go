@@ -496,10 +496,11 @@ func TestAppShowsTheConversations(t *testing.T) {
 	r := newWindowRig(t, idleStatus())
 	stop := r.start(t)
 	r.app.Show("conversations")
+	r.loop.flush(t)
 	w := r.wins.only(t)
 	waitMapped(t, w)
 	r.app.Show("conversations")
-	r.onMain(t, func() {})
+	r.loop.flush(t)
 	if n, got, plain := r.wins.builds(), w.callsOf("open-conversations"), w.callsOf("present"); n != 1 || got != 2 || plain != 0 {
 		t.Fatalf("builds=%d open-conversations=%d present=%d, want 1, 2 and 0", n, got, plain)
 	}

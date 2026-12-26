@@ -54,7 +54,7 @@ func newPaneRig(t *testing.T, src *fakeSource) *paneRig {
 
 func (r *paneRig) page() Sheet { r.p.SyncText(r.doc); return r.p.Page() }
 
-func (r *paneRig) until(what string, ok func(Page) bool) Sheet {
+func (r *paneRig) until(what string, ok func(Sheet) bool) Sheet {
 	r.t.Helper()
 	deadline := time.After(5 * time.Second)
 	for {
