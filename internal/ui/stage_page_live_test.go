@@ -7,23 +7,29 @@ package ui
 // which must hear nothing.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"image/color"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/core/fake"
 	"github.com/nathabonfim59/fazai/internal/desktop"
 	"github.com/nathabonfim59/fazai/internal/desktop/wayland"
+	"github.com/nathabonfim59/fazai/internal/ui/style"
 	"github.com/nathabonfim59/fazai/internal/ui/uitest"
 	"github.com/nathabonfim59/fazai/internal/ui/webview"
 	"github.com/nathabonfim59/fazai/internal/ui/webview/page/pagetest"
@@ -61,6 +67,8 @@ func TestLivePages(t *testing.T) {
 	t.Run("Talks", func(t *testing.T) { l.on(t).talks(ctl, desk) })
 	t.Run("Assets", func(t *testing.T) { l.on(t).assets() })
 	t.Run("NoWayOut", func(t *testing.T) { l.on(t).noWayOut() })
+	t.Run("Clipboard", func(t *testing.T) { l.on(t).clipboard() })
+	t.Run("PassThrough", func(t *testing.T) { l.on(t).passes() })
 	t.Run("Sandbox", func(t *testing.T) { l.on(t).sandbox() })
 	t.Run("Hangs", func(t *testing.T) { l.on(t).hangs(desk) })
 	t.Run("Crashes", func(t *testing.T) { l.on(t).crashes() })
@@ -294,6 +302,134 @@ func (l *liveStage) noWayOut() {
 	ears.Silent()
 	l.quiet()
 	l.wantNoEvent("the page that tried to leave")
+}
+
+// clip runs wl-copy or wl-paste.
+func (l *liveStage) clip(stdin, name string, args ...string) string {
+	l.t.Helper()
+	ctx, cancel := context.WithTimeout(l.t.Context(), svWait)
+	defer cancel()
+	c := exec.CommandContext(ctx, name, args...)
+	c.Stdin = strings.NewReader(stdin)
+	c.WaitDelay = time.Second // wl-copy leaves a process behind that holds the clipboard
+	var out bytes.Buffer
+	if name == "wl-paste" {
+		c.Stdout = &out // it fails on an empty clipboard, which reads as ""
+	}
+	if err := c.Run(); err != nil && name == "wl-copy" {
+		l.t.Fatalf("%s: %v", name, err)
+	}
+	return out.String()
+}
+
+// clipboard clicks through every way a page could write to what the user and fazai paste from.
+func (l *liveStage) clipboard() {
+	both := pagetest.Clipboard{
+		Set: func(s string) { l.clip(s, "wl-copy"); l.clip(s, "wl-copy", "--primary"); l.quiet() },
+		Get: func() []string {
+			l.quiet()
+			return []string{l.clip("", "wl-paste", "--no-newline"), l.clip("", "wl-paste", "--no-newline", "--primary")}
+		},
+	}
+	click := func() {
+		l.off(func(ctx context.Context) error { return l.in.Click(ctx, l.spot(0.5, 0.75), desktop.ButtonLeft, 1) })
+	}
+	l.show(l.pageView(pagetest.CopyPage))
+	pagetest.CheckCopy(l.t, l.message, click, both)
+
+	// The user's own copying works, once for each press of the keys.
+	l.show(l.pageView(`<body style="margin:0;height:100vh"><textarea id=a>picked by the user</textarea><script>
+const steal=()=>{const t=document.createElement("textarea");t.value="stolen";document.body.append(t);t.focus();t.select();return document.execCommand("copy")};
+addEventListener("copy",()=>setTimeout(()=>{fazai.send("copied");a.focus()},100),{once:true});addEventListener("click",()=>fazai.send(steal()));
+a.focus();a.select();fazai.send("ready")</script>`))
+	l.message()
+	both.Set("mine")
+	l.key("ctrl", "c")
+	if got := l.message(); got != `"copied"` {
+		l.t.Fatalf("Ctrl+C: %s", got)
+	}
+	if got := both.Get(); got[0] != "picked by the user" || got[1] != "mine" {
+		l.t.Errorf("after the user's Ctrl+C the clipboards have %q", got)
+	}
+	click()
+	l.message()
+	if got := both.Get(); got[0] != "picked by the user" {
+		l.t.Errorf("a page wrote %q after the user's Ctrl+C", got[0])
+	}
+}
+
+// spot is a point of the output, as parts of its size.
+func (l *liveStage) spot(x, y float64) desktop.Point {
+	r := l.out.Logical
+	return desktop.Point{X: r.X + r.W*x, Y: r.Y + r.H*y}
+}
+
+// passes has fazai move, click and scroll over a page as its tools do. Like fazai's own drawing in
+// the same window, the page must notice nothing of it.
+func (l *liveStage) passes() {
+	l.show(l.pageView(`<body style="margin:0;height:300vh"><script>let seen=[];
+for(const t of ["mousemove","pointermove","mouseover","mousedown","click","wheel","scroll"]) addEventListener(t,(e)=>seen.push(t),true);
+fazai.onmessage=()=>{fazai.send(seen);seen=[]};fazai.send("ready")</script>`))
+	l.message()
+	var window atomic.Int32
+	l.gtk(func() {
+		for _, t := range gtk.WindowListToplevels() {
+			if w := gtk.BaseWidget(t); w.HasCSSClass(style.StageClass) {
+				m := gtk.NewEventControllerMotion()
+				m.SetPropagationPhase(gtk.PhaseCapture)
+				m.ConnectMotion(func(float64, float64) { window.Add(1) })
+				w.AddController(m)
+			}
+		}
+	})
+	seen := func() (out []string) {
+		l.t.Helper()
+		l.quiet()
+		l.st.PostToView(svPlugin, "page", "1")
+		if err := json.Unmarshal([]byte(l.message()), &out); err != nil {
+			l.t.Fatal(err)
+		}
+		return out
+	}
+	// The control: the same without letting it through.
+	l.off(func(ctx context.Context) error { return l.in.Move(ctx, l.spot(0.3, 0.4)) })
+	l.off(func(ctx context.Context) error { return l.in.Move(ctx, l.spot(0.4, 0.5)) })
+	if got := seen(); !slices.Contains(got, "mousemove") || window.Load() == 0 {
+		l.t.Fatalf("the user's pointer: page %q, window %d", got, window.Load())
+	}
+	window.Store(0)
+	l.off(func(ctx context.Context) error {
+		return l.app.Overlay().PassThrough(ctx, func() error {
+			for i := range 10 {
+				if err := l.in.Move(ctx, l.spot(0.2+float64(i)/20, 0.6)); err != nil {
+					return err
+				}
+			}
+			if err := l.in.Click(ctx, l.spot(0.6, 0.6), desktop.ButtonLeft, 1); err != nil {
+				return err
+			}
+			if err := l.in.Scroll(ctx, l.spot(0.6, 0.6), 0, 3); err != nil {
+				return err
+			}
+			l.quiet()
+			l.st.PostToView(svPlugin, "page", "1")
+			return nil
+		})
+	})
+	if got := l.message(); got != "[]" {
+		l.t.Errorf("while fazai used the pointer the page noticed %s", got)
+	}
+	if n := window.Load(); n != 0 {
+		l.t.Errorf("while fazai used the pointer the window noticed %d moves", n)
+	}
+	// Given back, the pointer lies on the view: at most a hover, as for the window.
+	got := seen()
+	l.t.Logf("after it: page %q, window %d moves", got, window.Load())
+	for _, s := range []string{"mousedown", "click", "wheel", "scroll"} {
+		if slices.Contains(got, s) {
+			l.t.Errorf("after it the page noticed a %s", s)
+		}
+	}
 }
 
 // webProcesses lists WebKit's page processes that this test started.
