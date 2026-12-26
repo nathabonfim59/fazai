@@ -146,6 +146,7 @@ func (p *loopPlatformFake) stamp() uint32 {
 type loopOverlayFake struct {
 	refs        []*loopRef
 	allowed     bool
+	guardAfter  int // looks at inputAllowed until a guard starts by itself
 	gen         uint64
 	hidden      bool
 	displays    []display
@@ -198,7 +199,15 @@ func (r *loopRef) unregister() error {
 	return nil
 }
 
-func (o *loopOverlayFake) inputAllowed() bool      { return o.allowed }
+func (o *loopOverlayFake) inputAllowed() bool {
+	was := o.allowed
+	if o.guardAfter > 0 {
+		if o.guardAfter--; o.guardAfter == 0 {
+			o.guard(true)
+		}
+	}
+	return was
+}
 func (o *loopOverlayFake) inputGeneration() uint64 { return o.gen }
 func (o *loopOverlayFake) setDisplays(ds []display) error {
 	o.displays = slices.Clone(ds)

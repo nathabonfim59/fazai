@@ -43,7 +43,8 @@ func (l *hudLoop) pointer(tg *target, k pointerKind, x, y int, at uint32) {
 	}
 	switch k {
 	case pointerMove:
-		if _, ok := l.hit(tg, x, y); ok && l.ov.inputAllowed() {
+		// syncHover refuses it while a guard holds.
+		if _, ok := l.hit(tg, x, y); ok {
 			l.wantHover = tg
 		} else if l.wantHover == tg {
 			l.wantHover = nil

@@ -221,16 +221,26 @@ func TestHoverRepaintsOnlyItsButtonWithThePaintedHoverPixels(t *testing.T) {
 	if r.l.hover != nil || r.l.model.View().Hovered || !bytes.Equal(s.pix, rest) {
 		t.Fatal("leaving did not restore the button at rest")
 	}
-	// The pointer can move onto a button while a guard holds, or in the moment before the loop
-	// hears of it. Two checks refuse that, one where the move is noted and one where it is shown.
-	r.ov.guard(true)
+	// A guard starts on another goroutine, so also just after the loop looked for one.
 	r.input(tg, pointerMove, 2, 2)
+	r.ov.guardAfter = 1
 	r.l.settle()
+	if r.ov.allowed {
+		t.Fatal("no guard started")
+	}
 	if r.l.hover != nil || r.l.model.View().Hovered || !bytes.Equal(s.pix, rest) {
-		t.Fatal("a move during a guard hovered the button")
+		t.Fatal("a guard that started during the step did not stop the hover")
 	}
 	r.ov.guard(false)
 	r.l.settle()
+	// One that came and went between two steps ends it too: fazai moved the pointer meanwhile.
+	r.input(tg, pointerMove, 2, 2)
+	r.ov.guard(true)
+	r.ov.guard(false)
+	r.l.settle()
+	if r.l.hover != nil {
+		t.Fatal("hover outlived a guard between two steps")
+	}
 	// A guard ends hover at once.
 	r.input(tg, pointerMove, 2, 2)
 	r.ov.guard(true)
