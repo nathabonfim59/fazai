@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"golang.org/x/sys/windows"
 )
 
 func makeJunction(to, at string) error {
@@ -22,4 +24,9 @@ func junction(t *testing.T, to, at string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Remove(at) })
+}
+
+// onWine tells Wine from Windows, for the few things it does otherwise. See docs/windows.md.
+func onWine() bool {
+	return windows.NewLazySystemDLL("ntdll.dll").NewProc("wine_get_version").Find() == nil
 }

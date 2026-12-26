@@ -36,16 +36,34 @@ func pathOf(h windows.Handle) (string, error) {
 		if n < size {
 			p := windows.UTF16ToString(buf[:n])
 			if share, ok := strings.CutPrefix(p, `\\?\UNC\`); ok {
-				return `\\` + share, nil
+				return longName(`\\` + share), nil
 			}
 			if drive := strings.TrimPrefix(p, `\\?\`); len(drive) > 2 && drive[1] == ':' {
-				return drive, nil
+				return longName(drive), nil
 			}
 			return p, nil // a disk without a letter: checkName refuses it
 		}
 		size = n + 1
 	}
 	return "", errors.New("the path is too long")
+}
+
+// longName writes out short names (PROGRA~1). Windows mostly has by now, but not on every server,
+// and Wine leaves them. It follows no links.
+func longName(p string) string {
+	if !strings.Contains(p, "~") {
+		return p
+	}
+	name, err := windows.UTF16PtrFromString(p)
+	if err != nil {
+		return p
+	}
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	n, err := windows.GetLongPathName(name, &buf[0], uint32(len(buf)))
+	if err != nil || n == 0 || int(n) >= len(buf) {
+		return p
+	}
+	return windows.UTF16ToString(buf[:n])
 }
 
 func openPlace(p string) (windows.Handle, error) {

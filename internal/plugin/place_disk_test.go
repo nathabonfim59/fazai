@@ -113,6 +113,9 @@ func TestExchangedFolder(t *testing.T) {
 // TestExchangedWhileRead exchanges the folder all the time: whatever moment it hits, nothing of the
 // other place is read.
 func TestExchangedWhileRead(t *testing.T) {
+	if onWine() {
+		t.Skip("Wine ends up with a folder it can't open; TestExchangedFolder does one exchange there")
+	}
 	p := newPlace(t)
 	work, private := filepath.Join(p.home, "Work"), filepath.Dir(p.secret)
 	a := p.agree(work)
@@ -135,8 +138,14 @@ func TestExchangedWhileRead(t *testing.T) {
 				continue
 			}
 			_ = swap()
-			os.Remove(work)
-			_ = os.Rename(work+"-old", work)
+			// Windows can refuse while the reader has it open.
+			for os.Remove(work) != nil {
+				if _, err := os.Lstat(work); err != nil {
+					break // it wasn't made
+				}
+			}
+			for os.Rename(work+"-old", work) != nil {
+			}
 		}
 	}()
 	rounds := 20000

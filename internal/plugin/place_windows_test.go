@@ -40,6 +40,36 @@ func TestWindowsNames(t *testing.T) {
 	}
 }
 
+// Go doesn't take a junction for a link, and anybody can make one.
+func TestJunctions(t *testing.T) {
+	p := newPlace(t)
+	work := filepath.Join(p.home, "Work")
+	for at, to := range map[string]string{"keys": filepath.Dir(p.secret), "state": p.state, `Work\up`: p.home, "Work2": work} {
+		junction(t, to, filepath.Join(p.home, at))
+	}
+	p.refused(filepath.Join(p.home, "keys"), filepath.Join(p.home, "state"), filepath.Join(work, "up"), filepath.Join(work, `up\.ssh`))
+	a := p.agree(filepath.Join(p.home, "Work2"))
+	if a == nil {
+		t.Fatal("a junction to an ordinary folder is refused")
+	}
+	if b, err := a.readFile(filepath.Join(p.home, `Work2\a.txt`), 10); string(b) != "a" {
+		t.Errorf("%q %v", b, err)
+	}
+	if b, err := a.readFile(filepath.Join(p.home, `Work2\up\.ssh\id`), 10); err == nil {
+		t.Errorf("read %q", b)
+	}
+	m := accessFor(&Permissions{Write: []string{"~/state"}}, p.home, filepath.Join(p.state, "data"), "", []string{p.state})
+	if b, err := m.readFile("~/state/plugins.json", 100); err == nil {
+		t.Errorf("read %q", b)
+	}
+	// It leads elsewhere now.
+	os.Remove(filepath.Join(p.home, "Work2"))
+	junction(t, filepath.Dir(p.secret), filepath.Join(p.home, "Work2"))
+	if b, err := a.readFile(filepath.Join(p.home, `Work2\id`), 10); err == nil {
+		t.Errorf("read %q", b)
+	}
+}
+
 func TestShortNames(t *testing.T) {
 	p := newPlace(t)
 	long := filepath.Join(p.home, ".password-store")
@@ -55,6 +85,24 @@ func TestShortNames(t *testing.T) {
 		t.Skip("this disk makes no short names")
 	}
 	p.refused(short)
+	// The same folder by either name, also in what is asked for later.
+	work := filepath.Join(p.home, "a long folder name")
+	writeFile(t, filepath.Join(work, "a.txt"), "a")
+	name, _ = windows.UTF16PtrFromString(work)
+	if n, err = windows.GetShortPathName(name, &buf[0], uint32(len(buf))); err != nil {
+		t.Fatal(err)
+	}
+	short = filepath.Join(p.home, filepath.Base(windows.UTF16ToString(buf[:n])))
+	if got, err := resolve(short); !samePath(got, work) {
+		t.Errorf("%s leads to %s, %v", short, got, err)
+	}
+	a := p.agree(short)
+	if a == nil {
+		t.Fatalf("%s is refused", short)
+	}
+	if b, err := a.readFile(short+`\a.txt`, 10); string(b) != "a" {
+		t.Errorf("%q %v", b, err)
+	}
 }
 
 func TestSubstDrive(t *testing.T) {
@@ -78,7 +126,7 @@ func TestSubstDrive(t *testing.T) {
 	off := func() error { return windows.DefineDosDevice(windows.DDD_REMOVE_DEFINITION, name, nil) }
 	subst(p.home)
 	defer off()
-	if _, err := os.Stat(drive + `\`); err != nil && windows.NewLazySystemDLL("ntdll.dll").NewProc("wine_get_version").Find() == nil {
+	if _, err := os.Stat(drive + `\`); err != nil && onWine() {
 		t.Skip("Wine makes the drive, but opens nothing on it")
 	}
 	p.refused(drive+`\`, drive+`\.ssh`, drive+`\Hidden\fazai`)

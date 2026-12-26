@@ -364,6 +364,8 @@ Windows code lives beside the Linux code. [Keeping Linux and Windows in step](./
 
 `go vet ./...` and `go test ./...` run on Windows with `CGO_ENABLED=0`. Tests that send input or show the live capsule skip themselves there. CI runs them on every pull request, along with the script tests and a release build with `-Check`. From Linux, `make cross` vets the Windows build without running it.
 
+Under Wine 11 the tests of `internal/plugin` differ from Windows in this: a job can't be asked about its processes, so programs a plugin starts are reported as not stopped; a drive made as `subst` does opens nothing; there are no shares of the computer itself; `os.Root` follows junctions, which the check of the opened file then stops, with an empty file left behind; a folder exchanged with a link many times can't be opened any more; and short names stay in the path of an opened file. Judge those by CI.
+
 Tests that click, type or take focus run in Windows Sandbox.
 
 ```powershell
