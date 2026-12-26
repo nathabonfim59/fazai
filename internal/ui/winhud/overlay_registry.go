@@ -24,8 +24,8 @@ type surfaceOps interface {
 }
 
 // besideHolder is a surface that can have windows of another program beside it, such as the list a
-// plugin's page opens. fazai can't exclude those from a capture, so they close and stay closed for
-// one, also when the surface itself may stay up.
+// plugin's page opens. fazai can't exclude those from a capture: the surface sees to it that none
+// shows in one, also when it stays up itself.
 type besideHolder interface{ holdBeside(on bool) }
 
 func (s *surfaceRef) holdBeside(on bool) {

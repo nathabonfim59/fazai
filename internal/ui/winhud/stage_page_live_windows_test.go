@@ -164,8 +164,10 @@ func TestLiveStagePage(t *testing.T) {
 	l.until("the list", list)
 	if err := l.h.Overlay().HideForCapture(ctx, func() error {
 		l.ui(func() {
-			if n := len(p.Popups()); n != 0 {
-				t.Errorf("%d lists are in the capture", n)
+			for _, h := range p.Popups() {
+				if !leftOut(uintptr(h)) {
+					t.Error("a list is in the capture")
+				}
 			}
 		})
 		return nil
