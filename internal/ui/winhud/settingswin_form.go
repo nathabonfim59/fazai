@@ -121,7 +121,8 @@ const (
 	ctlHTMLHint
 	ctlHTMLMissing // why pages can't be shown here
 	ctlHexStatus
-	ctlPlugins // opens the plugins window; first in the body
+	ctlPlugins // opens the plugins window; after ctlConvs
+	ctlConvs   // the same for the conversations; first in the body
 )
 
 // ctlKind is the native control a spec becomes.
@@ -225,6 +226,7 @@ func settingsControls() []ctlSpec {
 		}
 	}
 
+	add(ctlConvs, kindButton, text(copybook.ConversationsOpen))
 	add(ctlPlugins, kindButton, mnemonic(text(copybook.PluginsOpen), 'g'))
 	add(ctlAgentHeading, kindHeading, text(copybook.SettingsGroupAgent))
 	add(ctlAgentLabel, kindText, mnemonic(text(copybook.SettingsAgent), 'C'))
@@ -353,6 +355,7 @@ func settingsStates(v settings.View) map[ctlID]ctlState {
 	m[ctlDiscard] = ctlState{disabled: !v.Dirty}
 	m[ctlRetry] = ctlState{hidden: !v.RetryShown}
 	m[ctlPlugins] = ctlState{hidden: true} // the window knows whether there are any
+	m[ctlConvs] = ctlState{hidden: true}   // and whether it can show them
 	m[ctlNoMatches] = ctlState{hidden: !v.NoMatches}
 	m[ctlYoloWarning] = ctlState{hidden: !v.YoloWarning}
 
