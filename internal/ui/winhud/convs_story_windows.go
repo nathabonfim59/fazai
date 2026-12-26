@@ -194,7 +194,8 @@ func (s *winStory) still(edit func() (at, n, grew int)) {
 	sendMsg(s.hwnd, emSetScrollPos, 0, uintptr(unsafe.Pointer(&pos)))
 	runtime.KeepAlive(&pos)
 	// The position above is of 16 bits on some versions, and the text over the view may have grown.
-	for range 4 {
+	// A line is up to half again as high as the font's, so each round leaves about half the way.
+	for range 12 {
 		off := s.spot(top) - y
 		if s.line == 0 || (off < s.line && off > -s.line) {
 			break
