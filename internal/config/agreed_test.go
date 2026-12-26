@@ -65,13 +65,19 @@ func TestGuard(t *testing.T) {
 	}
 	check := func(name string, found, want core.Settings, weaker bool) {
 		t.Helper()
+		doubt := NoDoubt
+		if weaker {
+			doubt = Changed
+		}
 		use, got, err := s.Guard(found)
-		if err != nil || got != weaker || use != want {
-			t.Errorf("%s: weaker %v, use %+v, err %v", name, got, use, err)
+		if err != nil || got != doubt || use != want {
+			t.Errorf("%s: doubt %v, use %+v, err %v", name, got, use, err)
 		}
 	}
 	yolo, normal := set(core.ApproveYolo, true), set(core.ApproveConsequential, true)
-	check("no copy yet", yolo, yolo, false)
+	if err := s.SaveSettings(yolo); err != nil {
+		t.Fatal(err)
+	}
 	check("the same", yolo, yolo, false)
 	check("stricter by hand", normal, normal, false)
 	check("weaker by hand", yolo, normal, true)
@@ -104,4 +110,54 @@ func TestGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("a damaged copy", yolo, normal, true)
+}
+
+// Without the copy only the defaults are sure: what is weaker is asked about, at every start until
+// there is an answer.
+func TestGuardWithoutACopy(t *testing.T) {
+	dir := t.TempDir()
+	s, err := New(Dirs{Config: filepath.Join(dir, "config"), State: filepath.Join(dir, "state")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied := func() bool { _, err := os.Stat(s.agreedPath().path()); return err == nil }
+	safe := core.DefaultSettings()
+	safe.Agent = core.AgentClaude // what "" means
+	for name, change := range map[string]func(*core.Settings){
+		"yolo":             func(s *core.Settings) { s.Approvals = core.ApproveYolo },
+		"without takeover": func(s *core.Settings) { s.NeedTakeover = false },
+		"web pages":        func(s *core.Settings) { s.AllowHTML = true },
+		"another agent":    func(s *core.Settings) { s.Agent = core.AgentCodex },
+		"another model":    func(s *core.Settings) { s.Model = "other" },
+	} {
+		found := core.DefaultSettings()
+		change(&found)
+		for range 2 {
+			if use, doubt, err := s.Guard(found); err != nil || doubt != NeverKept || !SameAgreed(use, safe) || copied() {
+				t.Errorf("%s: doubt %v, use %+v, copy made %v, err %v", name, doubt, use, copied(), err)
+			}
+		}
+	}
+	strict := core.DefaultSettings()
+	strict.Approvals = core.ApproveEverything
+	for name, found := range map[string]core.Settings{"a new install": core.DefaultSettings(), "stricter": strict} {
+		if use, doubt, err := s.Guard(found); err != nil || doubt != NoDoubt || use != found || !copied() {
+			t.Errorf("%s: doubt %v, use %+v, copy made %v, err %v", name, doubt, use, copied(), err)
+		}
+		if err := os.Remove(s.agreedPath().path()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A deleted copy doesn't let a changed file through.
+	if err := s.SaveSettings(strict); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(s.agreedPath().path()); err != nil {
+		t.Fatal(err)
+	}
+	yolo := strict
+	yolo.Approvals = core.ApproveYolo
+	if use, doubt, err := s.Guard(yolo); err != nil || doubt != NeverKept || use.Approvals != core.ApproveConsequential {
+		t.Errorf("a deleted copy: doubt %v, use %+v, err %v", doubt, use, err)
+	}
 }

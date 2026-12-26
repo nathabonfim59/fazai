@@ -18,11 +18,11 @@ import (
 // askRetry is how long a question about a changed file waits for fazai to be idle again.
 const askRetry = time.Second
 
-// guardSettings returns the settings to start with, and what to ask when settings.json was made
-// weaker by something else than fazai (config.Store.Guard).
+// guardSettings returns the settings to start with, and what to ask when settings.json is weaker
+// than what the user is known to have agreed to (config.Store.Guard).
 func guardSettings(store *config.Store, found core.Settings) (core.Settings, *plugin.Outside, error) {
-	use, weaker, err := store.Guard(found)
-	if err != nil || !weaker {
+	use, doubt, err := store.Guard(found)
+	if err != nil || doubt == config.NoDoubt {
 		return use, nil, err
 	}
 	var lines []string
@@ -46,8 +46,15 @@ func guardSettings(store *config.Store, found core.Settings) (core.Settings, *pl
 		}
 		lines = append(lines, fmt.Sprintf("Agent: %s with %s. It gets what you ask and pictures of your screen.", copybook.Text(copybook.AgentName(found.Agent)), model))
 	}
-	detail := "The file settings.json was changed, and not by fazai. If that wasn't you, say no. It would set this:\n• " + strings.Join(lines, "\n• ")
-	return use, &plugin.Outside{Change: tools.Change{Title: "Taking over changed settings", Detail: detail}}, nil
+	list := "\n• " + strings.Join(lines, "\n• ")
+	ch := tools.Change{Title: "Taking over changed settings",
+		Detail: "The file settings.json was changed, and not by fazai. If that wasn't you, say no. It would set this:" + list}
+	if doubt == config.NeverKept {
+		ch = tools.Change{Title: "Keeping your settings",
+			Detail: "fazai now keeps its own copy of the settings that keep you in charge, and has none yet. In settings.json you had chosen this:" + list +
+				"\nKeep it? If you didn't choose it, say no: then fazai's defaults count."}
+	}
+	return use, &plugin.Outside{Change: ch}, nil
 }
 
 // settingsChange gives the question of guardSettings what its answers do. Settings changed since

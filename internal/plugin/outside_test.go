@@ -52,6 +52,7 @@ func TestGuardOfPluginsFile(t *testing.T) {
 		"nothing":              {func(*diskState) {}, false},
 		"turned off":           {func(s *diskState) { s.Plugins["a"].Enabled = false }, false},
 		"removed":              {func(s *diskState) { delete(s.Plugins, "a") }, false},
+		"the file gone":        {func(s *diskState) { *s = diskState{Plugins: map[string]*diskEntry{}} }, true},
 		"fewer permissions":    {func(s *diskState) { s.Plugins["a"].Granted = []string{"x"} }, false},
 		"a folder less":        {func(s *diskState) { s.Folders = nil }, false},
 		"a folder more off":    {func(s *diskState) { s.FoldersOff["a"] = append(s.FoldersOff["a"], "/p") }, false},
@@ -181,5 +182,120 @@ func TestCommandLineKeepsOutOfARunningDaemon(t *testing.T) {
 	}
 	if err := cli.SetEnabled("notes", false); err != nil {
 		t.Errorf("after fazai: %v", err)
+	}
+}
+
+// What the user took from a plugin that comes with fazai stays taken when the files are deleted,
+// emptied or damaged.
+func TestGoneFilesGiveNothing(t *testing.T) {
+	r := newRig(t)
+	want := func(name string, st *diskState, err error) {
+		t.Helper()
+		if err != nil || len(st.BuiltInOff) != 1 || len(st.FoldersOff["b"]) != 1 || string(st.Settings["b"]["dirs"]) != "[]" {
+			t.Errorf("%s: %+v, %v", name, st, err)
+		}
+	}
+	put := func(name, text string) {
+		t.Helper()
+		if err := os.WriteFile(r.disk.sub(name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	agreed := &diskState{Version: stateVersion, BuiltInOff: []string{"b"}, FoldersOff: map[string][]string{"b": {"/o"}},
+		Plugins: map[string]*diskEntry{"a": {Enabled: true}}, Settings: map[string]map[string]json.RawMessage{"b": {"dirs": json.RawMessage("[]")}}}
+	r.disk.daemon.Store(true)
+	if err := r.disk.save(agreed); err != nil {
+		t.Fatal(err)
+	}
+	put(stateFile, "\n")
+	st, err := r.disk.load()
+	want("emptied", st, err)
+	put(stateFile, "{")
+	if _, err := r.disk.load(); err == nil {
+		t.Error("a damaged file is taken")
+	}
+	want("damaged", r.disk.sure(), nil)
+	if err := os.Remove(r.disk.sub(stateFile)); err != nil {
+		t.Fatal(err)
+	}
+	st, err = r.disk.load()
+	want("deleted", st, err)
+	if _, _, more, _, _ := r.disk.compare(); !slices.Equal(more, []string{"b"}) {
+		t.Errorf("asked about %v", more) // a, which is gone, has nothing to ask
+	}
+	if err := os.Remove(r.disk.sub(agreedFile)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, more, _, err := r.disk.compare(); err != nil || len(more) > 0 {
+		t.Errorf("a new install: asked about %v, %v", more, err)
+	}
+}
+
+// Without a copy what gives plugins something is off until the user answers, and the question says why.
+func TestPluginsWithoutACopy(t *testing.T) {
+	for name, broken := range map[string]string{"no copy": "", "a damaged one": "{", "another version's": `{"version":9}`} {
+		for _, yes := range []bool{true, false} {
+			asked := make(chan Outside, 4)
+			first := newRig(t).start()
+			first.add("notes", `{}`, `fazai.phrase { match = "note", run = function() return "noted" end }`)
+			if err := first.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(first.disk.sub(agreedFile)); err != nil {
+				t.Fatal(err)
+			}
+			if broken != "" {
+				if err := os.WriteFile(first.disk.sub(agreedFile), []byte(broken), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			at := func(o *Options) { o.StateDir, o.Home = first.state, first.home }
+			// The command line can't ask, and doesn't save over it.
+			cli := newRig(t, at)
+			if err := cli.SetEnabled("notes", false); err == nil || !strings.Contains(err.Error(), "start fazai") {
+				t.Errorf("%s: the command line: %v", name, err)
+			}
+			r := newRig(t, at, func(o *Options) { o.Outside = func(c Outside) { asked <- c } }).start()
+			on := func() bool { i, _ := r.Info("notes"); return i.Enabled }
+			if on() {
+				t.Errorf("%s: it is on before the answer", name)
+			}
+			var o Outside
+			select {
+			case o = <-asked:
+			case <-time.After(5 * time.Second):
+				t.Fatal(name, ": nothing was asked")
+			}
+			if strings.Contains(o.Detail, "not by fazai") || !strings.Contains(o.Detail, "id notes, on") || !strings.Contains(o.Detail, "Keep it?") {
+				t.Errorf("%s: asked %q", name, o.Detail)
+			}
+			if _, _, _, fresh, err := r.disk.compare(); err != nil || !fresh {
+				t.Errorf("%s: a copy was made before the answer (%v)", name, err)
+			}
+			answer := o.Drop
+			if yes {
+				answer = func() error { return o.Run(t.Context()) }
+			}
+			if err := answer(); err != nil || on() != yes {
+				t.Errorf("%s: after %v: %v, on %v", name, yes, err, on())
+			}
+			if _, _, more, fresh, err := r.disk.compare(); err != nil || fresh || len(more) > 0 {
+				t.Errorf("%s: after %v it would be asked again: %v %v %v", name, yes, more, fresh, err)
+			}
+			if len(asked) > 0 {
+				t.Errorf("%s: it was asked more than once", name)
+			}
+		}
+	}
+}
+
+// A list of folders isn't sure without a copy; the plugin's default can be longer, so none counts.
+func TestBare(t *testing.T) {
+	found := &diskState{BuiltInOff: []string{"b"}, Folders: map[string][]userFolder{"a": {{Path: "/f", Real: "/f"}}}, FoldersOff: map[string][]string{"a": {"/o"}},
+		Settings: map[string]map[string]json.RawMessage{"a": {"dirs": json.RawMessage(`[{"path":"~/.ssh","access":"read","default":true}]`), "speed": json.RawMessage("3")}}}
+	st, more := guard(found, bare(found))
+	if !slices.Equal(more, []string{"a"}) || len(st.Folders["a"]) > 0 || string(st.Settings["a"]["dirs"]) != "[]" || string(st.Settings["a"]["speed"]) != "3" ||
+		len(st.BuiltInOff) != 1 || len(st.FoldersOff["a"]) != 1 {
+		t.Errorf("asked about %v, and %s counts", more, mustJSON(t, st))
 	}
 }

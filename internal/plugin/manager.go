@@ -291,7 +291,7 @@ func (m *Manager) scan() error {
 	st, err := m.disk.load()
 	if err != nil {
 		m.log.Error("plugins", "err", err)
-		st = &diskState{Plugins: map[string]*diskEntry{}}
+		st = m.disk.sure()
 	}
 	records := map[string]*record{}
 	for _, id := range m.builtInIDs() {

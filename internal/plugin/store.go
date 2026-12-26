@@ -45,8 +45,8 @@ const (
 // the command line can both make them.
 type disk struct {
 	dir     config.PrivateDir
-	daemon  *atomic.Bool                         // set while this process is the running fazai
-	outside func(found *diskState, ids []string) // told when plugins.json gives more than agreed to
+	daemon  *atomic.Bool                                     // set while this process is the running fazai
+	outside func(found *diskState, ids []string, fresh bool) // told when plugins.json gives more than agreed to
 }
 
 // diskState is plugins.json.
@@ -79,34 +79,47 @@ func (d disk) data(id string) string      { return d.sub("data", id) }
 
 // load reads plugins.json, without what something else than fazai added to it.
 func (d disk) load() (*diskState, error) {
-	found, err := d.read(stateFile)
+	st, found, more, fresh, err := d.compare()
 	if err != nil {
 		return nil, err
 	}
-	if found == nil {
-		return &diskState{Version: stateVersion, Plugins: map[string]*diskEntry{}}, nil
-	}
-	agreed, err := d.read(agreedFile)
-	if err != nil {
-		return nil, err
-	}
-	if agreed == nil {
-		return found, nil // written before there was a copy; Start makes one
-	}
-	st, more := guard(found, agreed)
 	if len(more) > 0 && d.outside != nil {
-		d.outside(found, more)
+		d.outside(found, more, fresh)
 	}
 	return st, nil
 }
 
+// compare holds plugins.json against its copy: st is what counts, more the plugins that would have
+// got more. A file that is gone is a change like any other. fresh is when there is no copy, or none
+// that can be read.
+func (d disk) compare() (st, found *diskState, more []string, fresh bool, err error) {
+	if found, err = d.read(stateFile); err != nil {
+		return nil, nil, nil, false, err
+	}
+	if found == nil {
+		found = &diskState{Version: stateVersion, Plugins: map[string]*diskEntry{}}
+	}
+	agreed, err := d.read(agreedFile)
+	if err != nil && !errors.Is(err, errDamaged) {
+		return nil, nil, nil, false, err
+	}
+	if fresh = agreed == nil; fresh {
+		agreed = bare(found)
+	}
+	st, more = guard(found, agreed)
+	return st, found, more, fresh, nil
+}
+
+// errDamaged marks a file of ours that was read and makes no sense.
+var errDamaged = errors.New("damaged")
+
 func (d disk) parse(name string, data []byte) (*diskState, error) {
 	st := &diskState{Version: stateVersion, Plugins: map[string]*diskEntry{}}
 	if err := json.Unmarshal(data, st); err != nil {
-		return nil, fmt.Errorf("%s is damaged (%v); delete it to start over with every plugin off", d.sub(name), jsonError(data, err))
+		return nil, fmt.Errorf("%s is damaged (%v); delete it to start over with every plugin off%w", d.sub(name), jsonError(data, err), hidden{errDamaged})
 	}
 	if st.Version != stateVersion {
-		return nil, fmt.Errorf("%s was written by another version of fazai", d.sub(name))
+		return nil, fmt.Errorf("%s was written by another version of fazai%w", d.sub(name), hidden{errDamaged})
 	}
 	if st.Plugins == nil {
 		st.Plugins = map[string]*diskEntry{}
@@ -122,6 +135,9 @@ func (d disk) parse(name string, data []byte) (*diskState, error) {
 // save writes the state and its copy. The copy goes first: cut short in between, plugins.json gives
 // too little or is asked about, never too much.
 func (d disk) save(st *diskState) error {
+	if err := d.pending(); err != nil {
+		return err
+	}
 	if err := d.write(agreedFile, st); err != nil {
 		return err
 	}

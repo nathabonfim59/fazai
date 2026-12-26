@@ -13,14 +13,16 @@ import (
 
 // A settings.json made weaker by hand, or by a command, starts with the old strictness and asks.
 func TestWeakenedSettingsAreAsked(t *testing.T) {
-	for _, yes := range []bool{true, false} {
-		dir := t.TempDir()
+	for _, tc := range []struct{ yes, copy bool }{{true, true}, {false, true}, {true, false}, {false, false}} {
+		yes, dir := tc.yes, t.TempDir()
 		store, err := config.New(config.Dirs{Config: filepath.Join(dir, "config"), State: filepath.Join(dir, "state")})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := store.SaveSettings(core.DefaultSettings()); err != nil {
-			t.Fatal(err)
+		if tc.copy { // else the settings are from a version that kept none
+			if err := store.SaveSettings(core.DefaultSettings()); err != nil {
+				t.Fatal(err)
+			}
 		}
 		found := core.DefaultSettings()
 		found.Approvals, found.NeedTakeover, found.Language = core.ApproveYolo, false, "pt"
@@ -36,6 +38,9 @@ func TestWeakenedSettingsAreAsked(t *testing.T) {
 			if !strings.Contains(o.Detail, part) {
 				t.Errorf("%q isn't in %q", part, o.Detail)
 			}
+		}
+		if behind := strings.Contains(o.Detail, "not by fazai"); behind != tc.copy || strings.Contains(o.Detail, "Keep it?") == tc.copy {
+			t.Errorf("with a copy %v the question is %q", tc.copy, o.Detail)
 		}
 		h := newHarness(t, harnessOpts{settings: &use, mod: func(d *coreDeps, _ string) { d.Store = store }})
 		evs, stop := h.ctl.Subscribe()
@@ -60,7 +65,7 @@ func TestWeakenedSettingsAreAsked(t *testing.T) {
 				t.Fatalf("yes %v: settings %+v, saved %+v (%v)", yes, h.ctl.Settings(), saved, err)
 			}
 		}
-		if _, weaker, err := store.Guard(want); weaker || err != nil {
+		if _, doubt, err := store.Guard(want); doubt != config.NoDoubt || err != nil {
 			t.Errorf("yes %v: it would be asked again (%v)", yes, err)
 		}
 	}

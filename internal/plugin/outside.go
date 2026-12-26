@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -38,7 +39,46 @@ func (d disk) read(name string) (*diskState, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(bytes.TrimSpace(data)) == 0 {
+		return nil, nil // emptied is as good as gone
+	}
 	return d.parse(name, data)
+}
+
+// bare is what of found is sure without a copy: what it takes away.
+func bare(found *diskState) *diskState {
+	st := &diskState{Version: found.Version, BuiltInOff: found.BuiltInOff, FoldersOff: found.FoldersOff, Plugins: map[string]*diskEntry{}}
+	for id, vals := range found.Settings {
+		for key, raw := range vals {
+			if len(givenPaths(raw)) > 0 {
+				// Not nil: that is the plugin's default, which can be longer than the user's list.
+				raw = json.RawMessage("[]")
+			}
+			st.setValue(id, key, raw)
+		}
+	}
+	return st
+}
+
+// sure is what still counts when plugins.json can't be read: what the user switched off stays off.
+func (d disk) sure() *diskState {
+	st := &diskState{Version: stateVersion, Plugins: map[string]*diskEntry{}}
+	if agreed, err := d.read(agreedFile); err == nil && agreed != nil {
+		st, _ = guard(st, agreed)
+	}
+	return st
+}
+
+// pending refuses to save over what the user wasn't asked about yet. The daemon asks, and keeps it
+// until the answer; the command line would lose it.
+func (d disk) pending() error {
+	if d.daemon.Load() {
+		return nil
+	}
+	if _, _, more, _, err := d.compare(); err != nil || len(more) == 0 {
+		return err
+	}
+	return errors.New("plugins.json gives plugins something fazai has to ask you about first; start fazai, answer it, and try again")
 }
 
 // guard returns found without what it adds to agreed, and the plugins that would have got more.
@@ -76,16 +116,18 @@ func guard(found, agreed *diskState) (*diskState, []string) {
 			st.Folders[id] = kept
 		}
 	}
+	// What was switched off for a plugin that is gone stays so, but there is nothing to ask.
+	gone := func(id string) bool { return agreed.Plugins[id] != nil && found.Plugins[id] == nil }
 	for id, list := range agreed.FoldersOff {
 		for _, o := range list {
 			if !slices.ContainsFunc(st.FoldersOff[id], func(p string) bool { return samePath(o, p) }) {
-				more[id] = true
+				more[id] = more[id] || !gone(id)
 				st.switchFolder(id, o, true)
 			}
 		}
 	}
 	keep := func(id, key string, raw json.RawMessage) {
-		more[id] = true
+		more[id] = more[id] || !gone(id)
 		st.setValue(id, key, raw)
 	}
 	for id, vals := range found.Settings {
@@ -105,6 +147,7 @@ func guard(found, agreed *diskState) (*diskState, []string) {
 			}
 		}
 	}
+	maps.DeleteFunc(more, func(_ string, ask bool) bool { return !ask })
 	return &st, slices.Sorted(maps.Keys(more))
 }
 
@@ -117,10 +160,14 @@ func givenPaths(raw json.RawMessage) []pathEntry {
 	return slices.DeleteFunc(list, func(e pathEntry) bool { return !wider(e.Access, core.PathNone) })
 }
 
-// settle makes the copy what is in effect. Call it with the lock held.
+// settle makes the copy what is in effect. Call it with the lock held. Without a copy none is made
+// before the user answered, so that the question stays the same at the next start.
 func (d disk) settle() error {
 	st, err := d.load()
 	if err != nil {
+		return err
+	}
+	if _, _, more, fresh, err := d.compare(); err != nil || fresh && len(more) > 0 {
 		return err
 	}
 	return d.write(agreedFile, st)
@@ -167,8 +214,8 @@ type Outside struct {
 	Drop func() error // the user said no: plugins.json goes back to what they agreed to
 }
 
-// noteOutside passes a change found in plugins.json on, once.
-func (m *Manager) noteOutside(found *diskState, ids []string) {
+// noteOutside passes a change found in plugins.json on, once. fresh is without a copy to compare with.
+func (m *Manager) noteOutside(found *diskState, ids []string, fresh bool) {
 	m.mu.Lock()
 	known := m.outside != nil && reflect.DeepEqual(m.outside, found)
 	m.outside = found
@@ -176,12 +223,16 @@ func (m *Manager) noteOutside(found *diskState, ids []string) {
 	if known {
 		return
 	}
-	m.log.Warn("plugins.json was changed by something else than fazai; what it adds doesn't count", "plugins", strings.Join(ids, ", "))
+	title := "Taking over a change to your plugins"
+	if fresh {
+		title = "Keeping your plugins"
+	}
+	m.log.Warn("plugins.json gives more than fazai knows the user agreed to; that doesn't count", "no copy", fresh, "plugins", strings.Join(ids, ", "))
 	if m.opt.Outside == nil {
 		return
 	}
 	go m.opt.Outside(Outside{
-		Change: tools.Change{Title: "Taking over a change to your plugins", Detail: m.outsideText(found, ids),
+		Change: tools.Change{Title: title, Detail: m.outsideText(found, ids, fresh),
 			Run: func(context.Context) error { return m.adopt(found, ids) }},
 		Drop: func() error {
 			return m.disk.locked(m.ctx, func() error {
@@ -203,9 +254,13 @@ func (m *Manager) forgetOutside() {
 	m.mu.Unlock()
 }
 
-func (m *Manager) outsideText(found *diskState, ids []string) string {
+func (m *Manager) outsideText(found *diskState, ids []string, fresh bool) string {
 	var b strings.Builder
-	b.WriteString("The file plugins.json was changed, and not by fazai. If that wasn't you, say no. It would give this:")
+	if fresh {
+		b.WriteString("fazai now keeps its own copy of what you agreed to for your plugins, and has none yet. In plugins.json you had chosen this:")
+	} else {
+		b.WriteString("The file plugins.json was changed or deleted, and not by fazai. If that wasn't you, say no. It would give this:")
+	}
 	for _, id := range ids {
 		var mf *Manifest
 		on := !slices.Contains(found.BuiltInOff, id)
@@ -226,6 +281,9 @@ func (m *Manager) outsideText(found *diskState, ids []string) string {
 			continue
 		}
 		fmt.Fprintf(&b, "\n“%s”, id %s, %s.\n%s", mf.Name, id, state, mayText(mf, m.opt.Home, found.choices(id)))
+	}
+	if fresh {
+		b.WriteString("\nKeep it? If you didn't choose it, say no: then none of it counts.")
 	}
 	return b.String()
 }

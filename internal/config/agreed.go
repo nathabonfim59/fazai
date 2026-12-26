@@ -44,6 +44,15 @@ func TakeAgreed(to, from core.Settings) core.Settings {
 	return to
 }
 
+// Doubt is why settings need the user's yes.
+type Doubt uint8
+
+const (
+	NoDoubt   Doubt = iota
+	Changed         // the file differs from what the user agreed to
+	NeverKept       // there is no copy to compare with: an older version kept none, or it was deleted
+)
+
 // approvalOrder goes from the most questions to the fewest.
 var approvalOrder = []core.ApprovalMode{core.ApproveEverything, core.ApproveConsequential, core.ApproveNothing, core.ApproveYolo}
 
@@ -58,12 +67,13 @@ func (s *Store) saveAgreed(set core.Settings) error {
 }
 
 // Guard compares found, just loaded, with what the user agreed to. It returns the settings to use,
-// and whether found has something they didn't. Without a copy yet, found is taken as it is and the copy
-// made: it is from a version that kept none, or from another computer.
-func (s *Store) Guard(found core.Settings) (use core.Settings, weaker bool, err error) {
+// and whether found has something they didn't. Without a copy only the defaults are sure, and none is
+// made before the user answered, so that the reason stays the same at the next start.
+func (s *Store) Guard(found core.Settings) (use core.Settings, doubt Doubt, err error) {
 	data, err := readPrivateFile(s.agreedPath(), 8<<10)
+	why := Changed
 	if errors.Is(err, fs.ErrNotExist) {
-		return found, false, s.saveAgreed(found)
+		why = NeverKept
 	}
 	safe := agreedOf(core.DefaultSettings())
 	was := safe
@@ -72,23 +82,23 @@ func (s *Store) Guard(found core.Settings) (use core.Settings, weaker bool, err 
 	}
 	use = found
 	if slices.Index(approvalOrder, found.Approvals) > slices.Index(approvalOrder, was.Approvals) {
-		use.Approvals, weaker = was.Approvals, true
+		use.Approvals, doubt = was.Approvals, why
 	}
 	if was.NeedTakeover && !found.NeedTakeover {
-		use.NeedTakeover, weaker = true, true
+		use.NeedTakeover, doubt = true, why
 	}
 	if found.AllowHTML && !was.AllowHTML {
-		use.AllowHTML, weaker = false, true
+		use.AllowHTML, doubt = false, why
 	}
 	// A model belongs to its agent, so the two go together.
 	if now := agreedOf(found); now.Agent != was.Agent || now.Model != was.Model {
-		use.Agent, use.Model, weaker = was.Agent, was.Model, true
+		use.Agent, use.Model, doubt = was.Agent, was.Model, why
 	}
-	if weaker {
-		return use, true, nil
+	if doubt != NoDoubt {
+		return use, doubt, nil
 	}
 	if err := s.saveAgreed(found); err != nil {
-		return use, false, fmt.Errorf("config: %w", err)
+		return use, NoDoubt, fmt.Errorf("config: %w", err)
 	}
-	return use, false, nil
+	return use, NoDoubt, nil
 }
