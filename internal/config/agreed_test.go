@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/nathabonfim59/fazai/internal/core"
@@ -93,6 +94,12 @@ func TestGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("chosen in the window", yolo, yolo, false)
+	long := yolo
+	long.Model = strings.Repeat("&", 512) // the longest allowed, and JSON writes each as six bytes
+	if err := s.SaveSettings(long); err != nil {
+		t.Fatal(err)
+	}
+	check("a long model", long, long, false)
 	if err := os.WriteFile(filepath.Join(dir, "state", agreedFile), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}

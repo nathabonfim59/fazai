@@ -61,7 +61,7 @@ func (s *Store) saveAgreed(set core.Settings) error {
 // and whether found has something they didn't. Without a copy yet, found is taken as it is and the copy
 // made: it is from a version that kept none, or from another computer.
 func (s *Store) Guard(found core.Settings) (use core.Settings, weaker bool, err error) {
-	data, err := readPrivateFile(s.agreedPath(), 1<<10)
+	data, err := readPrivateFile(s.agreedPath(), 8<<10)
 	if errors.Is(err, fs.ErrNotExist) {
 		return found, false, s.saveAgreed(found)
 	}
