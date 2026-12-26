@@ -41,9 +41,14 @@ const (
 	wvCoreExecuteScript                       = 29
 	wvCorePostWebMessageAsString              = 33
 	wvCoreAddWebMessageReceived               = 34
+	wvCoreCallDevToolsProtocolMethod          = 36
 	wvCoreGetBrowserProcessId                 = 37
 	wvCoreAddNewWindowRequested               = 44
 	wvCoreAddWebResourceRequested             = 55
+
+	wvV13GetProfile = 105
+
+	wvProfilePutPreferredColorScheme = 9
 
 	wvV4AddDownloadStarting = 75
 
@@ -121,6 +126,7 @@ var (
 	iidEnvironment10                                       = windows.GUID{Data1: 0xee0eb9df, Data2: 0x6f12, Data3: 0x46ce, Data4: [8]byte{0xb5, 0x3f, 0x3f, 0x47, 0xb9, 0xc9, 0x28, 0xe0}}
 	iidController2                                         = windows.GUID{Data1: 0xc979903e, Data2: 0xd4ca, Data3: 0x4228, Data4: [8]byte{0x92, 0xeb, 0x47, 0xee, 0x3f, 0xa9, 0x6e, 0xab}}
 	iidController4                                         = windows.GUID{Data1: 0x97d418d5, Data2: 0xa426, Data3: 0x4e49, Data4: [8]byte{0xa1, 0x51, 0xe1, 0xa1, 0x0f, 0x32, 0x7d, 0x9e}}
+	iidV13                                                 = windows.GUID{Data1: 0xf75f09a8, Data2: 0x667e, Data3: 0x4983, Data4: [8]byte{0x88, 0xd6, 0xc8, 0x77, 0x3f, 0x31, 0x5e, 0x84}}
 	iidV4                                                  = windows.GUID{Data1: 0x20d02d59, Data2: 0x6df2, Data3: 0x42dc, Data4: [8]byte{0xbd, 0x06, 0xf9, 0x8a, 0x69, 0x4b, 0x13, 0x02}}
 	iidV10                                                 = windows.GUID{Data1: 0xb1690564, Data2: 0x6f5a, Data3: 0x4983, Data4: [8]byte{0x8e, 0x48, 0x31, 0xd1, 0x14, 0x3f, 0xec, 0xdb}}
 	iidV18                                                 = windows.GUID{Data1: 0x7a626017, Data2: 0x28be, Data3: 0x49b2, Data4: [8]byte{0xb8, 0x65, 0x3b, 0xa2, 0xb3, 0x52, 0x2d, 0x90}}
@@ -135,6 +141,7 @@ var (
 	iidEnvironmentOptions5                                 = windows.GUID{Data1: 0x0ae35d64, Data2: 0xc47f, Data3: 0x4464, Data4: [8]byte{0x81, 0x4e, 0x25, 0x9c, 0x34, 0x5d, 0x15, 0x01}}
 	iidEnvironmentOptions6                                 = windows.GUID{Data1: 0x57d29cc3, Data2: 0xc84f, Data3: 0x42a0, Data4: [8]byte{0xb0, 0xe2, 0xef, 0xfb, 0xd5, 0xe1, 0x79, 0xde}}
 	iidCustomSchemeRegistration                            = windows.GUID{Data1: 0xd60ac92c, Data2: 0x37a6, Data3: 0x4b26, Data4: [8]byte{0xa3, 0x9e, 0x95, 0xcf, 0xe5, 0x90, 0x47, 0xbb}}
+	iidCallDevToolsProtocolMethodCompletedHandler          = windows.GUID{Data1: 0x5c4889f0, Data2: 0x5ef6, Data3: 0x4c5a, Data4: [8]byte{0x95, 0x2c, 0xd8, 0xf1, 0xb9, 0x2d, 0x05, 0x74}}
 	iidCreateCoreWebView2EnvironmentCompletedHandler       = windows.GUID{Data1: 0x4e8a3389, Data2: 0xc9d8, Data3: 0x4bd2, Data4: [8]byte{0xb6, 0xb5, 0x12, 0x4f, 0xee, 0x6c, 0xc1, 0x4d}}
 	iidCreateCoreWebView2ControllerCompletedHandler        = windows.GUID{Data1: 0x6c4819f3, Data2: 0xc9b7, Data3: 0x4260, Data4: [8]byte{0x81, 0x27, 0xc9, 0xf5, 0xbd, 0xe7, 0xf6, 0x8c}}
 	iidAddScriptToExecuteOnDocumentCreatedCompletedHandler = windows.GUID{Data1: 0xb99369f3, Data2: 0x9b11, Data3: 0x47b5, Data4: [8]byte{0xbc, 0x6f, 0x8e, 0x78, 0x95, 0xfc, 0xea, 0x17}}

@@ -76,7 +76,9 @@ type viewWindow interface {
 // viewLook is what the system says about appearance.
 type viewLook struct {
 	light, reduced bool
-	contrast       bool // high contrast: light says which way, whatever the theme
+	// A system asks for contrast in one of two ways.
+	contrast bool // with a theme of its own colours: light says which way, whatever fazai's theme
+	stronger bool // in the light and the dark look alike: fazai's theme stays, in stronger colours
 }
 
 // stagePlatform is what views need from the OS, on the UI thread.

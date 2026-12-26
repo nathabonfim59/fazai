@@ -54,6 +54,7 @@ extern void fz_ui_go_form_key(uint64_t form, int ctl, int escape, fz_ui_cause fr
 extern void fz_ui_go_form_left(uint64_t form, int ctl, fz_ui_cause from);
 // A key pressed while the form records one: nonzero when nothing else may see it.
 extern int fz_ui_go_form_press(uint64_t form, int code, uint64_t mods, fz_ui_cause from);
+enum { fz_ui_form_resized, fz_ui_form_closed, fz_ui_form_keyed, fz_ui_form_resigned, fz_ui_form_moved };
 extern void fz_ui_go_form_tell(uint64_t form, int what);
 
 // For a window that takes the keyboard: whether to drop an event before AppKit sees it, and
@@ -65,6 +66,8 @@ void fz_ui_dress(NSWindow *w, int theme);
 // A colour that is light on a light window and dark on a dark one: 0xRRGGBB each. With "Increase
 // contrast" on it is black or white.
 NSColor *fz_ui_ink(uint32_t light, uint32_t dark);
+// The same for what lies behind words, which keeps its colour with "Increase contrast".
+NSColor *fz_ui_ground(uint32_t light, uint32_t dark);
 // Draws a view that is on no screen into w x h premultiplied BGRA pixels.
 char *fz_ui_view_draw(NSView *v, uint8_t *bgra, int w, int h);
 

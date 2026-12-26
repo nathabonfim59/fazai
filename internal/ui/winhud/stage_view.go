@@ -299,6 +299,9 @@ func (n *nativeView) arrange() error {
 	}
 	n.t, n.light = t, n.lightNow()
 	n.c = colorsFor(n.light)
+	if n.st.look.stronger {
+		n.c = n.c.stronger(n.light)
+	}
 	if n.framed() && (n.light != n.lit || !n.shown) {
 		n.lit = n.light
 		n.win.setLight(n.light)

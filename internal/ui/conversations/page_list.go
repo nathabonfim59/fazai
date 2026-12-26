@@ -115,15 +115,7 @@ func (l *listPane) show(v View, now time.Time) {
 }
 
 func (l *listPane) showStatus(v View) {
-	var title, reason string
-	switch v.List {
-	case ListLoading:
-		title = copybook.Text(copybook.ConversationsLoading)
-	case ListEmpty:
-		title, reason = copybook.Text(copybook.ConversationsEmpty), copybook.Text(copybook.ConversationsEmptyHint)
-	case ListFailed:
-		title, reason = copybook.Text(copybook.ConversationsListFailed), v.ListNotice
-	}
+	title, reason := listStatus(v)
 	setText(l.statusTitle, title)
 	setText(l.statusReason, reason)
 	l.statusReason.SetVisible(reason != "")

@@ -1,4 +1,4 @@
-<!doctype html><meta charset="utf-8"><title>Check</title><body><script>
+<!doctype html><meta charset="utf-8"><title>Check</title><style>html { visibility: hidden; }</style><body><script>
 // Looks for ways out of the page. Every address ends in .invalid, which exists nowhere.
 (async () => {
   const open = [];
@@ -35,6 +35,26 @@
   for (const [where, w] of windows) {
     for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "WebTransport"]) {
       try { if (w[name]) open.push(name + where); } catch (e) {}
+    }
+  }
+
+  // WebView2 writes to the clipboard in a process of its own, where fazai can't refuse it. What
+  // keeps a page from it is that the script that closes the doors runs in every frame before the
+  // page can reach it. WebKit doesn't do that, and is refused in fazai's own process instead.
+  if (window.chrome && chrome.webview) {
+    const kinds = { "": {}, " in an empty frame": { src: "about:blank" }, " in a frame with a text": { srcdoc: "<p>" }, " in a frame with a script": { src: "javascript:'<p>'" } };
+    for (const [where, set] of [[null, null], ...Object.entries(kinds)]) {
+      let w = window;
+      if (set) {
+        const f = document.createElement("iframe");
+        Object.assign(f, set);
+        document.body.append(f);
+        w = f.contentWindow;
+      }
+      try {
+        const own = !Function.prototype.toString.call(w.Document.prototype.execCommand).includes("[native code]");
+        if (!own || w.navigator.clipboard) open.push("the clipboard" + (where === "" ? " in a new frame" : where || ""));
+      } catch (e) {} // out of the page's reach as well
     }
   }
 

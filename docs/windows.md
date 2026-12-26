@@ -63,6 +63,7 @@ These commands do the same and more.
 | `fazai ctl ask <text>` | Sends a typed request. |
 | `fazai ctl cancel`, `resume`, `new` | Ends the turn, continues after a pause, or starts a new conversation. |
 | `fazai ctl show` | Opens the [settings window](#the-settings-window). |
+| `fazai ctl show conversations` | Opens the [conversations window](#the-conversations-window). |
 | `fazai ctl show hud` | Opens the [prompt](#the-prompt). |
 | `fazai ctl status` | Prints the state, any pending approval and the setup checks as JSON. |
 | `fazai ctl approve`, `deny` | Answers the pending approval. Read `pending` in `fazai ctl status` first, since these commands don't show the question. |
@@ -121,6 +122,7 @@ The notification area icon opens a menu with these entries.
 | **Type a request** | Opens the [prompt](#the-prompt). |
 | **New conversation** | Starts fresh. |
 | **Open fazai** | Opens the [settings window](#the-settings-window). |
+| **Conversations…** | Opens the [conversations window](#the-conversations-window). |
 | **Plugins…** | Opens the [plugins window](#the-plugins-window). |
 | **Yolo mode** | Turns approvals off or back on. A check mark shows that it is on. |
 | **Pause** or **Resume** | Pauses a running turn or continues it. |
@@ -151,13 +153,25 @@ The tray entry and `fazai ctl yolo on|off|toggle` change the same setting. Turni
 
 Use Tab, the arrow keys and the Alt shortcuts to move around. The list of models scrolls, and **Search models** filters it by name or ID.
 
-**Theme** sets how the settings, Setup and plugins windows and the windows of plugins look: like Windows, always light or always dark. On **System** they change as soon as you change the app mode in Windows. The [prompt](#the-prompt) is always dark, like the capsule. In high contrast the settings, Setup and plugins windows and the prompt always use your own colours, and a plugin's window is light or dark to match them. The file chooser and the tray menu belong to Windows: it has no documented way for an app to choose their look, so they don't follow this setting. On Windows 10 before version 2004 the title bars stay light.
+**Theme** sets how the settings, conversations, Setup and plugins windows and the windows of plugins look: like Windows, always light or always dark. On **System** they change as soon as you change the app mode in Windows. The [prompt](#the-prompt) is always dark, like the capsule. In high contrast fazai's own windows always use your own colours, and a plugin's window is light or dark to match them. The file chooser and the tray menu belong to Windows: it has no documented way for an app to choose their look, so they don't follow this setting. On Windows 10 before version 2004 the title bars stay light.
 
 Under **Voice** you choose what reads aloud, and what you see depends on it. The system voice lists the English and Portuguese voices fazai knows to work offline, each language with a button to test its voice, and counts the ones it leaves out. For the local model the window shows its size and source, then **Download**, its progress and **Cancel the download**. The model runs in the program `fazai-voice`, which has to stay in the same folder as `fazai.exe`. Without it the window says so and offers no download. Only your own click or key starts a download. Testing, downloading and removing happen at once; the choices wait for **Save**. Closing the window silences a test, and a download goes on.
 
 Under **Shortcuts**, press **Change…** and then the keys you want. It needs at least two of Ctrl, Alt, Shift and Win, or one with a function key, and says so when another app or fazai itself has the keys. Esc keeps the shortcut you have. **Remove** leaves you without one, and **Save** applies the change.
 
 The agent can't use this window. It is left out of screenshots and of the window list, so the window and element tools can't reach it. While fazai clicks or types, the window is hidden, and it ignores input until that ends. When it comes back it doesn't take the keyboard focus, so it may be behind the window the agent was working in. It has no right-click menus.
+
+## The conversations window
+
+**Conversations…** in the tray menu and at the top of the settings window opens it, and so does `fazai ctl show conversations`. It is the Conversations page of the Linux window: past conversations at the left, and the messages and steps of the selected one beside them. In a narrow window you see one at a time, and **Back** or Esc returns to the list.
+
+Reading an old conversation doesn't continue it. Your next request always goes to the current one, and **New conversation** starts another. **Delete**, or the Delete key on a row, asks first and can't be undone.
+
+A step with a long command or text shows its start. Click **Show more** to open it, or turn on **Show every step in full**. You can select and copy text. New messages come in while you read, without moving the text or your selection.
+
+Tab moves between the parts, and the arrow keys through the list. In the text, Enter on a step opens or closes it. While the caret is in a step with more to show, Tab goes on to a **Show more** button for that step, at the right above the text.
+
+The agent can't use this window, for the same reasons as the settings window.
 
 ## The Setup window
 
@@ -194,12 +208,12 @@ The GTK window is part of the Linux build only. Windows has a native [settings w
 | Text field in the capsule | The [prompt](#the-prompt) |
 | Settings page in the main window | The settings window. The model list scrolls instead of using pages |
 | Plugins page in the main window | The [plugins window](#the-plugins-window) |
-| Conversations page | History files on disk |
+| Conversations page | The [conversations window](#the-conversations-window) |
 | Setup page | The [Setup window](#the-setup-window) |
 | **Open fazai** in the tray | Opens the settings window |
 | Enter and Esc in the capsule | The capsule's [buttons](#approvals), and Esc through takeover detection |
 
-`fazai ctl show` and `fazai ctl show window` (or `settings`) open the settings window. `fazai ctl show hud` opens the prompt.
+`fazai ctl show` and `fazai ctl show window` (or `settings`) open the settings window. `fazai ctl show conversations` opens the conversations window and `fazai ctl show hud` the prompt.
 
 ### What replaces what
 
@@ -240,7 +254,7 @@ An absolute `XDG_CONFIG_HOME` or `XDG_STATE_HOME` moves the settings or the hist
 
 These folders are readable by your account only, apart from Windows itself and administrators. fazai refuses a settings or history path that is a link or that other accounts can open. The socket accepts only programs running as your user.
 
-History holds text and step summaries. Screenshots and audio are never written to disk. To delete a conversation, quit fazai and remove its file from the history folder.
+History holds text and step summaries. Screenshots and audio are never written to disk. You can delete a conversation in the [conversations window](#the-conversations-window).
 
 ### Timing trace
 
@@ -332,6 +346,7 @@ Windows code lives beside the Linux code. [Keeping Linux and Windows in step](./
 | Takeover hooks | `internal/takeover/hook_windows.go` |
 | Capsule, overlay and tray | `internal/ui/winhud` |
 | Settings window | `internal/ui/winhud/settingswin_*.go` and `settings_voice.go`, with the rules shared with Linux in `internal/ui/settings` |
+| Conversations window | `internal/ui/winhud/convs_*.go`, with the page itself in `internal/ui/conversations/pane.go` and `transcript.go` |
 | Prompt | `internal/ui/winhud/prompt_*.go`, with the rules shared with macOS in `prompt_rules.go` |
 | Setup window | `internal/ui/winhud/setup_windows.go`, with the page itself in `internal/ui/setup/pane.go` |
 | Plugins window | `internal/ui/winhud/plugins_*.go`, with the page itself in `internal/ui/plugins/pane.go` |
