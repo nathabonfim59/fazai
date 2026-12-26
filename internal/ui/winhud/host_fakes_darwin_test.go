@@ -301,11 +301,11 @@ func (s *fakeStatus) choose(a tray.Action, own bool) {
 type fakeHotKey struct {
 	m       *fakeMac
 	k       cocoa.Key
-	pressed func(at uint64, own bool)
+	pressed func(up bool, at uint64, own bool)
 	stuck   bool
 }
 
-func (m *fakeMac) newHotKey(k cocoa.Key, pressed func(uint64, bool)) (hotKeyOps, error) {
+func (m *fakeMac) newHotKey(k cocoa.Key, pressed func(bool, uint64, bool)) (hotKeyOps, error) {
 	if err := m.taken[k]; err != nil {
 		return nil, err
 	}
@@ -395,7 +395,7 @@ type fakeForm struct {
 	ev                   cocoa.FormEvents
 	number               int
 	visible, key, closed bool
-	keeps                bool
+	keeps, recording     bool
 	ctls                 map[int]cocoa.Control
 	states               map[int]cocoa.ControlState
 	at                   map[int]cocoa.Rect
@@ -493,8 +493,9 @@ func (f *fakeForm) Scroll(to float64) (float64, float64) {
 	return f.scrolled, f.h
 }
 
-func (f *fakeForm) Key() bool { return f.key }
-func (f *fakeForm) Close()    { f.Hide(); f.closed = true }
+func (f *fakeForm) Key() bool      { return f.key }
+func (f *fakeForm) Record(on bool) { f.recording = on }
+func (f *fakeForm) Close()         { f.Hide(); f.closed = true }
 
 func (f *fakeForm) Show(key, center bool) (bool, int, error) {
 	f.m.order(f.number, 0, true)
@@ -511,7 +512,11 @@ func (f *fakeForm) Hide() (bool, bool, error) {
 	if f.visible {
 		f.m.order(f.number, 0, false)
 	}
+	had := f.key
 	f.visible, f.key = false, f.keeps
+	if had && !f.key && f.ev.Resigned != nil {
+		f.ev.Resigned()
+	}
 	return false, f.keeps, nil
 }
 

@@ -228,6 +228,14 @@ func (f *Form) Show(key, center bool) (visible bool, number int, err error) {
 	return v != 0, int(n), err
 }
 
+// Record has every key pressed in the window go to Pressed before anything else, menus' and buttons'
+// shortcuts too.
+func (f *Form) Record(on bool) {
+	if f.ref != nil {
+		C.fz_ui_form_record(f.ref, flag(on))
+	}
+}
+
 // Hide takes it off screen and reports whether it still is there or still has the keyboard.
 func (f *Form) Hide() (visible, key bool, err error) {
 	if f.ref == nil {
@@ -315,6 +323,14 @@ func fz_ui_go_form_left(id C.uint64_t, ctl C.int, from C.fz_ui_cause) {
 	}
 }
 
+//export fz_ui_go_form_press
+func fz_ui_go_form_press(id C.uint64_t, code C.int, mods C.uint64_t, from C.fz_ui_cause) C.int {
+	if ev, ok := forms[uint64(id)]; ok && ev.Pressed != nil {
+		return flag(ev.Pressed(uint16(code), uint64(mods), actionOf(from)))
+	}
+	return 0
+}
+
 //export fz_ui_go_form_tell
 func fz_ui_go_form_tell(id C.uint64_t, what C.int) {
 	ev, ok := forms[uint64(id)]
@@ -328,5 +344,9 @@ func fz_ui_go_form_tell(id C.uint64_t, what C.int) {
 		ev.Close()
 	case 2:
 		ev.Keyed()
+	case 3:
+		if ev.Resigned != nil {
+			ev.Resigned()
+		}
 	}
 }

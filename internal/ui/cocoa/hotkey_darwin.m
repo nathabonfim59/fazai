@@ -6,7 +6,7 @@
 
 static const OSType fz_ui_signature = 'fzai';
 
-static OSStatus fz_ui_hotkey_pressed(EventHandlerCallRef next, EventRef event, void *info) {
+static OSStatus fz_ui_hotkey_event(EventHandlerCallRef next, EventRef event, void *info) {
 	@autoreleasepool { @try {
 		EventHotKeyID id = {0};
 		if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof id, NULL, &id) != noErr ||
@@ -15,25 +15,26 @@ static OSStatus fz_ui_hotkey_pressed(EventHandlerCallRef next, EventRef event, v
 		CGEventRef cg = CopyEventCGEvent(event);
 		int own = fz_ui_own_event(cg);
 		if (cg) CFRelease(cg);
-		fz_ui_go_hotkey(id.id, fz_ui_millis(GetEventTime(event)), own);
+		fz_ui_go_hotkey(id.id, GetEventKind(event) == kEventHotKeyReleased, fz_ui_millis(GetEventTime(event)), own);
 	FZ_UI_QUIET
 	return noErr;
 }
 
-char *fz_ui_hotkey_new(uint32_t id, uint32_t code, uint32_t mods, void **key) {
+char *fz_ui_hotkey_new(uint32_t id, uint32_t code, uint32_t mods, void **key, int *taken) {
 	FZ_UI_TRY
 		FZ_UI_MAIN
 		static EventHandlerRef handler;
 		if (!handler) {
-			EventTypeSpec pressed = {kEventClassKeyboard, kEventHotKeyPressed};
-			OSStatus s = InstallEventHandler(GetApplicationEventTarget(), fz_ui_hotkey_pressed, 1, &pressed, NULL, &handler);
+			EventTypeSpec both[] = {{kEventClassKeyboard, kEventHotKeyPressed}, {kEventClassKeyboard, kEventHotKeyReleased}};
+			OSStatus s = InstallEventHandler(GetApplicationEventTarget(), fz_ui_hotkey_event, 2, both, NULL, &handler);
 			if (s != noErr) return fz_ui_error([NSString stringWithFormat:@"no shortcut handler: error %d", (int)s]);
 		}
 		EventHotKeyRef ref = NULL;
 		// Exclusive, so a shortcut another app holds is refused instead of doing two things.
 		OSStatus s = RegisterEventHotKey(code, mods, (EventHotKeyID){fz_ui_signature, id}, GetApplicationEventTarget(),
 						 kEventHotKeyExclusive, &ref);
-		if (s == eventHotKeyExistsErr) return fz_ui_error(@"another app has this shortcut");
+		*taken = s == eventHotKeyExistsErr;
+		if (*taken) return fz_ui_error(@"another app has this shortcut");
 		if (s != noErr || !ref) return fz_ui_error([NSString stringWithFormat:@"error %d", (int)s]);
 		*key = ref;
 	FZ_UI_CATCH

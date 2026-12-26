@@ -56,9 +56,9 @@ func (*StatusItem) Close()                          {}
 // HotKey is never made in this build.
 type HotKey struct{}
 
-func NewHotKey(Key, func(uint64, bool)) (*HotKey, error) { return nil, ErrUnavailable }
-func (*HotKey) Close() error                             { return nil }
-func SystemHas(Key) bool                                 { return false }
+func NewHotKey(Key, func(bool, uint64, bool)) (*HotKey, error) { return nil, ErrUnavailable }
+func (*HotKey) Close() error                                   { return nil }
+func SystemHas(Key) bool                                       { return false }
 
 // Prompt is never made in this build.
 type Prompt struct{}
@@ -72,6 +72,8 @@ func (*Prompt) Close()                                    {}
 
 // Form is never made in this build.
 type Form struct{}
+
+func (*Form) Record(bool) {}
 
 func NewForm(string, float64, float64, float64, float64, FormEvents) (*Form, error) {
 	return nil, ErrUnavailable

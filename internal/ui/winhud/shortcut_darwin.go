@@ -4,96 +4,98 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 
+	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
-)
-
-const (
-	// DefaultShortcut opens the prompt from anywhere.
-	DefaultShortcut = "ctrl+alt+space"
-	// NoShortcut turns it off.
-	NoShortcut = "off"
+	"github.com/nathabonfim59/fazai/internal/ui/settings"
 )
 
 // hotKeyOps is a cocoa.HotKey.
 type hotKeyOps interface{ Close() error }
 
-// macModifiers are the modifier names the input tools use, and macOS's own names for them.
-var macModifiers = map[string]uint32{
-	"ctrl": cocoa.ModControl, "control": cocoa.ModControl,
-	"alt": cocoa.ModOption, "option": cocoa.ModOption,
-	"super": cocoa.ModCommand, "cmd": cocoa.ModCommand, "command": cocoa.ModCommand,
-	"shift": cocoa.ModShift,
+// macKey is a chord as macOS takes it. A code is a place on the keyboard, named after a US one: on
+// another layout a letter's shortcut is the key where the US has it.
+func macKey(c shortcut.Chord) (cocoa.Key, bool) {
+	code, ok := c.Code(shortcut.Mac)
+	k := cocoa.Key{Code: code}
+	for _, m := range []struct {
+		on  bool
+		bit uint32
+	}{{c.Ctrl, cocoa.ModControl}, {c.Alt, cocoa.ModOption}, {c.Shift, cocoa.ModShift}, {c.Super, cocoa.ModCommand}} {
+		if m.on {
+			k.Mods |= m.bit
+		}
+	}
+	return k, ok
 }
 
-// macKeys are the virtual codes of HIToolbox/Events.h. A code is a place on the keyboard, named
-// after a US one: on another layout a letter's shortcut is the key where the US has it.
-var macKeys = map[string]uint32{
-	"a": 0x00, "s": 0x01, "d": 0x02, "f": 0x03, "h": 0x04, "g": 0x05, "z": 0x06, "x": 0x07, "c": 0x08, "v": 0x09,
-	"b": 0x0b, "q": 0x0c, "w": 0x0d, "e": 0x0e, "r": 0x0f, "y": 0x10, "t": 0x11, "1": 0x12, "2": 0x13, "3": 0x14,
-	"4": 0x15, "6": 0x16, "5": 0x17, "9": 0x19, "7": 0x1a, "8": 0x1c, "0": 0x1d, "o": 0x1f, "u": 0x20, "i": 0x22,
-	"p": 0x23, "l": 0x25, "j": 0x26, "k": 0x28, "n": 0x2d, "m": 0x2e, "enter": 0x24, "tab": 0x30, "space": 0x31,
-	"home": 0x73, "pageup": 0x74, "end": 0x77, "pagedown": 0x79,
-	"f1": 0x7a, "f2": 0x78, "f3": 0x63, "f4": 0x76, "f5": 0x60, "f6": 0x61, "f7": 0x62, "f8": 0x64, "f9": 0x65,
-	"f10": 0x6d, "f11": 0x67, "f12": 0x6f, "f13": 0x69, "f14": 0x6b, "f15": 0x71, "f16": 0x6a, "f17": 0x40,
-	"f18": 0x4f, "f19": 0x50, "f20": 0x5a,
+// macChords takes the user's shortcuts from macOS. Main thread.
+type macChords struct {
+	h    *HUD
+	held map[int]hotKeyOps
 }
 
-// parseShortcut reads a chord such as "ctrl+alt+space". It needs Control, Option or Command, so
-// that no key typed on its own is ever taken from the app in front.
-func parseShortcut(s string) (cocoa.Key, error) {
-	var k cocoa.Key
-	parts := strings.Split(strings.ToLower(s), "+")
-	for i, p := range parts {
-		p = strings.TrimSpace(p)
-		if i < len(parts)-1 {
-			mod, ok := macModifiers[p]
-			if !ok || k.Mods&mod != 0 {
-				return cocoa.Key{}, fmt.Errorf("winhud: shortcut %q: %q is not a modifier or is there twice", s, p)
-			}
-			k.Mods |= mod
-			continue
-		}
-		code, ok := macKeys[p]
-		if !ok {
-			return cocoa.Key{}, fmt.Errorf("winhud: shortcut %q: no key %q", s, p)
-		}
-		k.Code = code
+func (m *macChords) registerChord(id int, c shortcut.Chord) error {
+	k, ok := macKey(c)
+	if !ok {
+		return errors.New("winhud: no such key on a Mac")
 	}
-	if k.Mods&^cocoa.ModShift == 0 {
-		return cocoa.Key{}, fmt.Errorf("winhud: shortcut %q needs Control, Option or Command", s)
+	if m.h.host.shortcutTaken(k) {
+		return shortcut.ErrSystem // both would act on it: macOS keeps its own
 	}
-	return k, nil
-}
-
-// startShortcut takes the shortcut that opens the prompt. Without it the menu bar item and
-// "fazai ctl" still do, so a failure is only logged.
-func (h *HUD) startShortcut() {
-	name := h.opts.Shortcut
-	if name == NoShortcut {
-		return
-	}
-	if name == "" {
-		name = DefaultShortcut
-	}
-	k, err := parseShortcut(name)
-	if err == nil {
-		if h.host.shortcutTaken(k) {
-			// Both would act on it: macOS keeps its own.
-			slog.Warn("winhud: macOS uses this shortcut too; change one of them", "keys", name)
-		}
-		h.hotKey, err = h.host.newHotKey(k, h.pressed)
+	key, err := m.h.host.newHotKey(k, func(up bool, at uint64, own bool) { m.h.pressed(settings.Shortcut(id), up, at, own) })
+	if errors.Is(err, cocoa.ErrTaken) {
+		return shortcut.ErrTaken
 	}
 	if err != nil {
-		h.hotKey = nil
-		slog.Warn("winhud: no shortcut to type a request", "keys", name, "err", err)
+		return err
+	}
+	m.held[id] = key
+	return nil
+}
+
+func (m *macChords) unregisterChord(id int) error {
+	if m.held[id] == nil {
+		return nil
+	}
+	if err := m.held[id].Close(); err != nil {
+		return err
+	}
+	delete(m.held, id)
+	return nil
+}
+
+// startShortcuts takes the shortcuts. Without them the menu bar item and "fazai ctl" do the same,
+// so the capsule only says what is wrong.
+func (h *HUD) startShortcuts() {
+	h.keys.follow(h.prefs.ctl.Settings())
+	texts, failed := h.keys.uses(shortcut.Mac)
+	for i, text := range texts {
+		if failed[i] {
+			h.say(text)
+			return
+		}
 	}
 }
 
-// pressed is the shortcut. It opens the prompt or closes an open one.
-func (h *HUD) pressed(at uint64, own bool) {
+// say shows a line in the capsule.
+func (h *HUD) say(text string) { h.loop.apply(core.Event{Kind: core.EvNotice, Text: text}) }
+
+// pressed is one of the shortcuts, down or up. Letting go is only for the one to talk, and always
+// counts: it can end what fazai hears, never start it.
+func (h *HUD) pressed(s settings.Shortcut, up bool, at uint64, own bool) {
+	if up {
+		if s == settings.ShortcutTalk && !own {
+			h.later("let go of the talk shortcut", h.talk.release)
+		}
+		return
+	}
 	if !h.fromUser(at, own) {
+		return
+	}
+	if s == settings.ShortcutTalk {
+		h.later("talk", h.talk.press)
 		return
 	}
 	h.later("toggle the prompt", func() {
@@ -124,8 +126,16 @@ func (h *HUD) later(what string, fn func()) {
 
 // macPageKeys are the paging shortcuts as macOS takes them.
 var macPageKeys = [pageKeys]cocoa.Key{
-	pageKeyPrevious: {Code: macKeys["pageup"], Mods: cocoa.ModControl | cocoa.ModOption},
-	pageKeyNext:     {Code: macKeys["pagedown"], Mods: cocoa.ModControl | cocoa.ModOption},
+	pageKeyPrevious: mustMacKey("ctrl+alt+pageup"),
+	pageKeyNext:     mustMacKey("ctrl+alt+pagedown"),
+}
+
+func mustMacKey(s string) cocoa.Key {
+	k, ok := macKey(shortcut.Must(s))
+	if !ok {
+		panic("winhud: no key for " + s)
+	}
+	return k
 }
 
 var _ pageKeyOps = (*macPanel)(nil)
@@ -140,8 +150,8 @@ func (m *macPanel) registerPageKey(k pageKey) error {
 	if m.keys[k] != nil {
 		return nil
 	}
-	key, err := m.plat.host.newHotKey(macPageKeys[k], func(at uint64, own bool) {
-		if own || m.in == nil {
+	key, err := m.plat.host.newHotKey(macPageKeys[k], func(up bool, at uint64, own bool) {
+		if up || own || m.in == nil {
 			return
 		}
 		m.in(pointerPageKey, int(k), 0, uint32(at))

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/nathabonfim59/fazai/internal/core"
+	"github.com/nathabonfim59/fazai/internal/shortcut"
 	"github.com/nathabonfim59/fazai/internal/ui/cocoa"
 	"github.com/nathabonfim59/fazai/internal/ui/copybook"
 	"github.com/nathabonfim59/fazai/internal/ui/settings"
@@ -33,6 +34,7 @@ type formOps interface {
 	Show(key, center bool) (visible bool, number int, err error)
 	Hide() (visible, key bool, err error)
 	Key() bool
+	Record(on bool)
 	Close()
 	themedWindow
 }
@@ -53,7 +55,8 @@ type macSettings struct {
 	ctl    core.Controller
 	model  *settings.Model
 	setup  *setup.Model
-	speech *settings.Speech // nil without voices
+	speech *settings.Speech   // nil without voices
+	rec    *settings.Recorder // of the shortcuts
 	perms  []Permission
 	state  []permState
 
@@ -88,6 +91,7 @@ func newMacSettings(h *HUD, ctl core.Controller, st core.Status) *macSettings {
 		h.loop.dirty = true
 		m.setup.SetAgent(s.Agent)
 	})
+	m.rec = settings.NewRecorder(m.model, &h.keys, shortcut.Mac)
 	if h.voices != nil {
 		m.speech = settings.NewSpeech(m.model, h.voices, func(fn func()) bool { return h.q.post(fn) == nil }, m.refresh)
 	}
@@ -121,6 +125,7 @@ func (m *macSettings) make() (err error) {
 		Resized: m.relayout,
 		Close:   func() { m.h.later("close the settings window", m.close) },
 		Keyed:   m.lookAgain,
+		Pressed: m.pressed, Resigned: m.stopRecording,
 	})
 	if err != nil {
 		return fmt.Errorf("winhud: %w", err)
@@ -184,7 +189,7 @@ var macKinds = map[ctlKind]cocoa.ControlKind{
 func mutedText(id ctlID) bool {
 	switch id {
 	case ctlApplied, ctlAgentHint, ctlEffortHint, ctlApprovalsHint, ctlTakeoverHint, ctlLanguageHint, ctlFollowUpHint,
-		ctlSpeakStepsHint, ctlSpeakRepliesHint, ctlSpeakLocalHint, ctlSpeakEngineHint, ctlVoiceENHint, ctlVoicePTHint, ctlVoicesHidden, ctlOverlayHint, ctlEdgeHint, ctlThemeHint, ctlHTMLHint, ctlSetupIntro, ctlPermissionHint:
+		ctlSpeakStepsHint, ctlSpeakRepliesHint, ctlSpeakLocalHint, ctlSpeakEngineHint, ctlVoiceENHint, ctlVoicePTHint, ctlVoicesHidden, ctlOverlayHint, ctlEdgeHint, ctlThemeHint, ctlHTMLHint, ctlTalkHint, ctlTypeHint, ctlSetupIntro, ctlPermissionHint:
 		return true
 	}
 	return false
@@ -203,6 +208,7 @@ func (m *macSettings) refresh() {
 		m.states[id] = s
 	}
 	m.states[ctlHTMLMissing] = htmlState(m.html)
+	keyStates(m.states, m.rec, view.Ready)
 	voices := speechStates(m.states, m.speech)
 	m.refuseAgents()
 	m.states[ctlPlugins] = ctlState{hidden: m.h.plugs == nil}
@@ -217,6 +223,10 @@ func (m *macSettings) refresh() {
 			Text: s.text, SetText: s.setText, Hidden: s.hidden, Disabled: s.disabled, On: s.checked,
 		}))
 	}
+	for id, name := range keyNames(m.rec) {
+		errs = append(errs, m.f.Describe(int(id), name, ""))
+	}
+	m.f.Record(m.rec.Recording())
 	next := listsOf(view, voices)
 	for id, l := range next {
 		var rows []string
@@ -227,7 +237,7 @@ func (m *macSettings) refresh() {
 	}
 	m.lists = next
 	errs = append(errs, m.place())
-	if heir := voiceHeir(had, m.states); heir != 0 {
+	if heir := heirOf(had, m.states); heir != 0 {
 		m.f.Focus(int(heir))
 	}
 	if err := errors.Join(errs...); err != nil {
@@ -316,6 +326,7 @@ func (m *macSettings) click(id int, on bool, by cocoa.Action) {
 			return
 		}
 		if c == ctlSetupRecheck {
+			m.h.keys.retry()
 			m.ctl.Recheck()
 			m.readPermissions()
 			return
@@ -330,7 +341,7 @@ func (m *macSettings) click(id int, on bool, by cocoa.Action) {
 		if _, grants := voiceAct(c); grants && !by.Real {
 			return // as for a permission: only the user's own click
 		}
-		if !voiceClick(m.speech, c) {
+		if !keyClick(m.rec, c) && !voiceClick(m.speech, c) {
 			settingsClick(m.model, c, on)
 		}
 	})
@@ -367,6 +378,31 @@ func (m *macSettings) keyed(id int, escape bool, by cocoa.Action) {
 			m.model.Save()
 		}
 	})
+}
+
+const macEscape = 0x35 // kVK_Escape
+
+// pressed is a key for the shortcut being recorded. Only a real one counts: no other means of using
+// a window presses keys.
+func (m *macSettings) pressed(code uint16, mods uint64, by cocoa.Action) bool {
+	if !m.rec.Recording() {
+		return false
+	}
+	if !by.Real || !m.allowed(by) {
+		return true
+	}
+	c := chordOf(shortcut.Mac, uint32(code), mods&cocoa.HeldControl != 0, mods&cocoa.HeldOption != 0, mods&cocoa.HeldShift != 0, mods&cocoa.HeldCommand != 0)
+	took := m.rec.Press(c, code == macEscape)
+	m.h.later("show the shortcut", m.refresh)
+	return took
+}
+
+// stopRecording is the window losing the keyboard, to another app or to a guard.
+func (m *macSettings) stopRecording() {
+	if m.rec.Recording() {
+		m.rec.Stop()
+		m.h.later("show the shortcut", m.refresh)
+	}
 }
 
 // request has macOS ask for a permission, on the user's click only.
@@ -455,6 +491,7 @@ func (m *macSettings) close() {
 		return
 	}
 	m.up = false
+	m.rec.Stop()
 	if m.speech != nil {
 		m.speech.Hush()
 	}
