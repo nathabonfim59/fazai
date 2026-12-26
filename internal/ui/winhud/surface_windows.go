@@ -107,8 +107,9 @@ func (d *dib) close() error {
 // and makes a new one only when the size changes. It belongs to the window's thread.
 type layered struct {
 	d *dib
-	// view is a plugin's view, which may fill a screen: its canvas has bounds of its own.
-	view bool
+	// large is for what may fill a screen, a plugin's view or the markers: its canvas has bounds
+	// of its own.
+	large bool
 }
 
 // present shows c as hwnd's whole content with its top-left at device (x, y) on the virtual
@@ -207,7 +208,7 @@ func (l *layered) ensure(w, h int) error {
 	}
 	err := l.close()
 	make := newDIB
-	if l.view {
+	if l.large {
 		make = func(w, h int) (*dib, error) { return makeDIB(w, h, w*h*4) }
 	}
 	d, nerr := make(w, h)
@@ -216,6 +217,14 @@ func (l *layered) ensure(w, h int) error {
 	}
 	l.d = d
 	return err
+}
+
+// trim is close once Windows has read what it was given last.
+func (l *layered) trim() error {
+	if l.d == nil {
+		return nil
+	}
+	return errors.Join(flush(), l.close())
 }
 
 // close frees the DIB; the layered window keeps the last content it was given.

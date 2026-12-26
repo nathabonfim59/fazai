@@ -210,7 +210,7 @@ func (v *displayView) drawMarks(o *overlay, d *drawState) error {
 	if err == nil && !box.empty() {
 		clear(v.marks.c.pix)
 		paintMarks(&v.marks.c, box.x0, box.y0, list, labels, v.d.Sc)
-		err = v.marks.present(o, v.d.Dev.x0+box.x0, v.d.Dev.y0+box.y0)
+		err = errors.Join(v.marks.present(o, v.d.Dev.x0+box.x0, v.d.Dev.y0+box.y0), v.marks.trim())
 	} else if err == nil {
 		err = v.marks.hide()
 	}
@@ -238,8 +238,8 @@ func (v *displayView) prepareMarks(o *overlay, list *scene.DrawList) (pxRect, []
 	if err != nil || box.empty() {
 		return pxRect{}, nil, err
 	}
-	if err := v.marks.c.resize(box.w(), box.h()); err != nil {
-		return pxRect{}, nil, err
+	if !v.marks.c.resizeView(box.w(), box.h()) { // layoutMarks checked
+		return pxRect{}, nil, overlayWarning{errDrawingTooLarge}
 	}
 	return box, labels, nil
 }
@@ -262,8 +262,8 @@ func (v *displayView) drawRings(o *overlay, d *drawState, now time.Time) (int, e
 	if len(v.buf) == 0 || box.empty() {
 		return len(v.buf), v.rings.hide()
 	}
-	if err := v.rings.c.resize(box.w(), box.h()); err != nil {
-		return len(v.buf), errors.Join(overlayWarning{fmt.Errorf("%w: %w", errDrawingTooLarge, err)}, v.rings.hide())
+	if !v.rings.c.resizeView(box.w(), box.h()) {
+		return len(v.buf), errors.Join(overlayWarning{fmt.Errorf("%w: %d×%d", errDrawingTooLarge, box.w(), box.h())}, v.rings.hide())
 	}
 	clear(v.rings.c.pix)
 	paintRings(&v.rings.c, box.x0, box.y0, v.buf, v.d.Sc)
@@ -377,7 +377,26 @@ func (l *layer) hide() error {
 	if l.ref == nil {
 		return nil
 	}
-	return l.ref.setIntended(false)
+	return errors.Join(l.ref.setIntended(false), l.trim())
+}
+
+// keepBytes is the most pixels a layer keeps for its next drawing.
+const keepBytes = 4 << 20
+
+// trimmer is a surface that can free its own copy of what it shows.
+type trimmer interface{ trim() error }
+
+// trim frees a large drawing's pixels once they are on screen or no longer needed. Markers that
+// dim a whole 4K screen take 32 MiB twice over, and the next ones are seldom as large.
+func (l *layer) trim() error {
+	if cap(l.c.pix) <= keepBytes {
+		return nil
+	}
+	l.c = canvas{}
+	if t, ok := l.ops.(trimmer); ok {
+		return t.trim()
+	}
+	return nil
 }
 
 // close hides, unregisters and destroys the layer's surface.

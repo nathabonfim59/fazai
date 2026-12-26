@@ -89,7 +89,10 @@ type fakeSurface struct {
 	x, y                                 int
 	frame                                canvas
 	destroyed                            int
+	trims                                int
 }
+
+func (s *fakeSurface) trim() error { s.trims++; return nil }
 
 func (s *fakeSurface) handle() uintptr { return s.h }
 

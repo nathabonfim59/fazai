@@ -300,6 +300,9 @@ func (w *hudWindow) presentPart(c *canvas, x, y int, part pxRect) error {
 	return w.surf.presentPart(w.hwnd, c, x, y, part)
 }
 
+// trim frees the window's copy of its content, which Windows keeps showing.
+func (w *hudWindow) trim() error { return w.surf.trim() }
+
 // destroy destroys the window and frees its bitmap. It is idempotent.
 func (w *hudWindow) destroy() error {
 	var errs []error

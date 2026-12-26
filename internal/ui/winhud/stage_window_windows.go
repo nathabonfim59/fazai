@@ -181,7 +181,7 @@ func newWinView(mode core.ViewMode, in viewSink, nested func() bool) (*winView, 
 		// No minimize button: a view out of sight would keep its plugin working for nothing.
 		style = wsOverlappedWindow &^ wsMinimizeBox
 	}
-	w := &winView{mode: mode, in: in, nested: nested, surf: layered{view: true}, base: styleBase}
+	w := &winView{mode: mode, in: in, nested: nested, surf: layered{large: true}, base: styleBase}
 	// ABI: CreateWindowExW; see newHUDWindow. Hidden and without a size yet.
 	hwnd, lastErr := call(procCreateWindowExW, ex, uintptr(unsafe.Pointer(viewClass)), uintptr(unsafe.Pointer(title)),
 		style, 0, 0, 0, 0, 0, 0, viewInstance, 0)

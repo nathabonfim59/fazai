@@ -52,3 +52,34 @@ func TestPartOfALayeredWindowIsUpdated(t *testing.T) {
 		}
 	}
 }
+
+// Markers that dim an 8K screen are shown, and only Windows keeps their pixels then.
+func TestALayerFillsAnEightKScreen(t *testing.T) {
+	lockThread(t)
+	w, err := newHUDWindow(rolePassive, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := w.destroy(); err != nil {
+			t.Error(err)
+		}
+	})
+	var c canvas
+	if !c.resizeView(7680, 4320) {
+		t.Fatal("8K refused")
+	}
+	if err := w.present(&c, 0, 0); err == nil {
+		t.Error("a capsule's window took 8K")
+	}
+	w.surf.large = true
+	if err := w.present(&c, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.trim(); err != nil || w.surf.d != nil {
+		t.Errorf("after trim: %v, bitmap kept %t", err, w.surf.d != nil)
+	}
+	if err := w.present(newTestCanvas(t, 20, 20), 0, 0); err != nil {
+		t.Errorf("a small drawing afterwards: %v", err)
+	}
+}

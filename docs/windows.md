@@ -60,7 +60,7 @@ fazai has no global shortcut for talking or typing. Use a tool of your choice to
 
 ## The capsule
 
-The capsule opens at the top of the monitor you're working on, or at the bottom if `hud_edge` says so. That is the monitor with the active window, or with the pointer when no window is active. It stays there until it closes. It shows the same states as on Linux, with dots that move with your voice while fazai listens. If **Animation effects** is off in Windows' accessibility settings, the dots stay still and the capsule fades in and out without growing, and the ring at a click only fades. It follows the monitor's scaling. Its text is in English. If an annotation or marker layer would be larger than 8192 pixels on a side or 64 MiB, fazai doesn't draw it.
+The capsule opens at the top of the monitor you're working on, or at the bottom if `hud_edge` says so. That is the monitor with the active window, or with the pointer when no window is active. It stays there until it closes. It shows the same states as on Linux, with dots that move with your voice while fazai listens. If **Animation effects** is off in Windows' accessibility settings, the dots stay still and the capsule fades in and out without growing, and the ring at a click only fades. It follows the monitor's scaling. Its text is in English. Markers can cover a whole screen of up to 8K. On a larger one, fazai doesn't draw those that would need more room.
 
 It never takes keyboard focus. While it is open it takes the mouse, as on Linux, and a finished answer stays as long as the pointer is on it. Clicks go through the idle Yolo marker to the window underneath, and fazai's own clicks go through all of it.
 

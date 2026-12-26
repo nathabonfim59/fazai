@@ -287,7 +287,11 @@ func (h *HUD) newPassive() (surfaceOps, error) {
 	if h.plat == nil {
 		return nil, errors.New("winhud: the HUD thread is not running")
 	}
-	return h.plat.newSurface(rolePassive, nil)
+	s, err := h.plat.newSurface(rolePassive, nil)
+	if w, ok := s.(*hudWindow); ok && err == nil {
+		w.surf.large = true
+	}
+	return s, err
 }
 
 // overlayLink adapts the overlay's registration to the loop's view of it.
