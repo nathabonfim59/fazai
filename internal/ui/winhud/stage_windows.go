@@ -71,8 +71,8 @@ func (winStage) inUse(ss []screen) int {
 	return 0
 }
 
-func (p winStage) newView(mode core.ViewMode, in viewSink) (viewWindow, error) {
-	w, err := newWinView(mode, in, p.nested)
+func (p winStage) newView(mode core.ViewMode, html bool, in viewSink) (viewWindow, error) {
+	w, err := newWinView(mode, html, in, p.nested)
 	if err != nil {
 		return nil, err
 	}

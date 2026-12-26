@@ -264,7 +264,8 @@ func (l *hudLoop) timer() {
 // what they ask for waits in the queue.
 func (l *hudLoop) startViews(h *stageHost, plat stagePlatform) {
 	st := newNativeStage(plat, l.ov, func() core.State { return l.model.View().State }, l.ctl.Settings(), h.post, h.inbox.Emit, l.now)
-	l.views, h.views = st, st
+	l.views = st
+	h.start(st, l.ctl.Settings)
 }
 
 // late is timer for a caller inside a loop of the system's own, where the timer's message is lost.

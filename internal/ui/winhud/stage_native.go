@@ -10,6 +10,7 @@ import (
 	"github.com/nathabonfim59/fazai/internal/core"
 	"github.com/nathabonfim59/fazai/internal/ui/stage/kit"
 	"github.com/nathabonfim59/fazai/internal/ui/style"
+	"github.com/nathabonfim59/fazai/internal/ui/webview/page"
 )
 
 // viewInputKind is what a view's window reports.
@@ -68,6 +69,8 @@ type viewWindow interface {
 	// holdKeys has the window take the keyboard now, or as soon as it is on screen, or give it
 	// back to the window that had it.
 	holdKeys(on bool) error
+	// openPage starts a plugin's page in a window made for one, hidden and without a place yet.
+	openPage(page.Options) (viewPage, error)
 }
 
 // viewLook is what the system says about appearance.
@@ -79,7 +82,8 @@ type stagePlatform interface {
 	inputClock() uint64
 	// inUse is the index of the monitor the user works on.
 	inUse(ss []screen) int
-	newView(mode core.ViewMode, in viewSink) (viewWindow, error)
+	// newView makes the window of a view, with html for one that shows a page.
+	newView(mode core.ViewMode, html bool, in viewSink) (viewWindow, error)
 	newFaces(sc scale) (faces, error)
 	look() viewLook
 	// typing reports another window of fazai's holding the keyboard, such as its prompt.
@@ -105,6 +109,9 @@ type nativeStage struct {
 	edge  core.HUDEdge
 	look  viewLook
 	away  bool // the keyboard is for the HUD or for the windows fazai works in
+	post  func(func()) error
+
+	menusHeld bool
 
 	gen    uint64 // the overlay's input generation
 	since  uint64 // input stamped at or before this predates the last guard edge
@@ -113,7 +120,7 @@ type nativeStage struct {
 
 func newNativeStage(plat stagePlatform, ov loopOverlay, state func() core.State, s core.Settings,
 	post func(func()) error, emit func(core.ViewEvent), now func() time.Time) *nativeStage {
-	st := &nativeStage{plat: plat, ov: ov, state: state, emit: emit, now: now, types: map[int]*typesetter{}}
+	st := &nativeStage{plat: plat, ov: ov, state: state, emit: emit, now: now, post: post, types: map[int]*typesetter{}}
 	st.images = kit.NewLoader(func(fn func()) bool { return post(fn) == nil }, decodeView, nil, st.imageReady)
 	st.theme, st.edge = s.Theme, s.HUDEdge
 	st.gen, st.since = ov.inputGeneration(), plat.inputClock()
@@ -128,14 +135,14 @@ func busyState(s core.State) bool {
 }
 
 // show opens v or updates it where it is. A plugin has one view: another id takes the place of
-// the one before, in the same window when both have the same mode.
+// the one before, in the same window when both have the same mode and are pages or not.
 func (st *nativeStage) show(v core.View) error {
 	if st.closed {
 		return errQueueClosed
 	}
 	v = kit.Normalize(v)
 	i := slices.IndexFunc(st.open, func(o *nativeView) bool { return o.view.Plugin == v.Plugin })
-	if i >= 0 && st.open[i].view.Mode == v.Mode {
+	if i >= 0 && st.open[i].view.Mode == v.Mode && st.open[i].isPage() == (v.HTML != "") {
 		st.images.Refresh()
 		st.open[i].update(v)
 		return nil
@@ -207,6 +214,10 @@ func (st *nativeStage) remove(n *nativeView) {
 func (st *nativeStage) free(n *nativeView) {
 	n.closed = true
 	st.images.Want(n, nil)
+	if n.web != nil {
+		n.web.Close()
+		n.web = nil
+	}
 	if err := errors.Join(n.ref.unregister(), n.win.destroy()); err != nil {
 		slog.Warn("winhud: close a view", "err", err)
 	}
@@ -236,11 +247,15 @@ func (st *nativeStage) failed(n *nativeView, err error) {
 	st.closedByUser(n)
 }
 
-// settings follows the HUD to another edge and the theme of windows.
+// settings follows the HUD to another edge and the theme of windows, and closes pages once they
+// are turned off.
 func (st *nativeStage) settings(s core.Settings) {
 	if st.theme != s.Theme || st.edge != s.HUDEdge {
 		st.theme, st.edge = s.Theme, s.HUDEdge
 		st.relayout()
+	}
+	if !s.AllowHTML {
+		st.closePages()
 	}
 }
 
@@ -325,6 +340,7 @@ func (st *nativeStage) step(now time.Time) time.Time {
 	}
 	st.guardEdge()
 	st.syncKeys(false)
+	st.syncMenus()
 	for _, n := range slices.Clone(st.open) {
 		in := n.queue
 		n.queue = nil

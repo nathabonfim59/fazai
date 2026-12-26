@@ -85,7 +85,7 @@ func newHUD(host macHost, o Options) *HUD {
 		h.ov = nil
 		h.q.stop()
 	}
-	h.views = newStageHost(h.q.post, h.ovErr)
+	h.views = newStageHost(h.q.post, h.ovErr, systemWeb{})
 	return h
 }
 
